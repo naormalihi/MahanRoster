@@ -36,6 +36,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   TextField,
   Tooltip,
   Typography,
@@ -47,13 +48,16 @@ import {
   filterUsers,
   GRANTABLE,
   ROLE_NAME,
+  sortUsers,
   tempPassword,
   USER_KINDS,
   USER_STATES,
   usernameProblem,
   type AppUser,
   type CreatableRole,
+  type SortDir,
   type UserKind,
+  type UserSortKey,
   type UserState,
 } from "../lib/users";
 import type { NamedRef } from "../lib/api";
@@ -190,6 +194,24 @@ function CreateDialog(props: { soldiers: ExistingSoldier[]; taken: string[]; onC
   );
 }
 
+const SORT_COLUMNS: { key: UserSortKey; label: string }[] = [
+  { key: "username", label: "שם משתמש" },
+  { key: "role", label: "תפקיד" },
+  { key: "soldier", label: "עובד" },
+  { key: "gaf", label: "מסגרת" },
+  { key: "login", label: "כניסה אחרונה" },
+  { key: "state", label: "מצב" },
+];
+/** how each direction reads on the phone's sort menu */
+const SORT_WORDS: Record<UserSortKey, [string, string]> = {
+  username: ["א–ת", "ת–א"],
+  role: ["בכירים קודם", "עובדים קודם"],
+  soldier: ["א–ת", "ת–א"],
+  gaf: ["א–ת", "ת–א"],
+  login: ["הישנה קודם", "האחרונה קודם"],
+  state: ["ממתינים קודם", "פעילים קודם"],
+};
+
 export function UsersTab() {
   const live = useLiveTick();
   const { api, me } = useAuth();
@@ -235,8 +257,13 @@ export function UsersTab() {
     api!.soldiers().then(setSoldiers).catch(() => setSoldiers([]));
   }, [api, load, live]);
 
-  const shown = users ? filterUsers(users, { kind, state, q }) : [];
   const gafOf = new Map(soldiers.map((s) => [s.id, s.gaf_name]));
+  // sort by any column (2.78.2); by username until one is chosen
+  const [sort, setSort] = useState<{ key: UserSortKey; dir: SortDir }>({ key: "username", dir: "asc" });
+  const shown = users ? sortUsers(filterUsers(users, { kind, state, q }), sort.key, sort.dir, (u) => (u.soldier_id ? gafOf.get(u.soldier_id) : null)) : [];
+  const sortBy = (key: UserSortKey) =>
+    // a date column starts from the newest
+    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "login" ? "desc" : "asc" }));
   const act = async (fn: () => Promise<void>) => {
     setError(null);
     try {
@@ -291,6 +318,26 @@ export function UsersTab() {
           )}
           <Collapse in={!narrow || filtersOpen} unmountOnExit={false}>
             <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "2fr 1fr 1fr" } }}>
+              {narrow && (
+                <TextField
+                  select
+                  size="small"
+                  label="מיון"
+                  value={`${sort.key}:${sort.dir}`}
+                  onChange={(e) => {
+                    const [key, dir] = e.target.value.split(":") as [UserSortKey, SortDir];
+                    setSort({ key, dir });
+                  }}
+                >
+                  {SORT_COLUMNS.flatMap(({ key, label }) =>
+                    (["asc", "desc"] as const).map((dir) => (
+                      <MenuItem key={`${key}:${dir}`} value={`${key}:${dir}`}>
+                        {label} · {SORT_WORDS[key][dir === "asc" ? 0 : 1]}
+                      </MenuItem>
+                    )),
+                  )}
+                </TextField>
+              )}
               {!narrow && searchField({})}
               <TextField select size="small" slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }} label="סוג משתמש" value={kind ?? ""} onChange={(e) => setKind((e.target.value || null) as UserKind | null)}>
                 <MenuItem value="">הכל ({filterUsers(users, { kind: null, state, q }).length})</MenuItem>
@@ -448,11 +495,14 @@ export function UsersTab() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                {["שם משתמש", "תפקיד", "עובד", "מסגרת", "כניסה אחרונה", "מצב", ""].map((h) => (
-                  <TableCell key={h} sx={{ whiteSpace: "nowrap" }}>
-                    {h}
+                {SORT_COLUMNS.map(({ key, label }) => (
+                  <TableCell key={key} sx={{ whiteSpace: "nowrap" }} sortDirection={sort.key === key ? sort.dir : false}>
+                    <TableSortLabel active={sort.key === key} direction={sort.key === key ? sort.dir : "asc"} onClick={() => sortBy(key)}>
+                      {label}
+                    </TableSortLabel>
                   </TableCell>
                 ))}
+                <TableCell />
               </TableRow>
             </TableHead>
             <TableBody>
