@@ -47,6 +47,8 @@ export interface SoldierDetail {
   service_switch_at?: string | null;
   service_switch_score?: number | null;
   service_switch_to?: string | null;
+  /** the first cycle: the average replaced the opening score given for it */
+  service_switch_drops_correction?: boolean;
   is_active: boolean;
   load_roles: SoldierLoadRole[];
 }
