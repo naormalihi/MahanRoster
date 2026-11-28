@@ -600,6 +600,10 @@ export class SupabaseApi implements Api {
     return data.user?.id ?? null;
   }
 
+  async archiveCycle(id: string, archived: boolean) {
+    run(await this.sb.rpc("cycle_archive", { p_cycle: id, p_archived: archived }));
+  }
+
   async cycles(): Promise<Cycle[]> {
     return check(
       await this.sb.from("cycles").select("id, name, start_date, end_date, exemption_deadline, status, published_at, potential_computed_at").order("start_date", { ascending: false }),

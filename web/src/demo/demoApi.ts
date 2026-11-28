@@ -38,6 +38,7 @@ import {
   type ExemptionUpdate,
   type ExemptionType,
   autoStatus,
+  canArchive,
   stageStates,
   type StageFacts,
 } from "../lib/cycles";
@@ -180,6 +181,9 @@ export class DemoApi implements Api {
   ];
   private dayTypeList: DayTypeRef[] = Object.entries(DAY_TYPE_LABEL).map(([code, name]) => ({ code, name }));
   private cycleList: Cycle[] = [
+    { id: "c-2", name: "דצמבר 2024 – מאי 2025", start_date: "2024-12-01", end_date: "2025-05-31", exemption_deadline: null, status: "published", published_at: "2024-11-20T10:00:00Z", archived_at: "2026-06-01T03:00:00Z" },
+    { id: "c-1", name: "יוני–נובמבר 2025", start_date: "2025-06-01", end_date: "2025-11-30", exemption_deadline: null, status: "published", published_at: "2025-05-20T10:00:00Z", archived_at: null },
+    { id: "c0", name: "דצמבר 2025 – מאי 2026", start_date: "2025-12-01", end_date: "2026-05-31", exemption_deadline: null, status: "published", published_at: "2025-11-20T10:00:00Z", archived_at: null },
     { id: "c1", name: "יוני–נובמבר 2026", start_date: "2026-06-01", end_date: "2026-11-30", exemption_deadline: null, status: "published", published_at: "2026-05-20T10:00:00Z" },
     { id: "c2", name: "דצמבר 2026 – מאי 2027", start_date: "2026-12-01", end_date: "2027-05-31", exemption_deadline: "2026-10-22T23:59:59+03:00", status: "collecting", published_at: null },
   ];
@@ -807,6 +811,13 @@ export class DemoApi implements Api {
   async cycles() {
     await delay();
     return this.cycleList.map((c) => ({ ...c })).sort((a, b) => b.start_date.localeCompare(a.start_date));
+  }
+
+  async archiveCycle(id: string, archived: boolean) {
+    await delay();
+    const c = this.cycleList.find((x) => x.id === id)!;
+    if (archived && !canArchive(c, dayKey(new Date()))) throw new Error("אפשר להעביר לארכיון רק מחזור שפורסם והסתיים");
+    c.archived_at = archived ? new Date().toISOString() : null;
   }
 
   async saveCycle(id: string | null, c: CycleInput) {

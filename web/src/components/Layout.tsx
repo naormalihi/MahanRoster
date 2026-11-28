@@ -1,10 +1,12 @@
 import CheckIcon from "@mui/icons-material/Check";
+import ArchiveIcon from "@mui/icons-material/ArchiveOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import AccountIcon from "@mui/icons-material/ManageAccountsOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import {
+  Alert,
   AppBar,
   Box,
   Button,
@@ -141,13 +143,13 @@ function CycleSwitcher({ dark }: { dark?: boolean }) {
             מחזור בעבודה
           </Box>
           <Box component="span" sx={{ display: "block", fontWeight: 700, fontSize: 14 }}>
-            {cycle ? `${cycle.name} · ${stageLabel(cycle.status)}` : "אין מחזור"}
+            {cycle ? `${cycle.name} · ${cycle.archived_at ? "ארכיון" : stageLabel(cycle.status)}` : "אין מחזור"}
           </Box>
         </Box>
       </Button>
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
         <ListSubheader>בחירת מחזור – כל השלבים יעבדו עליו</ListSubheader>
-        {cycles.map((c) => (
+        {cycles.filter((c) => !c.archived_at || c.id === cycle?.id).map((c) => (
           <MenuItem
             key={c.id}
             selected={c.id === cycle?.id}
@@ -157,9 +159,22 @@ function CycleSwitcher({ dark }: { dark?: boolean }) {
             }}
           >
             <ListItemIcon>{c.id === cycle?.id ? <CheckIcon fontSize="small" /> : null}</ListItemIcon>
-            <ListItemText primary={c.name} secondary={stageLabel(c.status)} />
+            <ListItemText primary={c.name} secondary={c.archived_at ? `${stageLabel(c.status)} · ארכיון` : stageLabel(c.status)} />
           </MenuItem>
         ))}
+        {staff && cycles.some((c) => c.archived_at) && (
+          <MenuItem
+            onClick={() => {
+              setAnchor(null);
+              navigate("/cycles?archive=1");
+            }}
+          >
+            <ListItemIcon>
+              <ArchiveIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary={`מחזורים בארכיון (${cycles.filter((c) => c.archived_at).length})`} secondary="צפייה והחזרה" />
+          </MenuItem>
+        )}
         {staff && <Divider />}
         {staff && <MenuItem
           onClick={() => {
@@ -174,6 +189,30 @@ function CycleSwitcher({ dark }: { dark?: boolean }) {
         </MenuItem>}
       </Menu>
     </>
+  );
+}
+
+/** The cycle in work is in the archive: read only, until it is taken back. */
+function ArchivedStrip() {
+  const { cycle } = useCycle();
+  const staff = isStaff(useAuth().me);
+  const navigate = useNavigate();
+  if (!cycle?.archived_at) return null;
+  return (
+    <Alert
+      severity="info"
+      icon={<ArchiveIcon />}
+      sx={{ mb: 2 }}
+      action={
+        staff ? (
+          <Button color="inherit" size="small" onClick={() => navigate("/cycles?archive=1")}>
+            לניהול מחזורים
+          </Button>
+        ) : undefined
+      }
+    >
+      המחזור "{cycle.name}" בארכיון – לקריאה בלבד. כדי לשנות בו משהו מחזירים אותו מהארכיון בניהול מחזורים.
+    </Alert>
   );
 }
 
@@ -489,6 +528,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* back to the app after a while: the screen loads its data again */}
       <Container key={returned} maxWidth="lg" sx={{ py: 3, px: { xs: 2, sm: 3 } }}>
         <OfflineStrip />
+        <ArchivedStrip />
         <ViewAsScope>{children}</ViewAsScope>
       </Container>
     </Box>

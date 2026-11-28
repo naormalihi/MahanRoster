@@ -57,7 +57,16 @@ export interface Cycle {
   status: CycleStatus;
   published_at: string | null;
   potential_computed_at?: string | null;
+  /** in the archive: out of the lists, read only; the history still counts */
+  archived_at?: string | null;
 }
+
+/** A cycle may go to the archive once it is published (or closed) and over. */
+export const canArchive = (c: Cycle, today: string) =>
+  !c.archived_at && (c.status === "published" || c.status === "closed") && c.end_date < today;
+
+/** It goes by itself a year after it ends. */
+export const autoArchiveDay = (c: Pick<Cycle, "end_date">) => addDaysIso(addMonthsIso(c.end_date, 12), 1);
 
 export type CycleInput = Pick<Cycle, "name" | "start_date" | "end_date" | "exemption_deadline">;
 
