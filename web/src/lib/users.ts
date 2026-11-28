@@ -114,3 +114,46 @@ export function filterUsers(users: AppUser[], f: { kind: UserKind | null; state:
       (!q || u.username.toLowerCase().includes(q) || (u.soldier_name ?? "").toLowerCase().includes(q)),
   );
 }
+
+/** The users table's sortable columns (2.78.2). */
+export type UserSortKey = "username" | "role" | "soldier" | "gaf" | "login" | "state";
+export type SortDir = "asc" | "desc";
+
+/** The higher the role, the earlier on "תפקיד" ascending: אחראי השיבוצים, מ"מ, מפקד מסגרת, …, עובד. */
+const ROLE_ORDER: Role[] = ["coordinator", "deputy", "unit_commander", "gaf_commander", "gaf_rep", "viewer", "soldier"];
+const roleRank = (u: AppUser) => Math.min(...u.roles.map((r) => (ROLE_ORDER.includes(r.role) ? ROLE_ORDER.indexOf(r.role) : ROLE_ORDER.length)), 99);
+const STATE_ORDER: UserState[] = ["pending", "locked", "active"];
+
+/**
+ * Sort users by a column. Empty values (no employee, never logged in) go last either way;
+ * ties fall back to the username, so the order never jumps.
+ */
+export function sortUsers(users: AppUser[], key: UserSortKey, dir: SortDir, gafOf: (u: AppUser) => string | null | undefined): AppUser[] {
+  const he = new Intl.Collator("he");
+  const value = (u: AppUser): string | number | null => {
+    switch (key) {
+      case "username":
+        return u.username.toLowerCase();
+      case "role":
+        return roleRank(u);
+      case "soldier":
+        return u.soldier_name || null;
+      case "gaf":
+        return gafOf(u) || null;
+      case "login":
+        return u.last_login_at ? new Date(u.last_login_at).getTime() : null;
+      case "state":
+        return STATE_ORDER.indexOf(userState(u));
+    }
+  };
+  const sign = dir === "asc" ? 1 : -1;
+  return [...users].sort((a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (x === null && y !== null) return 1;
+    if (y === null && x !== null) return -1;
+    let c = 0;
+    if (x !== null && y !== null) c = typeof x === "number" && typeof y === "number" ? x - y : he.compare(String(x), String(y));
+    return c ? c * sign : he.compare(a.username, b.username);
+  });
+}
