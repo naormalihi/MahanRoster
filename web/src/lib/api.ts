@@ -293,6 +293,8 @@ export interface Api {
   deleteCalendarDay(day: string): Promise<void>;
   // cycles
   cycles(): Promise<Cycle[]>;
+  /** to the archive (read only) or back */
+  archiveCycle(id: string, archived: boolean): Promise<void>;
   saveCycle(id: string | null, c: CycleInput): Promise<void>;
   /** Each stage of the cycle with its state (done / warn / todo / busy) and a note. */
   cycleStages(cycleId: string): Promise<StageState[]>;

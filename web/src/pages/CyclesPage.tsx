@@ -4,7 +4,13 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ErrorIcon from "@mui/icons-material/Error";
 import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
 import EditIcon from "@mui/icons-material/EditOutlined";
+import ArchiveIcon from "@mui/icons-material/ArchiveOutlined";
+import UnarchiveIcon from "@mui/icons-material/UnarchiveOutlined";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -26,12 +32,13 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { isStaff } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
@@ -39,6 +46,8 @@ import {
   STAGES,
   STAGE_SCREEN,
   addDaysIso,
+  autoArchiveDay,
+  canArchive,
   planningCycle,
   cycleProblems,
   cycleProgress,
@@ -239,6 +248,9 @@ export function CyclesPage() {
   const [editing, setEditing] = useState<Cycle | "new" | null>(null);
   const { cycleId: selected, setCycleId: setSelected, reload: reloadContext } = useCycle();
   const [error, setError] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const [archiveOpen, setArchiveOpen] = useState(params.get("archive") === "1");
+  const [archiving, setArchiving] = useState<Cycle | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -258,6 +270,21 @@ export function CyclesPage() {
       </Box>
     );
   const shown = cycles.find((c) => c.id === selected) ?? planningCycle(cycles, today());
+  const all = cycles;
+  const archived = all.filter((c) => c.archived_at);
+  const active = all.filter((c) => !c.archived_at);
+  async function setArchived(c: Cycle, on: boolean) {
+    try {
+      await api!.archiveCycle(c.id, on);
+      setArchiving(null);
+      setError(null);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  const archiveNote = (c: Cycle) =>
+    canArchive(c, today()) ? `יעבור לארכיון אוטומטית ב-${fmt(autoArchiveDay(c))}` : null;
 
   return (
     <Stack spacing={2}>
@@ -275,9 +302,9 @@ export function CyclesPage() {
       {cycles.length === 0 && (
         <Alert severity="info">עוד אין מחזורים. צור את המחזור הראשון: חצי שנה, עם מועד סגירה לאילוצים ולפטורים.</Alert>
       )}
-      {cycles.length > 0 && narrow && (
+      {active.length > 0 && narrow && (
         <CardList>
-          {cycles.map((c) => (
+          {active.map((c) => (
             <RowCard
               key={c.id}
               onClick={() => setSelected(c.id)}
@@ -294,17 +321,24 @@ export function CyclesPage() {
                   <TimeBar c={c} />
                 </>
               }
-              lines={[c.exemption_deadline ? `סגירת אילוצים ${fmt(deadlineDay(c.exemption_deadline))}` : "בלי מועד סגירת אילוצים"]}
+              lines={[c.exemption_deadline ? `סגירת אילוצים ${fmt(deadlineDay(c.exemption_deadline))}` : "בלי מועד סגירת אילוצים", archiveNote(c)].filter((x): x is string => !!x)}
               actions={
-                <Button size="small" startIcon={<EditIcon fontSize="small" />} onClick={() => setEditing(c)}>
-                  עריכה
-                </Button>
+                <>
+                  <Button size="small" startIcon={<EditIcon fontSize="small" />} onClick={() => setEditing(c)}>
+                    עריכה
+                  </Button>
+                  {canArchive(c, today()) && (
+                    <Button size="small" startIcon={<ArchiveIcon fontSize="small" />} onClick={() => setArchiving(c)}>
+                      לארכיון
+                    </Button>
+                  )}
+                </>
               }
             />
           ))}
         </CardList>
       )}
-      {cycles.length > 0 && !narrow && (
+      {active.length > 0 && !narrow && (
         <Paper variant="outlined" sx={{ overflowX: "auto" }}>
           <Table size="small">
             <TableHead>
@@ -317,7 +351,7 @@ export function CyclesPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {cycles.map((c) => (
+              {active.map((c) => (
                 <TableRow key={c.id} hover selected={c.id === shown?.id} onClick={() => setSelected(c.id)} sx={{ cursor: "pointer" }}>
                   <TableCell sx={{ minWidth: 150 }}>
                     {c.name}
@@ -329,6 +363,11 @@ export function CyclesPage() {
                   <TableCell sx={{ whiteSpace: "nowrap", display: { xs: "none", sm: "table-cell" } }}>
                     {fmt(c.start_date)} – {fmt(c.end_date)}
                     <TimeBar c={c} />
+                    {archiveNote(c) && (
+                      <Typography variant="caption" color="text.secondary" component="div">
+                        {archiveNote(c)}
+                      </Typography>
+                    )}
                   </TableCell>
                   <TableCell>{c.exemption_deadline ? fmt(deadlineDay(c.exemption_deadline)) : "—"}</TableCell>
                   <TableCell>
@@ -345,6 +384,20 @@ export function CyclesPage() {
                     >
                       <EditIcon fontSize="small" />
                     </IconButton>
+                    {canArchive(c, today()) && (
+                      <Tooltip title="העברה לארכיון">
+                        <IconButton
+                          size="small"
+                          aria-label="העברה לארכיון"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setArchiving(c);
+                          }}
+                        >
+                          <ArchiveIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -352,6 +405,57 @@ export function CyclesPage() {
           </Table>
         </Paper>
       )}
+      {archived.length > 0 && (
+        <Accordion expanded={archiveOpen} onChange={(_, x) => setArchiveOpen(x)} variant="outlined" disableGutters>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+            <ArchiveIcon fontSize="small" sx={{ ml: 1, color: "text.secondary" }} />
+            <Typography sx={{ fontWeight: 600 }}>ארכיון ({archived.length})</Typography>
+          </AccordionSummary>
+          <AccordionDetails sx={{ pt: 0 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              מחזורים שהסתיימו – לקריאה בלבד. ההיסטוריה, ההוגנות והניקוד ממשיכים לספור אותם. מחזור עובר לכאן אוטומטית שנה אחרי סיומו.
+            </Typography>
+            <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+              {archived.map((c) => (
+                <Stack key={c.id} direction="row" spacing={1} sx={{ alignItems: "center", py: 1 }}>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      {c.name}
+                      {c.id === shown?.id && <Chip size="small" variant="outlined" color="primary" label="בצפייה" sx={{ mr: 1 }} />}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {fmt(c.start_date)} – {fmt(c.end_date)} · בארכיון מ-{fmt(dayKey(new Date(c.archived_at!)))}
+                    </Typography>
+                  </Box>
+                  <Button size="small" onClick={() => setSelected(c.id)} disabled={c.id === shown?.id}>
+                    צפייה
+                  </Button>
+                  <Tooltip title="החזרה מהארכיון – יחזור לרשימות ויהיה אפשר לערוך אותו">
+                    <IconButton size="small" aria-label="החזרה מהארכיון" onClick={() => void setArchived(c, false)}>
+                      <UnarchiveIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+              ))}
+            </Stack>
+          </AccordionDetails>
+        </Accordion>
+      )}
+      <Dialog open={!!archiving} onClose={() => setArchiving(null)}>
+        <DialogTitle>להעביר את "{archiving?.name}" לארכיון?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            המחזור ייצא מבורר המחזורים ומהרשימות ויהיה לקריאה בלבד. שום נתון לא נמחק: ההיסטוריה, ההוגנות והניקוד ממשיכים לספור אותו. אפשר
+            להחזיר אותו מהארכיון בכל עת.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setArchiving(null)}>ביטול</Button>
+          <Button variant="contained" startIcon={<ArchiveIcon />} onClick={() => archiving && void setArchived(archiving, true)}>
+            העברה לארכיון
+          </Button>
+        </DialogActions>
+      </Dialog>
       {editing && (
         <CycleDialog
           cycle={editing === "new" ? null : editing}
