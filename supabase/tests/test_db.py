@@ -3883,3 +3883,44 @@ def test_frame_rota_order_holidays_and_reminders(conn):
         conn.execute("delete from user_roles where user_id = %s", (uid,))
         conn.execute("delete from notifications where type = 'frame_rota'")
         conn.execute("delete from calendar_days where day between '2040-01-01' and '2040-01-31'")
+
+
+def test_cycle_archive_read_only_and_automatic(conn):
+    old = conn.execute("insert into cycles (name, start_date, end_date, status, published_at) values "
+                       "('ארכיון לדוגמה', '2023-01-01', '2023-06-30', 'published', now()) returning id").fetchone()[0]
+    cur = conn.cycle_id
+    tid = conn.execute("select id from task_types limit 1").fetchone()[0]
+    slot = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                        "(%s, %s, '2023-02-01 08:00+02', '2023-02-01 20:00+02') returning id", (old, tid)).fetchone()[0]
+    try:
+        # staff only; only a published cycle that is over
+        uid, _ = _soldier_account(conn, "arch.plain")
+        with session_as(conn, uid) as c, pytest.raises(psycopg.errors.InsufficientPrivilege):
+            c.execute("select public.cycle_archive(%s, true)", (old,))
+        with pytest.raises(psycopg.Error, match="פורסם והסתיים"):
+            _as_coord(conn, "select public.cycle_archive(%s, true)", cur)
+        _as_coord(conn, "select public.cycle_archive(%s, true)", old)
+        assert conn.execute("select archived_at is not null from cycles where id = %s", (old,)).fetchone()[0]
+        # read only: its slots, the cycle row, new rows in it
+        for sql, args in [("update slots set notes = 'x' where id = %s", (slot,)),
+                          ("delete from slots where id = %s", (slot,)),
+                          ("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values (%s, %s, '2023-03-01 08:00+02', '2023-03-01 20:00+02')", (old, tid)),
+                          ("update cycles set name = 'שם אחר' where id = %s", (old,)),
+                          ("delete from cycles where id = %s", (old,))]:
+            with conn.transaction(), pytest.raises(psycopg.Error, match="בארכיון"):
+                conn.execute(sql, args)
+        # the cycle in work is not touched
+        conn.execute("update cycles set name = name where id = %s", (cur,))
+        # back by hand: editable, and the automatic archive leaves it alone
+        _as_coord(conn, "select public.cycle_archive(%s, false)", old)
+        conn.execute("update slots set notes = 'x' where id = %s", (slot,))
+        assert conn.execute("select app.auto_archive_cycles()").fetchone()[0] == 0
+        conn.execute("update cycles set archive_auto_off = false where id = %s", (old,))
+        assert conn.execute("select app.auto_archive_cycles()").fetchone()[0] >= 1
+        assert conn.execute("select archived_at is not null from cycles where id = %s", (old,)).fetchone()[0]
+        assert conn.execute("select archived_at is null from cycles where id = %s", (cur,)).fetchone()[0]
+        assert "archived" in conn.execute("select app.notify_tick()").fetchone()[0]
+    finally:
+        conn.execute("update cycles set archived_at = null where id = %s", (old,))
+        conn.execute("delete from slots where cycle_id = %s", (old,))
+        conn.execute("delete from cycles where id = %s", (old,))

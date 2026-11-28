@@ -606,7 +606,7 @@ export class SupabaseApi implements Api {
 
   async cycles(): Promise<Cycle[]> {
     return check(
-      await this.sb.from("cycles").select("id, name, start_date, end_date, exemption_deadline, status, published_at, potential_computed_at").order("start_date", { ascending: false }),
+      await this.sb.from("cycles").select("id, name, start_date, end_date, exemption_deadline, status, published_at, potential_computed_at, archived_at").order("start_date", { ascending: false }),
     ) as Cycle[];
   }
 
