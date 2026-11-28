@@ -3924,3 +3924,43 @@ def test_cycle_archive_read_only_and_automatic(conn):
         conn.execute("update cycles set archived_at = null where id = %s", (old,))
         conn.execute("delete from slots where cycle_id = %s", (old,))
         conn.execute("delete from cycles where id = %s", (old,))
+
+
+def test_first_cycle_switch_replaces_the_opening_correction(conn):
+    """The first cycle has nothing before it: entering קבע at its start still gets the career average,
+    and the opening score given for it (a correction, in the mandatory service) does not count."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        start = conn.execute("select start_date from cycles where id = %s", (cycle,)).fetchone()[0]
+        conn.execute("update cycles set archived_at = null")
+        conn.execute("delete from cycles where start_date < %s and id not in (select cycle_id from slots)", (start,))
+        if conn.execute("select count(*) from cycles where start_date < %s", (start,)).fetchone()[0]:
+            raise psycopg.Rollback()  # not the first cycle in this database
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        sol = conn.execute("""select s.id from soldiers s join cycle_soldier_snapshot sn on sn.soldier_id = s.id
+                              where sn.cycle_id = %s and sn.balance_population = 'mandatory'
+                                and (s.opening_score_at is null or (s.opening_score_at at time zone 'Asia/Jerusalem')::date <> %s)
+                              order by s.full_name limit 1""", (cycle, start)).fetchone()[0]
+        conn.execute("update soldiers set release_date = null where id = %s", (sol,))
+        # the opening score, given for the first cycle while still in חובה
+        conn.execute("insert into score_adjustments (soldier_id, points, effective_date, reason, cycle_id) values (%s, 250, %s, 'manual', %s)",
+                     (sol, start - timedelta(days=1), cycle))
+        conn.execute("update soldiers set service_type = 'career', career_start_date = %s where id = %s", (start, sol))
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        pop, base, grp = conn.execute("select balance_population, baseline_score, fairness_group from cycle_soldier_snapshot "
+                                      "where cycle_id = %s and soldier_id = %s", (cycle, sol)).fetchone()
+        assert pop == "career"
+        avg = conn.execute("""select round(avg(baseline_score), 2) from cycle_soldier_snapshot
+                              where cycle_id = %s and fairness_group is not distinct from %s and soldier_id <> %s""",
+                           (cycle, grp, sol)).fetchone()[0] or 0
+        assert abs(base - avg) < 0.01
+        assert conn.execute("select service_switch_at = %s and service_switch_drops_correction from soldiers where id = %s",
+                            (start, sol)).fetchone()[0]
+        # already קבע before the first cycle: nothing changes, the opening score counts
+        conn.execute("update soldiers set career_start_date = %s where id = %s", (start - timedelta(days=90), sol))
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        assert conn.execute("select service_switch_at is null and not service_switch_drops_correction from soldiers where id = %s",
+                            (sol,)).fetchone()[0]
+        assert conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
+                            (cycle, sol)).fetchone()[0] >= 250
+        raise psycopg.Rollback()

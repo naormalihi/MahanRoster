@@ -149,7 +149,9 @@ export function soldierFactors(x: FactorInput): Factor[] {
       icon: "service",
       title: `עבר ל${to} – ניקוד הותאם`,
       tag: { text: "ניקוד", tone: "info" },
-      effect: `הניקוד מה${to === "קבע" ? "חובה" : "קבע"} לא נספר מול ה${to}. הניקוד הקודם שלו הוא ממוצע ה${to} בקבוצה שלו: ${Number(s.service_switch_score).toFixed(1)}.`,
+      effect: `הניקוד מה${to === "קבע" ? "חובה" : "קבע"} לא נספר מול ה${to}. הניקוד הקודם שלו הוא ממוצע ה${to} בקבוצה שלו: ${Number(s.service_switch_score).toFixed(1)}.${
+        s.service_switch_drops_correction ? ` ניקוד הפתיחה שהוזן למחזור הזה (מה${to === "קבע" ? "חובה" : "קבע"}) לא נספר.` : ""
+      }`,
     });
   }
 

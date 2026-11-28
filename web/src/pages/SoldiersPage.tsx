@@ -913,8 +913,23 @@ export function SoldiersPage() {
     api!.scoreCorrections().then(setCorrections, () => setCorrections([]));
   }, [api, staffUser]);
   useEffect(loadCorrections, [loadCorrections, live]);
-  const correctionOf = (id: string, cycleId?: string) =>
+  const handCorrection = (id: string, cycleId?: string) =>
     cycleId ? corrections.filter((c) => c.soldier_id === id && c.cycle_id === cycleId).reduce((t, c) => t + c.points, 0) : 0;
+  // חובה ↔ קבע at a cycle: its score starts from the new group's average (as the engine) – plus the
+  // corrections for it, except in the first cycle, where they were the opening score of the earlier service
+  const switchOf = (s: SoldierDetail, cycleId?: string) => {
+    const c = [cur?.cycle, nxt?.cycle].find((x) => x && x.id === cycleId);
+    if (!c || s.service_switch_at !== c.start_date || s.service_switch_score == null) return null;
+    return { avg: Number(s.service_switch_score), to: s.service_switch_to === "career" ? "קבע" : "חובה", drops: !!s.service_switch_drops_correction };
+  };
+  /** the hand corrections that count */
+  const handOf = (s: SoldierDetail, cycleId?: string) => (switchOf(s, cycleId)?.drops ? 0 : handCorrection(s.id, cycleId));
+  const correctionOf = (id: string, cycleId?: string) => {
+    const s = rows?.find((x) => x.id === id);
+    if (!s) return handCorrection(id, cycleId);
+    return (switchOf(s, cycleId)?.avg ?? 0) + handOf(s, cycleId);
+  };
+
   // between cycles there is no current one: a correction given for the next cycle is the score to start from
   const nowScore = (s: SoldierDetail) =>
     cur
@@ -1843,11 +1858,7 @@ export function SoldiersPage() {
                               <Typography component="span" variant="caption" color="text.secondary">
                                 {" "}· {note}
                               </Typography>
-                              {n.correction !== 0 && (
-                                <Typography component="span" variant="caption" sx={{ color: "warning.dark", fontWeight: 600 }} title="כולל תיקון ידני">
-                                  {" "}· ✎ {signed(n.correction)}
-                                </Typography>
-                              )}
+                              <SwitchAndHand sw={switchOf(s, cur?.cycle.id ?? nxt?.cycle.id)} hand={handOf(s, cur?.cycle.id ?? nxt?.cycle.id)} />
                             </>
                           );
                         })()}
@@ -1862,11 +1873,7 @@ export function SoldiersPage() {
                               <Typography component="span" variant="caption" color="text.secondary">
                                 {" "}· {x.duties} משימות
                               </Typography>
-                              {x.correction !== 0 && (
-                                <Typography component="span" variant="caption" sx={{ color: "warning.dark", fontWeight: 600 }} title="כולל תיקון ידני">
-                                  {" "}· ✎ {signed(x.correction)}
-                                </Typography>
-                              )}
+                              <SwitchAndHand sw={switchOf(s, nxt?.cycle.id)} hand={handOf(s, nxt?.cycle.id)} />
                             </>
                           );
                         })()}
@@ -2070,5 +2077,23 @@ export function SoldiersPage() {
         />
       )}
     </Stack>
+  );
+}
+
+/** The score cell's notes: a service switch (the new group's average) and the hand corrections that count. */
+function SwitchAndHand({ sw, hand }: { sw: { avg: number; to: string } | null; hand: number }) {
+  return (
+    <>
+      {sw && (
+        <Typography component="span" variant="caption" sx={{ color: "info.main", fontWeight: 600 }} title={`עבר ל${sw.to} – הניקוד מתחיל מממוצע ה${sw.to}`}>
+          {" "}· ממוצע {sw.to} {sw.avg.toFixed(1)}
+        </Typography>
+      )}
+      {hand !== 0 && (
+        <Typography component="span" variant="caption" sx={{ color: "warning.dark", fontWeight: 600 }} title="כולל תיקון ידני">
+          {" "}· ✎ {signed(hand)}
+        </Typography>
+      )}
+    </>
   );
 }
