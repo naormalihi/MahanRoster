@@ -684,22 +684,69 @@ function LoadTab({
           <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start", mb: 1 }}>
             {v.outliers.length ? <WarningIcon color="warning" fontSize="small" sx={{ mt: 0.25 }} /> : <CheckIcon color="success" fontSize="small" sx={{ mt: 0.25 }} />}
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{poolName(groupName, pool)}</Typography>
-              <Typography variant="body2" color="text.secondary">
-                {v.outliers.length === 0 ? (
-                  <>מאוזן – לאף אחד מ-{v.compared} שנבדקו אין פער מצטבר של יותר ממשימה אחת.</>
-                ) : (
+              {(() => {
+                // "קבע · א + ב + ג": the population as the title, each category its own chip
+                const full = poolName(groupName, pool);
+                const [pop, ...rest] = full.split(" · ");
+                const cats = rest.join(" · ").split(" + ").filter(Boolean);
+                return (
                   <>
-                    <b>
-                      {v.outliers.length} עם פער מצטבר
-                    </b>{" "}
-                    – יותר ממשימה אחת מממוצע מי שזכאים לאותן משימות, גם אחרי המחזורים הקודמים. הכי רחוק: {name(v.outliers[0].soldier_id)}{" "}
-                    {sign(v.outliers[0].diff)} נק׳ (ממוצע עמיתיו {v.outliers[0].ref.toFixed(1)}, משימה אחת עד {v.outliers[0].oneDuty.toFixed(1)}).
+                    <Typography sx={{ fontWeight: 700, fontSize: 15 }}>
+                      {pop}
+                      {cats.length > 1 && (
+                        <Typography component="span" color="text.secondary" sx={{ fontWeight: 400, fontSize: 14 }}>
+                          {" "}· {cats.length} קטגוריות
+                        </Typography>
+                      )}
+                    </Typography>
+                    {cats.length > 0 && (
+                      <Stack direction="row" useFlexGap spacing={0.5} sx={{ flexWrap: "wrap", mt: 0.75, mb: 1.25 }}>
+                        {cats.map((c) => (
+                          <Chip key={c} size="small" variant="outlined" label={c} sx={{ maxWidth: "100%", color: "text.secondary", borderColor: "divider" }} />
+                        ))}
+                      </Stack>
+                    )}
                   </>
-                )}
-              </Typography>
+                );
+              })()}
+              {v.outliers.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  <Box component="span" sx={{ color: "success.main", fontWeight: 700 }}>
+                    מאוזן
+                  </Box>{" "}
+                  – לאף אחד מ-{v.compared} שנבדקו אין פער מצטבר של יותר ממשימה אחת.
+                </Typography>
+              ) : (
+                <Stack spacing={0.5}>
+                  <Typography sx={{ fontWeight: 700, color: "warning.main" }}>{v.outliers.length} עם פער מצטבר</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    יותר ממשימה אחת מהממוצע של מי שזכאים לאותן משימות, כולל מחזורים קודמים.
+                  </Typography>
+                  <Box>
+                    <Typography variant="body2">
+                      הכי רחוק:{" "}
+                      <Box
+                        component="span"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => onOpen(v.outliers[0].soldier_id)}
+                        sx={{ fontWeight: 700, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 }}
+                      >
+                        {name(v.outliers[0].soldier_id)}
+                      </Box>{" "}
+                      <Box component="span" dir="ltr" sx={{ fontWeight: 600 }}>
+                        {sign(v.outliers[0].diff)}
+                      </Box>{" "}
+                      נק׳
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      ממוצע עמיתיו {v.outliers[0].ref.toFixed(1)} · משימה אחת עד {v.outliers[0].oneDuty.toFixed(1)}
+                    </Typography>
+                  </Box>
+                </Stack>
+              )}
               {v.small.length > 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
                   {v.small.length} עם פער של עד משימה אחת – כך המשימות מתחלקות במחזור קצר, וזה יתאזן במחזור הבא.
                 </Typography>
               )}
