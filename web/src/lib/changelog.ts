@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.81.1",
+    date: "2026-11-30",
+    items: ["פוטנציאל: מיון לפי כל עמודה – עובד, מסגרת, דרגה או קטגוריה (הזמינים קודם); בטלפון – תפריט \"מיון\""],
+  },
+  {
     version: "2.81.0",
     date: "2026-11-29",
     items: [
