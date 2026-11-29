@@ -3977,3 +3977,38 @@ def test_first_cycle_switch_replaces_the_opening_correction(conn):
         assert conn.execute("select service_switch_at = %s and service_switch_drops_correction from soldiers where id = %s",
                             (start, sol)).fetchone()[0]
         raise psycopg.Rollback()
+
+
+def test_academic_in_mandatory_is_measured_with_career(conn):
+    """אקדמאי: in חובה on file, but placed and measured with the קבע – no setting to enter."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        start = conn.execute("select start_date from cycles where id = %s", (cycle,)).fetchone()[0]
+        conn.execute("update cycles set archived_at = null")
+        conn.execute("delete from cycles where start_date < %s and id not in (select cycle_id from slots)", (start,))
+        rid = conn.execute("""insert into ranks (name, short_name, sort_order, population_tags, aliases)
+                              select 'אקדמאי 1', 'אקדמאי 1', sort_order, '{officer}', array['קמ"א'] from ranks where name = 'סגן'
+                              returning id""").fetchone()[0]
+        conn.execute("update ranks set balance_with_career = (name like 'אקדמאי %%' or aliases && array['קמ\"א', 'קא\"ב'])")
+        sol = conn.execute("select id from soldiers where service_type = 'mandatory' and career_start_date is null and is_active "
+                           "order by full_name limit 1").fetchone()[0]
+        conn.execute("update soldiers set computed_rank_id = %s, appointment_rank_id = null, release_date = null where id = %s", (rid, sol))
+        conn.execute("insert into score_adjustments (soldier_id, points, effective_date, reason, cycle_id) values (%s, 300, %s, 'manual', %s)",
+                     (sol, start - timedelta(days=1), cycle))
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        svc, pop, pops = conn.execute("select service_type, balance_population, populations from cycle_soldier_snapshot "
+                                      "where cycle_id = %s and soldier_id = %s", (cycle, sol)).fetchone()
+        assert (svc, pop) == ("career", "career") and "officer" in pops
+        # still חובה on file
+        assert conn.execute("select service_type from soldiers where id = %s", (sol,)).fetchone()[0] == "mandatory"
+        # the mandatory-only duties are not his
+        mand = [r[0] for r in conn.execute("select id from task_types where service_restriction = 'mandatory'")]
+        elig = conn.execute("select app.eligible_task_types(%s, %s)", (sol, start)).fetchone()[0]
+        assert mand and not set(mand) & set(elig)
+        # first cycle: the opening score given as חובה gives way to the קבע average
+        assert conn.execute("select service_switch_at = %s and service_switch_to = 'career' and service_switch_drops_correction "
+                            "from soldiers where id = %s", (start, sol)).fetchone()[0]
+        base = conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
+                            (cycle, sol)).fetchone()[0]
+        assert base < 300
+        raise psycopg.Rollback()

@@ -943,7 +943,9 @@ export function SoldiersPage() {
     const d = nxt.scores.get(s.id);
     return { points: (d?.points ?? 0) + correction, duties: d?.duties ?? 0, correction };
   };
-  const groupOf = (s: SoldierDetail) => (s.service_type === "career" ? "קבע" : "חובה");
+  // the population he is measured with – the cycle's (an academic in חובה is with the קבע), else his service
+  const groupOf = (s: SoldierDetail) =>
+    (cur ?? nxt)?.members.find((m) => m.soldier_id === s.id)?.group ?? (s.service_type === "career" ? "קבע" : "חובה");
   // a duty on a holiday or its eve, from a year back to a year ahead (published cycles)
   const [holidayDuty, setHolidayDuty] = useState<
     Map<string, { day: string; task_name: string }>

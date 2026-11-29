@@ -42,6 +42,8 @@ export interface MyProfile {
   score?: {
     earlier: number;
     group: string;
+    /** the population he is measured with (an academic in חובה: career) */
+    population?: string;
     group_size: number;
     group_avg: number | null;
     switch: { at: string; to: string; score: number } | null;
