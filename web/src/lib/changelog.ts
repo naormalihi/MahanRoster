@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.79.3",
+    date: "2026-11-29",
+    items: ["בלי משימה במחזור: מי שלא זמין בכל המחזור – קבוצה אחת, ולכל אחד הסיבה שלו (פטור, היעדרות, שחרור או מעבר לקבע)"],
+  },
+  {
     version: "2.79.2",
     date: "2026-11-29",
     items: [

@@ -51,7 +51,7 @@ import { Mascot } from "../components/Mascot";
 import type { SlotRow } from "../lib/baseSchedule";
 import { israeliHolidays, type TaskType } from "../lib/catalog";
 import { slotName } from "../lib/baseSchedule";
-import type { Cycle } from "../lib/cycles";
+import { absenceDays, type Cycle } from "../lib/cycles";
 import { TZ, dayKey, dayLabel } from "../lib/dates";
 import { fairRows, oneDutyByCategory, shortGroupName, verdicts, type FairRow, type Inversion } from "../lib/fairness";
 import { SlotActionsDialog } from "../components/SlotActions";
@@ -72,7 +72,7 @@ import {
   type Role,
 } from "../lib/draft";
 import { effective, REASON_LABEL, reasonText, type PotentialCell, type SnapshotSoldier } from "../lib/potential";
-import { eligibilityOf, noWork, noWorkGroups, noWorkText, slotsByCategory, type EligRow } from "../lib/eligibility";
+import { awayCause, eligibilityOf, noWork, noWorkGroups, noWorkText, slotsByCategory, type EligRow } from "../lib/eligibility";
 import type { ExistingSoldier } from "../lib/roster";
 import { POOL_LABEL, poolName, poolNames } from "../lib/schedule";
 import { careerSwitch } from "../lib/soldiers";
@@ -912,7 +912,38 @@ function LoadTab({
 
 /** Soldiers the cycle has nothing for – a catalog/board matter, not the balance. */
 function IdleDialog({ fair, ctx, onClose, onOpen }: { fair: Fairness; ctx: Ctx; onClose: () => void; onOpen: (id: string) => void }) {
+  const { api } = useAuth();
   const name = (id: string) => ctx.soldiers.get(id)?.full_name ?? "?";
+  // why each one is away the whole cycle – his own exemptions, absences and dates (2.79.1)
+  const [cause, setCause] = useState<Map<string, string> | null>(null);
+  const away = fair.idle.find((g) => g.key === "why:unavailable")?.ids;
+  useEffect(() => {
+    if (!away?.length) return;
+    const { start_date: a, end_date: b } = ctx.cycle;
+    Promise.all([api!.exemptions(a, b), api!.absences(a, b), api!.exemptionTypes(), api!.absenceTypes()]).then(
+      ([ex, ab, et, at]) => {
+        const en = new Map(et.map((t) => [t.id, t.name]));
+        const an = new Map(at.map((t) => [t.id, t.name]));
+        const m = new Map<string, string>();
+        for (const id of away) {
+          const s = ctx.soldiers.get(id);
+          if (!s) continue;
+          m.set(
+            id,
+            awayCause(
+              s,
+              ctx.cycle,
+              ex.filter((e) => e.soldier_id === id).map((e) => ({ ...e, type: en.get(e.exemption_type_id) ?? "פטור" })),
+              ab.filter((x) => x.soldier_id === id && x.status === "active").map((x) => ({ ...absenceDays(x), type: an.get(x.absence_type_id) ?? "היעדרות" })),
+            ),
+          );
+        }
+        setCause(m);
+      },
+      () => setCause(new Map()),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, ctx.cycle.id, away?.join()]);
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>עובדים בלי אף משימה אפשרית במחזור</DialogTitle>
@@ -932,7 +963,13 @@ function IdleDialog({ fair, ctx, onClose, onOpen }: { fair: Fairness; ctx: Ctx; 
                   .map((id) => ({ id, n: name(id) }))
                   .sort((a, b) => a.n.localeCompare(b.n, "he"))
                   .map(({ id, n }) => (
-                    <Chip key={id} size="small" variant="outlined" label={`${n} · ${fair.rank.get(id) ?? ""}`} onClick={() => onOpen(id)} />
+                    <Chip
+                      key={id}
+                      size="small"
+                      variant="outlined"
+                      label={`${n} · ${fair.rank.get(id) ?? ""}${g.key === "why:unavailable" && cause?.get(id) ? ` · ${cause.get(id)}` : ""}`}
+                      onClick={() => onOpen(id)}
+                    />
                   ))}
               </Stack>
             </Box>

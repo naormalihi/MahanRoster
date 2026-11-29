@@ -111,6 +111,10 @@ export function noWorkGroups(
       if (!rankFits.length) {
         key = `rank:${rankOf(id)}`;
         label = `דרגת ${rankOf(id)} – לא ברשימת הדרגות של אף סוג`;
+      } else if (main.includes("unavailable")) {
+        // away the whole cycle – whatever else closes a category does not matter then (2.79.1)
+        key = "why:unavailable";
+        label = "לא זמינים בכל המחזור";
       } else {
         key = `why:${main.slice(0, 2).join("+")}`;
         label = `לא כשירים לאף קטגוריה: ${reasonText(main.slice(0, 2)) || "פטור או לא זמינים"}`;
@@ -121,4 +125,31 @@ export function noWorkGroups(
     groups.set(key, g);
   }
   return [...groups.entries()].map(([key, g]) => ({ key, ...g })).sort((a, b) => b.ids.length - a.ids.length);
+}
+
+/**
+ * Why someone is away the whole cycle, in short – his own approved exemptions and absences and his
+ * dates (2.79.1): "פטור: מחלה", "היעדרות: קורס", "שוחרר לפני המחזור"… up to two, the longest first.
+ */
+export function awayCause(
+  s: { enlistment_date: string | null; release_date: string | null; career_start_date: string | null },
+  cycle: { start_date: string; end_date: string },
+  exemptions: { start_date: string; end_date: string; kind: string; status: string; type: string }[],
+  absences: { from: string; to: string; type: string }[],
+): string {
+  const { start_date: a, end_date: b } = cycle;
+  if (s.release_date && s.release_date < a) return "שוחרר לפני המחזור";
+  if (s.enlistment_date && s.enlistment_date > b) return "מתגייס אחרי המחזור";
+  const day = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86400000;
+  const overlap = (f: string, t: string) => Math.max(0, day(t < b ? t : b) - day(f > a ? f : a) + 1);
+  const causes = [
+    ...exemptions.filter((e) => e.status === "approved" && e.kind === "full").map((e) => ({ text: `פטור: ${e.type}`, days: overlap(e.start_date, e.end_date) })),
+    ...absences.map((x) => ({ text: `היעדרות: ${x.type}`, days: overlap(x.from, x.to) })),
+  ]
+    .filter((c) => c.days > 0)
+    .sort((x, y) => y.days - x.days);
+  const texts = [...new Set(causes.map((c) => c.text))].slice(0, 2);
+  if (s.release_date && s.release_date <= b) texts.push("משתחרר במחזור");
+  if (s.career_start_date && s.career_start_date >= a && s.career_start_date <= b) texts.push("עובר לקבע במחזור");
+  return texts.slice(0, 2).join(" + ") || "חדש ביחידה או תאריכי שירות";
 }
