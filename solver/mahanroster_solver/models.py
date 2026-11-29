@@ -40,6 +40,8 @@ class TaskType:
     shachar_compatible: bool = False
     # Only mandatory-service שח"ר soldiers may do it (implies shachar_compatible).
     shachar_only: bool = False
+    # Open also to an employee in a second role (the military duties); the rest are closed to him (2.82).
+    second_role_allowed: bool = False
     # "auto": a night on base when it covers night hours; "home": fit for הת"ש, never a night
     # on base; "closed": closed to anyone with הת"ש (any level) or ת"ש 7.
     tash_rule: str = "auto"
@@ -84,6 +86,8 @@ class Soldier:
     unit_join_date: Optional[date] = None
     range_valid_until: Optional[date] = None
     is_shachar: bool = False
+    # Signed a second role (המשך קבע) on this date: from it on, only duty types open to a second role.
+    second_role_from: Optional[date] = None
     # ת"ש 7: must be home every night, so no duty that covers night hours.
     home_nightly: bool = False
     # הת"ש 3–7: nights a week he must sleep at home – at most 7 − level nights on base a week.

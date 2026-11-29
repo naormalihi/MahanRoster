@@ -196,7 +196,7 @@ export function MyProfilePage() {
           }
         />
         {p.shachar && <Row label="שח״ר" value="כן" sub="משובץ רק למשימות שמתאימות לשח״ר" />}
-        {p.second_role_signed_at && <Row label="תפקיד שני" value={`נחתם ${dmy(p.second_role_signed_at)}`} />}
+        {p.second_role_signed_at && <Row label="תפקיד שני" value={`נחתם ${dmy(p.second_role_signed_at)}`} sub="משובץ רק למשימות חיליות" />}
         <Row
           label="פטורים והיעדרויות"
           value={

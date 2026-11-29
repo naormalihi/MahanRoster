@@ -3,7 +3,7 @@ from datetime import date
 from mahanroster_solver.eligibility import EligibilityIndex
 from mahanroster_solver.models import Absence, DateBlock, SlotExclusion, Exemption, PersonalConstraint, TaskType
 
-from .helpers import DAYDUTY, GUARD, dt, problem, slot, soldier
+from .helpers import DAYDUTY, GUARD, NIGHT, dt, problem, slot, soldier
 
 MON = ("2027-01-04T08:00", "2027-01-05T08:00")
 
@@ -200,3 +200,14 @@ def test_removed_from_this_duty_only():
     k, other = slot("k", "guard", *MON), slot("m", "guard", "2027-01-06T08:00", "2027-01-07T08:00")
     assert "removed" in reasons(soldier("A"), k, excluded=[SlotExclusion("k", "A")])
     assert "removed" not in reasons(soldier("A"), other, excluded=[SlotExclusion("k", "A")])
+
+
+def test_second_role_only_military_duties_from_the_date_signed():
+    amat = TaskType("amat", 'אמ"ת', 1.0, second_role_allowed=True)
+    tasks = (amat, NIGHT)
+    s = soldier("A", second_role_from=date(2020, 1, 1))
+    assert "second_role" in reasons(s, slot("k", "towers", *MON), tasks=tasks)
+    assert reasons(s, slot("a", "amat", *MON), tasks=tasks) == []
+    # signed after the duty – not yet
+    later = soldier("B", second_role_from=date(2100, 1, 1))
+    assert "second_role" not in reasons(later, slot("k", "towers", *MON), tasks=tasks)
