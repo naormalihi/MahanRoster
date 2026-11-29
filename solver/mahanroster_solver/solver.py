@@ -572,9 +572,9 @@ def solve(
         if (sid, kid) in r:
             objective.append(NON_PRIORITY_PENALTY // 10 * r[sid, kid])
 
-    # Holiday duties: first to those who did none in the past year. Each holiday duty beyond the
+    # Holiday-eve duties: first to those who did none in the past year. Each holiday duty beyond the
     # first in "the past year + this cycle" costs a penalty.
-    holidays_set = set(problem.holidays)
+    holidays_set = problem.eve_days()  # holiday eves only (2.81)
     holiday_slots = [k for k in problem.slots if not k.is_penalty and is_holiday_slot(k, holidays_set)]
     if holiday_slots and w.holiday_repeat:
         for s in problem.soldiers:

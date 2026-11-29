@@ -288,6 +288,7 @@ function EditDialog(props: {
     tash_level: s.tash_level,
     phone: s.phone ?? null,
     unit_join_date: s.unit_join_date ?? null,
+    last_holiday_eve: s.last_holiday_eve ?? null,
     is_active: s.is_active,
   });
   const [phoneText, setPhoneText] = useState(formatPhone(s.phone));
@@ -404,6 +405,18 @@ function EditDialog(props: {
               value={p.unit_join_date}
               onChange={(v) => set("unit_join_date", v)}
               helperText="עובד חדש: לא משובץ אוטומטית בתקופת החסד מתאריך הקליטה, ונכנס עם הניקוד הממוצע של הקבוצה שלו. ריק = לא חדש"
+            />
+          </Box>
+          <Divider />
+          <Box>
+            <Typography variant="h3" gutterBottom>
+              ערב חג אחרון
+            </Typography>
+            <DateField
+              label="ביצע ערב חג בתאריך"
+              value={p.last_holiday_eve}
+              onChange={(v) => set("last_holiday_eve", v)}
+              helperText="למשימות שבוצעו לפני המערכת. שנה מהתאריך הוא לא יקבל ערב חג נוסף, אלא אם אין ברירה. מה שבוצע במערכת נספר לבד"
             />
           </Box>
           <Divider />
@@ -946,7 +959,7 @@ export function SoldiersPage() {
   // the population he is measured with – the cycle's (an academic in חובה is with the קבע), else his service
   const groupOf = (s: SoldierDetail) =>
     (cur ?? nxt)?.members.find((m) => m.soldier_id === s.id)?.group ?? (s.service_type === "career" ? "קבע" : "חובה");
-  // a duty on a holiday or its eve, from a year back to a year ahead (published cycles)
+  // a duty on a holiday eve, from a year back to a year ahead (published cycles), or one entered by hand (2.81)
   const [holidayDuty, setHolidayDuty] = useState<
     Map<string, { day: string; task_name: string }>
   >(new Map());
@@ -1086,7 +1099,7 @@ export function SoldiersPage() {
       first: "desc",
     },
     {
-      label: "משימת חג",
+      label: "ערב חג",
       key: "holiday",
       by: (s) => holidayDuty.get(s.id)?.day ?? "",
       first: "desc",
@@ -1626,7 +1639,7 @@ export function SoldiersPage() {
                       ניקוד <b>{n ? n.points.toFixed(1) : "—"}</b>
                       {n ? ` (${n.opening ? (n.duties ? `פתיחה + ${n.duties} משימות` : "פתיחה") : `${n.duties} משימות`}${n.correction ? ` · ✎ ${signed(n.correction)}` : ""})` : ""}
                       {nextScore(s) ? ` · הבא ${nextScore(s)!.points.toFixed(1)}` : ""}
-                      {h ? ` · ${h.day <= today ? "ביצע" : "משובץ"} משימת חג` : ""}
+                      {h ? ` · ${h.day <= today ? "ביצע" : "משובץ"} ערב חג` : ""}
                     </>,
                     (
                       <Stack direction="row" sx={{ gap: 0.5, flexWrap: "wrap", mt: 0.25 }} component="span">
@@ -1890,7 +1903,7 @@ export function SoldiersPage() {
                                 <CheckIcon
                                   color={done ? "success" : "primary"}
                                   fontSize="small"
-                                  aria-label={done ? "ביצע משימת חג" : "משובץ למשימת חג"}
+                                  aria-label={done ? "ביצע ערב חג" : "משובץ לערב חג"}
                                 />
                               </Tooltip>
                             );

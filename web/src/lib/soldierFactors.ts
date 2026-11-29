@@ -178,9 +178,9 @@ export function soldierFactors(x: FactorInput): Factor[] {
     const done = x.holiday.day <= x.today;
     out.push({
       icon: "holiday",
-      title: "משימת חג",
+      title: "ערב חג",
       tag: { text: done ? "ביצע" : "משובץ", tone: "info" },
-      effect: `${x.holiday.task_name}, ${dm(x.holiday.day)} – במשימת חג נוספת יועדפו אחרים.`,
+      effect: `${x.holiday.task_name}, ${dm(x.holiday.day)} – בערב חג נוסף יועדפו אחרים, עד שנה מהתאריך.`,
     });
   }
 

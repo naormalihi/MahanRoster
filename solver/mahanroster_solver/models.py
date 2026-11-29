@@ -102,7 +102,7 @@ class Soldier:
     baseline_score: float = 0.0
     baseline_weekends: int = 0
     baseline_reserves: int = 0
-    # Performed a duty on a holiday (or its eve) in the year before the cycle.
+    # Performed a duty on a holiday eve in the year before the cycle (in the system, or entered by hand).
     recent_holiday: bool = False
     load_roles: list[LoadRolePeriod] = field(default_factory=list)
 
@@ -275,6 +275,9 @@ class Problem:
     slots: list[Slot]
     settings: Settings = field(default_factory=Settings)
     holidays: list[date] = field(default_factory=list)  # holidays and holiday eves
+    # Holiday eves – the "one a year" fairness looks only at these (2.81). None (an older input):
+    # every holiday and eve, as before.
+    holiday_eves: Optional[list[date]] = None
     exemptions: list[Exemption] = field(default_factory=list)
     absences: list[Absence] = field(default_factory=list)
     date_blocks: list[DateBlock] = field(default_factory=list)
@@ -289,6 +292,10 @@ class Problem:
     # Soldiers taken off a duty (removed with a reason, replaced by an activated reserve, released
     # by an exemption): not proposed for that duty again.
     excluded: list[SlotExclusion] = field(default_factory=list)
+
+    def eve_days(self) -> set[date]:
+        """The days the "one holiday a year" fairness looks at."""
+        return set(self.holidays if self.holiday_eves is None else self.holiday_eves)
 
 
 @dataclass

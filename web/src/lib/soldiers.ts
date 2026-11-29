@@ -50,6 +50,8 @@ export interface SoldierDetail {
   /** the first cycle: the average replaced the opening score given for it */
   service_switch_drops_correction?: boolean;
   is_active: boolean;
+  /** ערב חג done before the system, entered by hand – counts for a year from its date (2.81) */
+  last_holiday_eve?: string | null;
   load_roles: SoldierLoadRole[];
 }
 
@@ -73,6 +75,7 @@ export type SoldierPatch = Partial<
     | "tash_level"
     | "phone"
     | "unit_join_date"
+    | "last_holiday_eve"
     | "is_active"
   >
 >;
