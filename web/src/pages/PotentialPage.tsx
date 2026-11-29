@@ -24,6 +24,7 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TableSortLabel,
   TableRow,
   Tabs,
   TextField,
@@ -33,7 +34,7 @@ import {
   type Theme,
   useTheme,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { NamedRef } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
@@ -210,6 +211,10 @@ function MatrixTab(props: {
   const [onlyEligible, setOnlyEligible] = useState(true);
   const [onlyMarked, setOnlyMarked] = useState(false);
   const [editing, setEditing] = useState<PotentialCell | null>(null);
+  // sort by any column – a category by its value, highest first (2.81.1); by default מסגרת, then name
+  const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "gaf", dir: "asc" });
+  const sortBy = (key: string) =>
+    setSort((cur) => (cur.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: key.startsWith("cat:") ? "desc" : "asc" }));
   const narrow = useNarrow();
 
   const at = useMemo(() => new Map(data.cells.map((c) => [`${c.soldier_id}|${c.category_id}`, c])), [data.cells]);
@@ -227,7 +232,29 @@ function MatrixTab(props: {
       if (onlyMarked && !mine.some((c) => c.override_value !== null || (effective(c) > 0 && effective(c) < 1))) return false;
       return true;
     })
-    .sort((a, b) => (a.info?.gaf_name ?? "").localeCompare(b.info?.gaf_name ?? "", "he") || (a.info?.full_name ?? "").localeCompare(b.info?.full_name ?? "", "he"));
+    .sort((a, b) => {
+      const name = (a.info?.full_name ?? "").localeCompare(b.info?.full_name ?? "", "he");
+      const sign = sort.dir === "asc" ? 1 : -1;
+      let d = 0;
+      if (sort.key === "gaf") d = (a.info?.gaf_name ?? "").localeCompare(b.info?.gaf_name ?? "", "he");
+      else if (sort.key === "rank") d = (rank.get(a.s.soldier_id) ?? "").localeCompare(rank.get(b.s.soldier_id) ?? "", "he", { numeric: true });
+      else if (sort.key.startsWith("cat:")) {
+        const cat = sort.key.slice(4);
+        const v = (id: string) => {
+          const c = at.get(`${id}|${cat}`);
+          return c ? effective(c) : -1;
+        };
+        d = v(a.s.soldier_id) - v(b.s.soldier_id);
+      } else return sign * name;
+      return sign * d || name;
+    });
+  const head = (key: string, label: ReactNode, sx?: object) => (
+    <TableCell key={key} sx={sx} sortDirection={sort.key === key ? sort.dir : false}>
+      <TableSortLabel active={sort.key === key} direction={sort.key === key ? sort.dir : key.startsWith("cat:") ? "desc" : "asc"} onClick={() => sortBy(key)}>
+        {label}
+      </TableSortLabel>
+    </TableCell>
+  );
 
   const cellSx = (c: PotentialCell | undefined) => {
     if (!c) return {};
@@ -255,14 +282,19 @@ function MatrixTab(props: {
       <EvenBar
         narrow={narrow}
         items={[
-          <TextField
-            key="q"
-            size="small"
-            placeholder="חיפוש לפי שם"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
-          />,
+          {
+            wide: true,
+            node: (
+              <TextField
+                key="q"
+                size="small"
+                placeholder="חיפוש לפי שם"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
+              />
+            ),
+          },
           <TextField key="g" select size="small" label="מסגרת" value={gaf} onChange={(e) => setGaf(e.target.value)} sx={{ minWidth: 140 }} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}>
             <MenuItem value="">כל המסגרות</MenuItem>
             {gafim.map((g) => (
@@ -271,6 +303,27 @@ function MatrixTab(props: {
               </MenuItem>
             ))}
           </TextField>,
+          ...(narrow
+            ? [
+                <TextField
+                  key="s"
+                  select
+                  size="small"
+                  label="מיון"
+                  value={sort.key}
+                  onChange={(e) => setSort({ key: e.target.value, dir: e.target.value.startsWith("cat:") ? "desc" : "asc" })}
+                >
+                  <MenuItem value="gaf">מסגרת</MenuItem>
+                  <MenuItem value="name">שם</MenuItem>
+                  <MenuItem value="rank">דרגה</MenuItem>
+                  {categories.map((c) => (
+                    <MenuItem key={c.id} value={`cat:${c.id}`}>
+                      {c.name} – הזמינים קודם
+                    </MenuItem>
+                  ))}
+                </TextField>,
+              ]
+            : []),
           <FormControlLabel key="e" control={<Switch checked={onlyEligible} onChange={(e) => setOnlyEligible(e.target.checked)} />} label="רק זכאים" />,
           <FormControlLabel key="m" control={<Switch checked={onlyMarked} onChange={(e) => setOnlyMarked(e.target.checked)} />} label={narrow ? "חלקיים ומתוקנים" : "רק חלקיים ומתוקנים"} />,
         ]}
@@ -343,19 +396,23 @@ function MatrixTab(props: {
         <Table size="small" stickyHeader>
           <TableHead>
             <TableRow>
-              <TableCell>עובד</TableCell>
-              <TableCell>מסגרת</TableCell>
-              <TableCell>דרגה</TableCell>
-              {categories.map((c) => (
-                <TableCell key={c.id} sx={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                  {c.name}
-                  {props.qualifyingCats?.has(c.id) && (
-                    <Typography variant="caption" color="text.secondary" sx={{ display: "block" }} title="פתוחה לכולם; משרתי הורה ובעלי פטור מזכה משובצים בעדיפות">
-                      מזכה – עדיפות לזכאים
-                    </Typography>
-                  )}
-                </TableCell>
-              ))}
+              {head("name", "עובד", { whiteSpace: "nowrap" })}
+              {head("gaf", "מסגרת", { whiteSpace: "nowrap" })}
+              {head("rank", "דרגה", { whiteSpace: "nowrap" })}
+              {categories.map((c) =>
+                head(
+                  `cat:${c.id}`,
+                  <Box component="span" sx={{ display: "inline-block", textAlign: "center" }}>
+                    {c.name}
+                    {props.qualifyingCats?.has(c.id) && (
+                      <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }} title="פתוחה לכולם; משרתי הורה ובעלי פטור מזכה משובצים בעדיפות">
+                        מזכה – עדיפות לזכאים
+                      </Typography>
+                    )}
+                  </Box>,
+                  { textAlign: "center", whiteSpace: "nowrap" },
+                ),
+              )}
             </TableRow>
             <TableRow>
               <TableCell colSpan={3} sx={{ top: 37, fontWeight: 700, bgcolor: (t) => alpha(t.palette.primary.main, 0.1) }}>
