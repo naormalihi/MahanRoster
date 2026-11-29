@@ -1103,6 +1103,40 @@ def test_shachar_only_duty_in_potential_candidates_and_engine(conn):
         raise psycopg.Rollback()
 
 
+
+def test_second_role_only_military_duties(conn):
+    """2.82: signed a second role – out of every duty type but those open to it (משימות חיליות)."""
+    from mahanroster_solver.eligibility import EligibilityIndex
+
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        slot_id, tid = conn.execute("select id, task_type_id from slots where cycle_id = %s order by starts_at limit 1", (cycle,)).fetchone()
+        cat = conn.execute("insert into duty_categories (name) values ('קטגוריה לבדיקת תפקיד שני') returning id").fetchone()[0]
+        conn.execute("update task_types set category_id = %s, service_restriction = 'any', eligible_populations = '{}', allowed_rank_ids = null, "
+                     "rank_min_id = null, rank_max_id = null, gender = null, qualifying_duty = false, shachar_compatible = true, "
+                     "shachar_only = false, tash_rule = 'home', second_role_allowed = false where id = %s", (cat, tid))
+        conn.execute("update slots set allowed_rank_ids = null, rank_min_id = null, rank_max_id = null, gender = null where id = %s", (slot_id,))
+        sid = conn.execute("select soldier_id from cycle_soldier_snapshot where cycle_id = %s and not is_shachar limit 1", (cycle,)).fetchone()[0]
+        conn.execute("update soldiers set second_role_signed_at = '2022-01-28', tash_level = null, home_nightly_override = null where id = %s", (sid,))
+        why = lambda: conn.execute("select reasons from app.potential_static(%s) where soldier_id = %s and task_type_id = %s",
+                                   (cycle, sid, tid)).fetchone()[0]
+        assert "second_role" in why()
+        with session_as(conn, COORD) as c:
+            cand = {str(r[0]): r[1] for r in c.execute("select soldier_id, reasons from public.slot_candidates(%s)", (slot_id,)).fetchall()}
+        assert "second_role" in cand[str(sid)]
+        doc = conn.execute("select public.build_solver_input(%s)", (cycle,)).fetchone()[0]
+        problem = models.load_problem(json.dumps(doc))
+        k = next(x for x in problem.slots if x.id == str(slot_id))
+        me = next(x for x in problem.soldiers if x.id == str(sid))
+        assert "second_role" in EligibilityIndex(problem).check(me, k)
+        # a duty type open to a second role (the military duties)
+        conn.execute("update task_types set second_role_allowed = true where id = %s", (tid,))
+        assert "second_role" not in why()
+        assert str(tid) in [str(x) for x in conn.execute("select app.eligible_task_types(%s, '2027-01-10')", (sid,)).fetchone()[0]]
+        raise psycopg.Rollback()
+
+
 def test_tash_level_and_duty_rule(conn):
     cycle = conn.cycle_id
     with conn.transaction():

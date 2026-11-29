@@ -115,6 +115,7 @@ const EMPTY_TASK: TaskTypeInput = {
   includes_holidays: false,
   shachar_compatible: false,
   shachar_only: false,
+  second_role_allowed: false,
   tash_rule: "auto",
   qualifying_duty: false,
   allowed_rank_ids: null,
@@ -463,6 +464,10 @@ export function TaskDialog(props: {
           </Stack>
           <FormGroup>
             <FormControlLabel
+              control={<Switch checked={!!t.second_role_allowed} onChange={(e) => set("second_role_allowed", e.target.checked)} />}
+              label="פתוחה גם למי שבתפקיד שני (משימות חיליות)"
+            />
+            <FormControlLabel
               control={<Switch checked={t.requires_weapon} onChange={(e) => set("requires_weapon", e.target.checked)} />}
               label="דורשת נשק (ומטווח בתוקף)"
             />
@@ -572,6 +577,7 @@ function CatalogTab() {
       {t.includes_holidays && <Chip size="small" label="כולל חג" />}
       {t.qualifying_duty && <Chip size="small" color="primary" variant="outlined" label="מזכה" />}
       {t.requires_weapon && <Chip size="small" variant="outlined" label="נשק" />}
+      {t.second_role_allowed && <Chip size="small" variant="outlined" label="גם תפקיד שני" />}
       {t.shachar_only ? <Chip size="small" color="primary" label='רק שח"ר' /> : t.shachar_compatible && <Chip size="small" variant="outlined" label='שח"ר' />}
       {t.tash_rule === "home" && <Chip size="small" color="success" variant="outlined" label='מתאימה לת"ש' />}
       {t.tash_rule === "closed" && <Chip size="small" variant="outlined" label='לא לת"ש' />}

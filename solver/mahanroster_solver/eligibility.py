@@ -27,6 +27,7 @@ REASON_LABELS = {
     "not_qualifying": "ממלכ\"ת יום – רק למשרתי הורה, בעלי פטור מזכה והאוכלוסיות שהוגדרו לה",
     "shachar": "שח\"ר – המשימה לא מסומנת מתאימה לשח\"ר",
     "shachar_only": "המשימה רק לשח\"ר",
+    "second_role": "תפקיד שני – רק משימות חיליות",
     "home_nightly": "ת\"ש 7 – לא לן בבסיס, והתורנות כוללת שעות לילה",
     "tash_closed": "התורנות לא מתאימה לבעלי הת\"ש",
     "tash_nights": "הת\"ש – יותר לילות בבסיס בשבוע ממה שמותר לו",
@@ -197,6 +198,8 @@ class EligibilityIndex:
             reasons.append("shachar")
         if task.shachar_only and not (soldier.is_shachar and soldier.service_type == SERVICE_MANDATORY):
             reasons.append("shachar_only")
+        if soldier.second_role_from and last_day >= soldier.second_role_from and not task.second_role_allowed:
+            reasons.append("second_role")
         has_tash = soldier.home_nightly or soldier.tash_level is not None
         if task.tash_rule == TASH_CLOSED and has_tash:
             reasons.append("tash_closed")

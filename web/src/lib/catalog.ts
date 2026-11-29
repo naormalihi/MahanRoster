@@ -80,6 +80,8 @@ export interface TaskType {
   shachar_compatible: boolean;
   /** only mandatory-service שח"ר soldiers may do it (implies shachar_compatible) */
   shachar_only: boolean;
+  /** open also to an employee in a second role – the military duties (2.82) */
+  second_role_allowed?: boolean;
   /** auto = by night hours; home = fit for הת"ש (never a night on base); closed = not for הת"ש */
   tash_rule: "auto" | "home" | "closed";
   qualifying_duty: boolean;

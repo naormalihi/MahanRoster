@@ -511,6 +511,7 @@ function EditDialog(props: {
                 label="תאריך חתימה על המשך שירות קבע (תפקיד שני)"
                 value={p.second_role_signed_at}
                 onChange={(v) => set("second_role_signed_at", v)}
+                helperText="מהתאריך הזה – רק משימות שמסומנות פתוחות לתפקיד שני (משימות חיליות: אמ״ת, הגנ״ש)"
               />
               <Stack
                 direction={{ xs: "column", sm: "row" }}
