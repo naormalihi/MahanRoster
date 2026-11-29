@@ -3,6 +3,7 @@ import PublishIcon from "@mui/icons-material/Publish";
 import SearchIcon from "@mui/icons-material/Search";
 import CheckIcon from "@mui/icons-material/CheckCircleOutlined";
 import WarningIcon from "@mui/icons-material/WarningAmber";
+import PeopleIcon from "@mui/icons-material/GroupsOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import InfoIcon from "@mui/icons-material/InfoOutlined";
 import {
@@ -73,7 +74,7 @@ import {
 import { effective, REASON_LABEL, reasonText, type PotentialCell, type SnapshotSoldier } from "../lib/potential";
 import { eligibilityOf, noWork, noWorkGroups, noWorkText, slotsByCategory, type EligRow } from "../lib/eligibility";
 import type { ExistingSoldier } from "../lib/roster";
-import { poolName, poolNames } from "../lib/schedule";
+import { POOL_LABEL, poolName, poolNames } from "../lib/schedule";
 import { careerSwitch } from "../lib/soldiers";
 import { useLiveTick } from "../lib/live";
 
@@ -671,25 +672,11 @@ function LoadTab({
           )}
         </Paper>
       )}
-      {/* one scrolling row of groups – the ones with outliers come first */}
-      <Box sx={{ display: "flex", gap: 1, overflowX: "auto", pb: 0.5 }}>
-        {keys.map((p) => {
-          const g = verdict.get(p)!;
-          const bad = g.outliers.length > 0;
-          return (
-            <Tooltip key={p} title={poolName(groupName, p)}>
-              <Chip
-                icon={bad ? <WarningIcon /> : <CheckIcon />}
-                label={`${shortGroupName(poolName(groupName, p))} · ${g.soldiers}${bad ? ` · ${g.outliers.length} ${g.outliers.length === 1 ? "בעיה" : "בעיות"}` : ""}`}
-                color={p === pool ? "primary" : bad ? "warning" : "default"}
-                variant={p === pool ? "filled" : "outlined"}
-                onClick={() => setPool(p)}
-                sx={{ flexShrink: 0 }}
-              />
-            </Tooltip>
-          );
-        })}
-      </Box>
+      <GroupList
+        groups={keys.map((p) => ({ key: p, name: poolName(groupName, p), soldiers: verdict.get(p)!.soldiers, problems: verdict.get(p)!.outliers.length }))}
+        selected={pool}
+        onSelect={setPool}
+      />
 
       {v && (
         <Paper variant="outlined" sx={{ p: 1.5 }}>
@@ -1577,5 +1564,89 @@ export function PublishedDialog({ open, onClose, onMessage }: { open: boolean; o
         </Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** The fairness groups as a quiet list – one card, a column per population, one row per group. */
+export function GroupList({
+  groups,
+  selected,
+  onSelect,
+}: {
+  groups: { key: string; name: string; soldiers: number; problems: number }[];
+  selected: string;
+  onSelect: (key: string) => void;
+}) {
+  const pops = [...new Set(groups.map((g) => g.key.split(":")[0]))].sort((a, b) =>
+    a === "mandatory" ? -1 : b === "mandatory" ? 1 : a.localeCompare(b),
+  );
+  return (
+    <Paper variant="outlined" sx={{ p: 1.5 }}>
+      <Box sx={{ display: "grid", gap: { xs: 1.5, sm: 3 }, gridTemplateColumns: { xs: "1fr", sm: `repeat(${Math.min(pops.length, 2)}, 1fr)` } }}>
+        {pops.map((pop) => {
+          const list = groups.filter((g) => g.key.split(":")[0] === pop);
+          const bad = list.reduce((t, g) => t + g.problems, 0);
+          return (
+            <Box key={pop} sx={{ minWidth: 0 }}>
+              <Stack direction="row" sx={{ alignItems: "baseline", px: 1, mb: 0.5 }}>
+                <Typography sx={{ fontWeight: 700, fontSize: 14, flex: 1 }}>{POOL_LABEL[pop] ?? pop}</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {list.length} {list.length === 1 ? "קבוצה" : "קבוצות"} · {bad ? `${bad} ${bad === 1 ? "בעיה" : "בעיות"}` : "מאוזן"}
+                </Typography>
+              </Stack>
+              <Stack spacing={0.25}>
+                {list.map((g) => {
+                  const on = g.key === selected;
+                  // the categories only – the population is the column's title ("כולם" when the group has no categories)
+                  const cats = shortGroupName(g.name).split(" · ").slice(1).join(" · ") || "כולם";
+                  return (
+                    <Tooltip key={g.key} title={g.name} placement="top" enterDelay={600}>
+                      <Box
+                        component="button"
+                        type="button"
+                        onClick={() => onSelect(g.key)}
+                        aria-pressed={on}
+                        sx={{
+                          all: "unset",
+                          boxSizing: "border-box",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 1,
+                          px: 1,
+                          py: 0.75,
+                          borderRadius: 1.5,
+                          bgcolor: on ? "action.selected" : "transparent",
+                          boxShadow: on ? (t) => `inset 3px 0 0 ${t.palette.primary.main}` : "none",
+                          "&:hover": { bgcolor: on ? "action.selected" : "action.hover" },
+                          "&:focus-visible": { outline: 2, outlineColor: "primary.main" },
+                        }}
+                      >
+                        <Box
+                          sx={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, bgcolor: g.problems ? "warning.main" : "success.main" }}
+                        />
+                        <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: on ? 700 : 500 }}>
+                          {cats}
+                        </Typography>
+                        <Stack direction="row" spacing={0.25} sx={{ alignItems: "center", flexShrink: 0, color: "text.secondary" }} title={`${g.soldiers} עובדים`}>
+                          <Typography variant="caption">{g.soldiers}</Typography>
+                          <PeopleIcon sx={{ fontSize: 14 }} />
+                        </Stack>
+                        <Typography
+                          variant="caption"
+                          sx={{ flexShrink: 0, width: 56, textAlign: "left", fontWeight: g.problems ? 600 : 400, color: g.problems ? "warning.main" : "text.secondary" }}
+                        >
+                          {g.problems ? `${g.problems} ${g.problems === 1 ? "בעיה" : "בעיות"}` : "מאוזן"}
+                        </Typography>
+                      </Box>
+                    </Tooltip>
+                  );
+                })}
+              </Stack>
+            </Box>
+          );
+        })}
+      </Box>
+    </Paper>
   );
 }
