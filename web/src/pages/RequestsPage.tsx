@@ -28,7 +28,7 @@ import { dayKey, dayLabel } from "../lib/dates";
 import { ContactCard, ContactsDialog } from "../components/ContactCard";
 import { Mascot } from "../components/Mascot";
 import { entryOpen, type InputOptions, type MyRequests } from "../lib/me";
-import { blocksInMonth, closedNotice, cycleOf, KIND_LABEL, requestItems, type RequestItem, type RequestKind } from "../lib/requestList";
+import { blocksInMonth, isoPlus, maxDaysError, closedNotice, cycleOf, KIND_LABEL, requestItems, type RequestItem, type RequestKind } from "../lib/requestList";
 import { useLiveTick } from "../lib/live";
 import { IconBadge } from "../components/IconBadge";
 import { KIND_LOOK } from "../components/RequestIcons";
@@ -137,6 +137,8 @@ export function RequestsPage() {
       : !formCycle || (!!form.to && form.kind === "absence" && !cycleOf(form.to, opts.cycles)));
   const used = form?.kind === "block" && form.from ? blocksInMonth(mine, form.from.slice(0, 7)) : 0;
   // a block always says why; an absence when its type says nothing ("אחר") – 2.76
+  const absType = form?.kind === "absence" ? opts.absence_types.find((t) => t.id === form.type) : undefined;
+  const tooLong = form ? maxDaysError(form.from, form.to, absType) : null;
   const needsReason = !!form && (form.kind === "block" || (form.kind === "absence" && !!opts.absence_types.find((t) => t.id === form.type)?.requires_reason));
   const newForm = (kind: RequestKind) => {
     setChoosing(false);
@@ -292,7 +294,12 @@ export function RequestsPage() {
                   label="עד תאריך (כולל)"
                   value={form.to}
                   onChange={(e) => setForm({ ...form, to: e.target.value })}
-                  slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: form.from || tomorrow() } }}
+                  slotProps={{
+                    inputLabel: { shrink: true },
+                    htmlInput: { min: form.from || tomorrow(), max: absType?.max_days && form.from ? isoPlus(form.from, absType.max_days - 1) : undefined },
+                  }}
+                  error={!!tooLong}
+                  helperText={tooLong ?? (absType?.max_days ? `עד ${absType.max_days} ימים` : undefined)}
                 />
               )}
               {form.kind === "block" && form.from && (
@@ -351,7 +358,7 @@ export function RequestsPage() {
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setForm(null)}>ביטול</Button>
-            <Button variant="contained" onClick={submit} disabled={busy || !form.from || (form.kind !== "block" && (!form.to || !form.type)) || (needsReason && !form.reason?.trim()) || !!formClosed || noCycle}>
+            <Button variant="contained" onClick={submit} disabled={busy || !form.from || (form.kind !== "block" && (!form.to || !form.type)) || (needsReason && !form.reason?.trim()) || !!tooLong || !!formClosed || noCycle}>
               {form.kind === "exemption" ? "הגשה" : "שמירה"}
             </Button>
           </DialogActions>

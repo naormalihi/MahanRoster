@@ -1,4 +1,5 @@
 import type { UnitKpis } from "../lib/dashboard";
+import { maxDaysError } from "../lib/requestList";
 import type { MyProfile, StaffFixRequest } from "../lib/profile";
 import { validUntil, type MyRange, type PlannedRange, type PlannedRangeInput } from "../lib/range";
 import type { Inversion } from "../lib/fairness";
@@ -129,7 +130,7 @@ const EXEMPTION_TYPES: ExemptionType[] = [
   { id: "e_tash7", name: "ת\"ש 7 – לינה בבית", qualifies_day_only: false, allows_partial_restriction: false, home_nightly: true },
   // the unit uses only these two (2.62.1)
 ].map((t) => ({ ...t, is_active: t.id === "e_full" || t.id === "e_part" }));
-const ABSENCE_TYPES = ["חופשה", "קורס", "יציאה לחו\"ל", "מחלה", "אחר"].map((name, i) => ({ id: `a${i}`, name, requires_reason: name === "אחר" }));
+const ABSENCE_TYPES = ["חופשה", "קורס", "יציאה לחו\"ל", "מחלה", "אחר"].map((name, i) => ({ id: `a${i}`, name, requires_reason: name === "אחר", max_days: name === "אחר" ? 7 : null }));
 /** the database's rule (2.76): a reason on every block, and on an absence of a type that says nothing */
 const needReason = (reason: string | null | undefined, msg: string) => {
   if (!reason?.trim()) throw new Error(msg);
@@ -944,10 +945,13 @@ export class DemoApi implements Api {
 
   async addAbsences(rows: AbsenceInput[]) {
     await delay();
-    for (const a of rows)
+    for (const a of rows) {
+      const long = maxDaysError(a.from, a.to, ABSENCE_TYPES.find((t) => t.id === a.absence_type_id));
+      if (long) throw new Error(long);
       this.absenceList.push({ id: this.nextId("ab"), soldier_id: a.soldier_id, absence_type_id: a.absence_type_id, ...absenceSpan(a), status: "active", cancel_reason: null,
         reason: ABSENCE_TYPES.find((t) => t.id === a.absence_type_id)?.requires_reason ? needReason(a.reason, 'בהיעדרות מסוג "אחר" צריך לכתוב נימוק') : a.reason?.trim() || null,
         received_via: a.received_via });
+    }
   }
 
   async cancelAbsence(id: string, reason: string) {
@@ -2009,6 +2013,8 @@ export class DemoApi implements Api {
   async addMyAbsence(typeId: string, from: string, to: string, reason?: string) {
     await delay();
     if (to < from) throw new Error("תאריכים לא תקינים");
+    const long = maxDaysError(from, to, ABSENCE_TYPES.find((t) => t.id === typeId));
+    if (long) throw new Error(long);
     const why = ABSENCE_TYPES.find((t) => t.id === typeId)?.requires_reason ? needReason(reason, 'בהיעדרות מסוג "אחר" צריך לכתוב נימוק') : reason?.trim() || null;
     if (!this.demoOpen(from)) throw new Error("איסוף האילוצים למחזור הזה נסגר. לשינוי פנה לאחראי השיבוצים");
     const end = new Date(Date.parse(to) + 86_400_000).toISOString().slice(0, 10);

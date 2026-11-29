@@ -1865,7 +1865,8 @@ def test_soldier_enters_his_own_constraints_until_the_deadline(conn):
         c.execute("reset role")
         c.execute("insert into cycles (name, start_date, end_date, status) values ('רחוק', %s, %s, 'collecting')",
                   (far - timedelta(days=5), far + timedelta(days=60)))
-        c.execute("insert into absence_types (name, requires_reason) values ('אחר', true) on conflict (name) do update set requires_reason = true")
+        c.execute("insert into absence_types (name, requires_reason, max_days) values ('אחר', true, 7) "
+                  "on conflict (name) do update set requires_reason = true, max_days = 7")
         c.execute("set local role authenticated")
         _claims(c, uid, "aal1")
         opts = c.execute("select public.my_input_options()").fetchone()[0]
@@ -1877,6 +1878,12 @@ def test_soldier_enters_his_own_constraints_until_the_deadline(conn):
         other, = [t["id"] for t in opts["absence_types"] if t["name"] == "אחר" and t["requires_reason"]]
         with pytest.raises(psycopg.Error, match="אחר"), c.transaction():
             c.execute("select public.add_my_absence(%s, %s, %s)", (other, far + timedelta(days=50), far + timedelta(days=51)))
+        # "אחר" – up to a week (2.79): 8 days refused, 7 fine
+        assert [t["max_days"] for t in opts["absence_types"] if t["id"] == other] == [7]
+        with pytest.raises(psycopg.Error, match="עד 7 ימים"), c.transaction():
+            c.execute("select public.add_my_absence(%s, %s, %s, 'טיול')", (other, far + timedelta(days=40), far + timedelta(days=47)))
+        week = c.execute("select public.add_my_absence(%s, %s, %s, 'טיול')", (other, far + timedelta(days=40), far + timedelta(days=46))).fetchone()[0]
+        c.execute("select public.cancel_my_absence(%s)", (week,))
         oid = c.execute("select public.add_my_absence(%s, %s, %s, ' חתונה של אח ')", (other, far + timedelta(days=50), far + timedelta(days=51))).fetchone()[0]
         b1 = c.execute("select public.add_my_date_block(%s, 'אירוע משפחתי')", (far,)).fetchone()[0]
         with pytest.raises(psycopg.Error, match="כבר יש לך חסימה"):

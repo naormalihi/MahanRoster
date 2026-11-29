@@ -70,6 +70,7 @@ import type { ExistingSoldier } from "../lib/roster";
 import { DeadlineEditor } from "../components/DeadlineEditor";
 import { EmptyState } from "../components/EmptyState";
 import { CardList, RowCard, useNarrow } from "../components/CardList";
+import { maxDaysError } from "../lib/requestList";
 import { IconBadge } from "../components/IconBadge";
 import { KIND_LOOK } from "../components/RequestIcons";
 import { useLiveTick } from "../lib/live";
@@ -931,6 +932,8 @@ function AbsenceDialog(props: { ctx: Ctx; types: AbsenceType[]; onClose: () => v
     if (!a.from || !a.to) return setError("חסרים תאריכים");
     if (a.to < a.from) return setError("תאריך הסיום לפני תאריך ההתחלה");
     if (props.types.find((t) => t.id === a.absence_type_id)?.requires_reason && !a.reason?.trim()) return setError('בהיעדרות מסוג "אחר" צריך לכתוב נימוק');
+    const long = maxDaysError(a.from, a.to, props.types.find((t) => t.id === a.absence_type_id));
+    if (long) return setError(long);
     setBusy(true);
     try {
       await api!.addAbsences([a]);

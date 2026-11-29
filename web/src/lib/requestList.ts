@@ -65,3 +65,17 @@ export function closedNotice(cycles: InputCycle[], today: string): { closed: Inp
   if (!closed) return null;
   return { closed, next: sorted.find((c) => c.open && c.start_date > closed.start_date) ?? null };
 }
+
+const isoDay = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
+/** yyyy-mm-dd plus n days */
+export const isoPlus = (s: string, n: number) => new Date((isoDay(s) + n) * 86400000).toISOString().slice(0, 10);
+
+/**
+ * When an absence type caps its length ("אחר" – a week, 2.79): the error for a range that is too long, the
+ * last day included; null when it fits or there is no cap.
+ */
+export function maxDaysError(from: string, to: string, type: { name: string; max_days?: number | null } | undefined): string | null {
+  if (!type?.max_days || !from || !to) return null;
+  const days = isoDay(to) - isoDay(from) + 1;
+  return days > type.max_days ? `היעדרות מסוג "${type.name}" – עד ${type.max_days} ימים (בחרת ${days})` : null;
+}
