@@ -43,6 +43,7 @@ import type { Cycle } from "../lib/cycles";
 import {
   cellText,
   effective,
+  orderByPopulation,
   exportSheets,
   heat,
   overrideProblems,
@@ -584,7 +585,8 @@ export function PotentialPage() {
   // Only categories with at least one active duty show up in the matrix.
   const shownCategories = useMemo(() => {
     const used = new Set(data?.cells.map((c) => c.category_id));
-    return categories.filter((c) => used.has(c.id));
+    // the mandatory employees' categories first, then the officers' and career (2.81.2)
+    return orderByPopulation(categories.filter((c) => used.has(c.id)), data?.cells ?? [], data?.snapshot ?? []);
   }, [categories, data]);
 
   async function compute() {
