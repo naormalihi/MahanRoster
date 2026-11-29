@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.79.0",
+    date: "2026-11-29",
+    items: ["היעדרות מסוג \"אחר\" – עד 7 ימים, גם כשהעובד מגיש וגם כשאחראי השיבוצים מזין"],
+  },
+  {
     version: "2.78.3",
     date: "2026-11-29",
     items: [

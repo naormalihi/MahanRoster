@@ -269,6 +269,8 @@ export interface AbsenceType {
   name: string;
   /** a type that says nothing ("אחר"): the absence needs a reason (2.76) */
   requires_reason?: boolean;
+  /** the longest it may be, in days ("אחר" – 7, 2.79); null: no cap */
+  max_days?: number | null;
 }
 
 export interface Absence {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InputCycle, MyRequests } from "../me";
-import { blocksInMonth, closedNotice, requestItems } from "../requestList";
+import { blocksInMonth, closedNotice, isoPlus, maxDaysError, requestItems } from "../requestList";
 
 const mine: MyRequests = {
   exemptions: [
@@ -45,5 +45,15 @@ describe("closedNotice", () => {
   });
   it("nothing when all are open", () => {
     expect(closedNotice([c("a", "2026-12-01", "2027-05-31", true)], "2026-11-20")).toBeNull();
+  });
+});
+
+describe("maxDaysError", () => {
+  const other = { name: "אחר", max_days: 7 };
+  it("caps an absence type's length, the last day included", () => {
+    expect(maxDaysError("2026-12-01", "2026-12-07", other)).toBeNull();
+    expect(maxDaysError("2026-12-01", "2026-12-08", other)).toBe('היעדרות מסוג "אחר" – עד 7 ימים (בחרת 8)');
+    expect(maxDaysError("2026-12-01", "2027-03-01", { name: "חופשה", max_days: null })).toBeNull();
+    expect(isoPlus("2026-12-28", 6)).toBe("2027-01-03");
   });
 });
