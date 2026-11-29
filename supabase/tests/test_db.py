@@ -3970,4 +3970,10 @@ def test_first_cycle_switch_replaces_the_opening_correction(conn):
                             (sol,)).fetchone()[0]
         assert conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
                             (cycle, sol)).fetchone()[0] >= 250
+        # entered קבע a couple of days before the cycle, after the opening score was given (in חובה): a switch
+        conn.execute("update soldiers set career_start_date = %s where id = %s", (start - timedelta(days=2), sol))
+        conn.execute("update score_adjustments set created_at = %s::date - 30 where soldier_id = %s", (start, sol))
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        assert conn.execute("select service_switch_at = %s and service_switch_drops_correction from soldiers where id = %s",
+                            (start, sol)).fetchone()[0]
         raise psycopg.Rollback()
