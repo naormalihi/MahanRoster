@@ -585,7 +585,10 @@ function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell
     [snapshot, elig, rank],
   );
   const problems = outliers + (inversions?.length ?? 0);
-  return { ls, groupName, rank, openNames, rows, verdict, outliers, inversions, problems, tolerance, hasCells: !!cells, elig, idle };
+  // the verdict needs every piece: the potential matrix (who is compared with whom, who has no duty) and
+  // the server's out-of-turn check – until then it is "בודק…", never a partial count that changes
+  const ready = !!cells && inversions !== null;
+  return { ls, groupName, rank, openNames, rows, verdict, outliers, inversions, problems, tolerance, hasCells: !!cells, ready, elig, idle };
 }
 type Fairness = ReturnType<typeof useFairness>;
 
@@ -631,6 +634,14 @@ function LoadTab({
   const notCompared = inPool.filter((r) => !r.compared).length;
   // a signed number keeps its sign on the left inside Hebrew text
   const sign = (n: number) => `\u2066${n > 0 ? "+" : ""}${n.toFixed(1)}\u2069`;
+
+  if (!fair.ready)
+    return (
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "center", py: 4, color: "text.secondary" }}>
+        <CircularProgress size={18} />
+        <Typography variant="body2">בודק את האיזון…</Typography>
+      </Stack>
+    );
 
   return (
     <Stack spacing={1.5}>
@@ -1392,15 +1403,21 @@ function DraftBody(props: {
           }
         />
         <Tile
-          tone={fair.problems ? "warning" : "success"}
+          tone={!fair.ready ? "default" : fair.problems ? "warning" : "success"}
           title="איזון"
-          value={fair.inversions === null && !fair.outliers ? "בודק…" : fair.problems ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}` : "✓ תקין"}
+          value={!fair.ready ? "בודק…" : fair.problems ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}` : "✓ תקין"}
           onClick={() => {
             setView("soldiers");
             setOnlyOut(fair.outliers > 0);
           }}
         />
-        {idleCount > 0 && <Tile tone="warning" title="בלי משימה במחזור" value={`${idleCount} עובדים`} onClick={() => setIdleOpen(true)} />}
+        {/* always there, so the tiles don't move when the check ends */}
+        <Tile
+          tone={!fair.ready ? "default" : idleCount ? "warning" : "success"}
+          title="בלי משימה במחזור"
+          value={!fair.ready ? "בודק…" : idleCount ? `${idleCount} עובדים` : "✓ אין"}
+          onClick={fair.ready && idleCount ? () => setIdleOpen(true) : undefined}
+        />
         <Tile
           tone={manual ? "secondary" : "default"}
           title="שינויים ידניים"
@@ -1521,11 +1538,17 @@ export function DraftPage() {
   const load = useCallback(async () => {
     if (!cycleId) return;
     try {
-      const [sl, as, sn] = await Promise.all([api!.cycleSlots(cycleId), api!.draftAssignments(cycleId), api!.snapshotSoldiers(cycleId)]);
+      // all together – the potential matrix too – so the page never computes from half of the data
+      const [sl, as, sn, cl] = await Promise.all([
+        api!.cycleSlots(cycleId),
+        api!.draftAssignments(cycleId),
+        api!.snapshotSoldiers(cycleId),
+        api!.potentialMatrix(cycleId).catch(() => null),
+      ]);
       setSlots(sl);
       setAssignments(as);
       setSnapshot(sn);
-      api!.potentialMatrix(cycleId).then(setCells).catch(() => setCells(null));
+      setCells(cl);
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     }
