@@ -1305,8 +1305,9 @@ def test_recent_holiday_duties(conn):
                      "select %s, id, gaf_id, 'performer', 'assigned' from soldiers where id = %s", (slot_id, sid))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) "
                      "select %s, id, gaf_id, 'reserve', 'reserve_idle' from soldiers where id = %s", (slot_id, other))
-        conn.execute("insert into calendar_days (day, day_type, note) values (%s, 'holiday', 'חג בדיקה') "
-                     "on conflict (day) do update set day_type = 'holiday'", (day,))
+        # only a holiday eve counts (2.81)
+        conn.execute("insert into calendar_days (day, day_type, note) values (%s, 'holiday_eve', 'ערב חג בדיקה') "
+                     "on conflict (day) do update set day_type = 'holiday_eve', holiday = null, holiday_kind = null", (day,))
         since = day - timedelta(days=30)
         dutiesq = "select soldier_id::text, day from app.holiday_duties(%s, %s)"
         conn.execute("update cycles set status = 'review' where id = %s", (cycle,))
@@ -1321,6 +1322,15 @@ def test_recent_holiday_duties(conn):
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
         doc = conn.execute("select public.build_solver_input(%s)", (cycle,)).fetchone()[0]
         assert all(isinstance(x["recent_holiday"], bool) for x in doc["soldiers"])
+        assert isinstance(doc["holiday_eves"], list) and conn.execute("select app.is_holiday_eve(%s)", (day,)).fetchone()[0]
+        # the holiday itself does not
+        conn.execute("update calendar_days set day_type = 'holiday' where day = %s", (day,))
+        assert (str(sid), day) not in set(conn.execute(dutiesq, (since, day)).fetchall())
+        assert not conn.execute("select app.is_holiday_eve(%s)", (day,)).fetchone()[0]
+        # an eve done before the system, entered by hand – a year from its date
+        conn.execute("update soldiers set last_holiday_eve = %s where id = %s", (day - timedelta(days=10), other))
+        assert (str(other), day - timedelta(days=10)) in set(conn.execute(dutiesq, (since, day)).fetchall())
+        assert (str(other), day - timedelta(days=10)) not in set(conn.execute(dutiesq, (day - timedelta(days=5), day)).fetchall())
         # a day retyped to a custom type still counts by its name
         conn.execute("insert into day_types (code, name) values ('custom_sk', 'סוכות שלי') on conflict do nothing")
         conn.execute("update calendar_days set day_type = 'custom_sk', holiday = 'sukkot', holiday_kind = 'eve' where day = %s", (day,))

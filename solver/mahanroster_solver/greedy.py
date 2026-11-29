@@ -28,8 +28,8 @@ def greedy(problem: Problem, prep) -> list[tuple[str, str, str]]:
     month_count = defaultdict(int)
     cap = problem.settings.duty_cap_per_month
     nights = defaultdict(int)  # (soldier, week) -> nights on base so far, for הת"ש limits
-    holidays = set(problem.holidays)
-    had_holiday = {s.id: s.recent_holiday for s in problem.soldiers}  # a holiday duty: past year or here
+    holidays = problem.eve_days()  # holiday eves (2.81)
+    had_holiday = {s.id: s.recent_holiday for s in problem.soldiers}  # an eve duty: past year or here
     chosen: list[tuple[str, str, str]] = []
     duty_weeks = defaultdict(set)  # soldier -> Sundays of the weeks he performs in
     gap_cost = problem.settings.weights.consecutive_weeks * 100  # same scale as the points

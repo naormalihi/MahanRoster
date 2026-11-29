@@ -349,3 +349,16 @@ def test_update_run_keeps_the_draft_where_it_holds_and_repairs_the_rest():
     assert jan(sol) == jan(first) or any("הועברו לאיזון" in w and not w.endswith(" 0 הועברו לאיזון") for w in sol.warnings)
     assert not any(a.soldier_id == "A" and a.slot_id in {k.id for k in slots[9:]} for a in sol.assignments)
     assert sol.warnings[0].startswith("עדכון שיבוץ:")
+
+
+def test_holiday_fairness_looks_only_at_eves():
+    # 2027-04-21 is ערב פסח, 2027-04-22 פסח. With the eves given, only the eve counts:
+    # A (lowest) did an eve this year – he gets the holiday itself, not the eve
+    soldiers = [soldier("A", baseline_score=0, recent_holiday=True), soldier("B", baseline_score=4), soldier("C", baseline_score=6)]
+    eve = slot("e", "guard", "2027-04-21T08:00", "2027-04-21T20:00", r=0)
+    day = slot("d", "guard", "2027-04-22T08:00", "2027-04-22T20:00", r=0)
+    hol = [date(2027, 4, 21), date(2027, 4, 22)]
+    p = problem(soldiers, [eve], settings=FAST, holidays=hol, holiday_eves=[date(2027, 4, 21)])
+    assert [a.soldier_id for a in solve(p).assignments] == ["B"]
+    p = problem(soldiers, [day], settings=FAST, holidays=hol, holiday_eves=[date(2027, 4, 21)])
+    assert [a.soldier_id for a in solve(p).assignments] == ["A"]
