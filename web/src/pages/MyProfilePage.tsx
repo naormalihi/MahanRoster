@@ -268,7 +268,7 @@ export function MyProfilePage() {
             total={Number(s.earlier) + Number(s.cycle_points ?? 0)}
             avg={s.group_avg != null ? Number(s.group_avg) : null}
             label={p.cycle.published ? "הניקוד שלך" : "הניקוד שלך לפני המחזור"}
-            group={`${p.service === "career" ? "עובדי קבע" : "עובדי חובה"} שנמדדים איתך (${s.group_size})`}
+            group={`${(s.population ?? p.service) === "career" ? "עובדי קבע" : "עובדי חובה"} שנמדדים איתך (${s.group_size})`}
           />
           {s.switch && (
             <Row
