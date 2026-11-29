@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eligibilityOf, noWork, noWorkGroups, noWorkText, slotsByCategory } from "../eligibility";
+import { awayCause, eligibilityOf, noWork, noWorkGroups, noWorkText, slotsByCategory } from "../eligibility";
 import type { PotentialCell } from "../potential";
 
 const cell = (soldier_id: string, category_id: string, value: number, reasons: string[] = []): PotentialCell => ({
@@ -70,7 +70,23 @@ describe("eligibility", () => {
     expect(g.map((x) => [x.label, x.ids])).toEqual([
       ["כשירים רק למפקד שער – אין משבצות במחזור", ["A"]],
       ['דרגת סא"ל – לא ברשימת הדרגות של אף סוג', ["B"]],
-      ["לא כשירים לאף קטגוריה: לא זמין בכל המחזור (היעדרות, פטור, גיוס/שחרור, מעבר לקבע או תקופת הכשרה)", ["D"]],
+      ["לא זמינים בכל המחזור", ["D"]],
     ]);
+  });
+});
+
+describe("awayCause", () => {
+  const cy = { start_date: "2027-01-01", end_date: "2027-06-30" };
+  const none = { enlistment_date: null, release_date: null, career_start_date: null };
+  it("names why someone is away the whole cycle", () => {
+    expect(awayCause({ ...none, release_date: "2026-12-01" }, cy, [], [])).toBe("שוחרר לפני המחזור");
+    expect(
+      awayCause(none, cy, [
+        { start_date: "2026-12-01", end_date: "2027-07-31", kind: "full", status: "approved", type: "מחלה" },
+        { start_date: "2027-01-01", end_date: "2027-06-30", kind: "partial", status: "approved", type: "פטור חלקי" },
+      ], [{ from: "2027-01-01", to: "2027-01-10", type: "קורס" }]),
+    ).toBe("פטור: מחלה + היעדרות: קורס");
+    expect(awayCause({ ...none, career_start_date: "2027-03-01" }, cy, [], [])).toBe("עובר לקבע במחזור");
+    expect(awayCause(none, cy, [], [])).toBe("חדש ביחידה או תאריכי שירות");
   });
 });
