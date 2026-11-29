@@ -619,7 +619,7 @@ function LoadTab({
   const credited = ls.some((l) => l.creditDays > 0);
 
   const [gaf, setGaf] = useState("");
-  const [sort, setSort] = useState<"diff" | "score" | "name">("score");
+  const [sort, setSort] = useState<"diff" | "score" | "name" | "most" | "fewest">("score");
 
   const inPool = rows.filter((r) => r.pool === pool);
   const gafim = [...new Set(inPool.map((r) => ctx.soldiers.get(r.soldier_id)?.gaf_name ?? ""))].filter(Boolean).sort();
@@ -627,7 +627,16 @@ function LoadTab({
   const shown = inPool
     .filter((r) => (!q || name(r.soldier_id).includes(q.trim())) && (!gaf || ctx.soldiers.get(r.soldier_id)?.gaf_name === gaf) && (!onlyOut || r.outlier))
     .sort((a, b) =>
-      sort === "name" ? name(a.soldier_id).localeCompare(name(b.soldier_id), "he") : sort === "diff" ? Math.abs(b.diff) - Math.abs(a.diff) : b.expected - a.expected,
+      sort === "name"
+        ? name(a.soldier_id).localeCompare(name(b.soldier_id), "he")
+        : sort === "diff"
+          ? Math.abs(b.diff) - Math.abs(a.diff)
+          : // by duties this cycle (ties: by score)
+            sort === "most"
+            ? b.duties - a.duties || b.expected - a.expected
+            : sort === "fewest"
+              ? a.duties - b.duties || a.expected - b.expected
+              : b.expected - a.expected,
     );
   const top = Math.max(1, ...inPool.map((r) => Math.max(r.expected, r.ref + r.limit)));
   const profiles = fair.hasCells ? byProfile(inPool, (id) => [...(openNames.get(id) ?? [])]) : [];
@@ -827,6 +836,8 @@ function LoadTab({
             <TextField size="small" select label="מיון" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
               <MenuItem value="score">לפי ניקוד</MenuItem>
               <MenuItem value="diff">לפי פער מהממוצע</MenuItem>
+              <MenuItem value="most">הכי הרבה משימות</MenuItem>
+              <MenuItem value="fewest">הכי מעט משימות</MenuItem>
               <MenuItem value="name">לפי שם</MenuItem>
             </TextField>
             <FormControlLabel

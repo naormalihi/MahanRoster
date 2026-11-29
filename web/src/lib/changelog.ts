@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.80.2",
+    date: "2026-11-29",
+    items: [
+      "שיבוץ › עובדים: מיון \"הכי הרבה משימות\" ו\"הכי מעט משימות\" במחזור",
+    ],
+  },
+  {
     version: "2.80.1",
     date: "2026-11-29",
     items: [
