@@ -201,3 +201,19 @@ export function whyRange(from: string, to: string): string {
   const f = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
   return from === to ? f(from) : `${f(from)}–${f(to)}`;
 }
+
+/**
+ * The matrix's columns in order (2.81.2): the categories performed by mandatory employees first, then
+ * those of officers and career – by the share of mandatory among who can do each (the cells above 0).
+ * Ties – and categories no one can do – keep the catalog's order.
+ */
+export function orderByPopulation<T extends { id: string }>(categories: T[], cells: PotentialCell[], snapshot: Pick<SnapshotSoldier, "soldier_id" | "service_type">[]): T[] {
+  const service = new Map(snapshot.map((s) => [s.soldier_id, s.service_type]));
+  const share = new Map<string, number>();
+  for (const c of categories) {
+    const can = cells.filter((x) => x.category_id === c.id && effective(x) > 0);
+    share.set(c.id, can.length ? can.filter((x) => service.get(x.soldier_id) === "mandatory").length / can.length : -1);
+  }
+  const at = new Map(categories.map((c, i) => [c.id, i]));
+  return [...categories].sort((a, b) => Math.round(((share.get(b.id) ?? -1) - (share.get(a.id) ?? -1)) * 10) || at.get(a.id)! - at.get(b.id)!);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText, exportSheets, heat, overrideProblems, summarize, weekly, type PotentialCell } from "../potential";
+import { cellText, exportSheets, heat, orderByPopulation, overrideProblems, summarize, weekly, type PotentialCell } from "../potential";
 
 const cell = (soldier_id: string, category_id: string, value: number, override_value: number | null = null): PotentialCell => ({
   soldier_id, category_id, value, override_value, override_reason: override_value === null ? null : "x",
@@ -48,5 +48,18 @@ describe("potential", () => {
     ]);
     expect(heat(5, [5, 8, 9])).toBe(0);
     expect(heat(4, [4, 4])).toBe(1);
+  });
+});
+
+describe("orderByPopulation", () => {
+  it("puts the mandatory employees' categories first, then the officers' and career", () => {
+    const snap = [
+      { soldier_id: "m1", service_type: "mandatory" as const },
+      { soldier_id: "m2", service_type: "mandatory" as const },
+      { soldier_id: "k1", service_type: "career" as const },
+    ];
+    const cats = [{ id: "officer" }, { id: "guard" }, { id: "mixed" }, { id: "none" }];
+    const cells = [cell("k1", "officer", 1), cell("m1", "officer", 0), cell("m1", "guard", 1), cell("m2", "guard", 1), cell("m1", "mixed", 1), cell("k1", "mixed", 1)];
+    expect(orderByPopulation(cats, cells, snap).map((c) => c.id)).toEqual(["guard", "mixed", "officer", "none"]);
   });
 });
