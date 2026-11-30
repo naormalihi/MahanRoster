@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.83.0",
+    date: "2026-11-30",
+    items: [
+      "קצינים בחובה (מוביל, אקדמאי, בכיר) משובצים ונמדדים עם אוכלוסיית הקבע – לא רק האקדמאים",
+    ],
+  },
+  {
     version: "2.82.0",
     date: "2026-11-30",
     items: [
