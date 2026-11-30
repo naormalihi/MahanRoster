@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.85.2",
+    date: "2026-11-30",
+    items: [
+      "נעתים: העריכה עברה להגדרות › נעתים; המסך \"נעתים\" זהה לכולם – רק תחומים עם אחראי, וואטסאפ וחיוג",
+    ],
+  },
+  {
     version: "2.85.1",
     date: "2026-11-30",
     items: [
