@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.83.1",
+    date: "2026-11-30",
+    items: [
+      "שיבוץ: משך ההרצה לפי ממוצע ההרצות הקודמות (בכפתורים ובכרטיס ההרצה), במקום זמן קבוע",
+    ],
+  },
+  {
     version: "2.83.0",
     date: "2026-11-30",
     items: [
