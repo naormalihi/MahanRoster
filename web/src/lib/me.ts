@@ -73,6 +73,8 @@ export interface MyScore {
   end_date: string;
   duties: number;
   points: number;
+  /** availability credit of that cycle (2.86), apart from the duty points */
+  credit?: number | null;
   group_label: string | null;
   group_size: number;
   group_mean: number | null;

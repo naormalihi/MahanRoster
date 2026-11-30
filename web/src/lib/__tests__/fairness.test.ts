@@ -3,7 +3,7 @@ import type { SoldierLoad } from "../draft";
 import { fairRows, oneDutyByCategory, shortGroupName, verdicts } from "../fairness";
 
 const L = (id: string, expected: number, pool = "g"): SoldierLoad => ({
-  soldier_id: id, pool, baseline: 0, credit: 0, creditDays: 0, points: expected, expected, duties: 1, reserves: 0, weekends: 0, manual: 0,
+  soldier_id: id, pool, baseline: 0, earlierCredit: 0, credit: 0, creditDays: 0, points: expected, expected, duties: 1, reserves: 0, weekends: 0, manual: 0,
 });
 
 describe("fairness verdict", () => {
