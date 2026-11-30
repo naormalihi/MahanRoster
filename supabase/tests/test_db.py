@@ -4115,6 +4115,14 @@ def test_naat_board_everyone_reads_managers_edit(conn):
         assert b["rows"][0]["vacant"] and b["rows"][0]["holder_name"] is None
         with session_as(conn, uid) as c:
             assert c.execute("select public.naat_board()").fetchone()[0]["rows"] == []
+        # viewing as an employee: no editing
+        cuid = COORD
+        conn.execute("insert into view_as (user_id, soldier_id, expires_at) values (%s, %s, now() + interval '1 hour') "
+                     "on conflict (user_id) do update set soldier_id = excluded.soldier_id, expires_at = excluded.expires_at", (cuid, sid))
+        try:
+            assert not _as_coord(conn, "select public.naat_board()")[0][0]["can_manage"]
+        finally:
+            conn.execute("delete from view_as where user_id = %s", (cuid,))
         # reorder and remove
         ids = [r["id"] for r in b["rows"]]
         _as_coord(conn, "select public.naat_board_save(%s)", json.dumps([{"id": ids[1], "title": "אחראי בינוי"}]))

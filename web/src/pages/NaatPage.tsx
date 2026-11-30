@@ -62,9 +62,6 @@ export default function NaatPage() {
             </Button>
           )}
         </Stack>
-        <Typography variant="body2" color="text.secondary">
-          בעלי התפקידים נוסף על התפקיד (נע״ת) ביחידה – למי פונים בכל תחום.
-        </Typography>
       </Box>
       {error && (
         <Alert severity="error" onClose={() => setError(null)}>

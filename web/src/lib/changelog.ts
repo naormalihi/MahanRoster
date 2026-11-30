@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.85.1",
+    date: "2026-11-30",
+    items: [
+      "נעתים: בלי כותרת משנה, ובצפייה כעובד – בלי \"עריכה\" ובלי תחומים ריקים, בדיוק כמו שהעובד רואה",
+    ],
+  },
+  {
     version: "2.85.0",
     date: "2026-11-30",
     items: [
