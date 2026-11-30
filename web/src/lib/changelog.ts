@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.86.2",
+    date: "2026-11-30",
+    items: [
+      "נעתים: שם התחום בולט, שם האחראי מתחתיו, בלי מספר הטלפון – וכפתורי וואטסאפ וחיוג עגולים",
+    ],
+  },
+  {
     version: "2.86.1",
     date: "2026-11-30",
     items: [
