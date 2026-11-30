@@ -1,13 +1,14 @@
 """End-to-end solver tests. Skipped when OR-Tools is not installed."""
 
-from datetime import date
+from dataclasses import replace
+from datetime import date, datetime
 
 import pytest
 
 pytest.importorskip("ortools")  # real CP-SAT, or the HiGHS shim from conftest
 
 from mahanroster_solver import synthetic  # noqa: E402
-from mahanroster_solver.models import FixedAssignment, Settings  # noqa: E402
+from mahanroster_solver.models import FixedAssignment, Settings, TaskType  # noqa: E402
 from statistics import pstdev  # noqa: E402
 
 from mahanroster_solver.solver import prepare, solution_from, solve  # noqa: E402
@@ -362,3 +363,27 @@ def test_holiday_fairness_looks_only_at_eves():
     assert [a.soldier_id for a in solve(p).assignments] == ["B"]
     p = problem(soldiers, [day], settings=FAST, holidays=hol, holiday_eves=[date(2027, 4, 21)])
     assert [a.soldier_id for a in solve(p).assignments] == ["A"]
+
+
+def test_relief_soldier_below_the_level_still_gets_duties():
+    """2.83.2: a כונן (×0.7) whose score is below the pool's level got no duty at all – the
+    staircase charged his duties 1/0.7 more. He must end near the level like anyone else."""
+    from datetime import timedelta
+
+    from mahanroster_solver.models import LoadRolePeriod
+
+    t = TaskType("t", "t", 4.0, min_rest_hours=12)
+    ss = [soldier(f"S{i}", baseline_score=b) for i, b in enumerate([250, 250, 255, 260, 262, 265, 268, 270, 272, 275])]
+    ss.append(soldier("R", baseline_score=277.7, load_roles=[LoadRolePeriod(0.7, date(2020, 1, 1))]))
+    start = datetime(2027, 1, 3, 8)
+    sl = []
+    for i in range(56):
+        a = start + timedelta(hours=24 * (i // 2) + (12 if i % 2 else 0))
+        sl.append(slot(f"k{i}", "t", a.isoformat(), (a + timedelta(hours=4)).isoformat(), r=0))
+    sol = solve(problem(ss, sl, tasks=(t,), settings=replace(FAST, time_limit_seconds=15)))
+    e = {s.id: s.baseline_score for s in ss}
+    for a in sol.assignments:
+        e[a.soldier_id] += a.normalized_points
+    others = [v for k, v in e.items() if k != "R"]
+    assert e["R"] > 277.7  # he got duties
+    assert e["R"] >= min(others) - 1  # and is not left below everyone
