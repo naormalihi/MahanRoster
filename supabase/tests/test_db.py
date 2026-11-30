@@ -4033,7 +4033,6 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
         rid = conn.execute("""insert into ranks (name, short_name, sort_order, population_tags, aliases)
                               select 'אקדמאי 1', 'אקדמאי 1', sort_order, '{officer}', array['קמ"א'] from ranks where name = 'סגן'
                               returning id""").fetchone()[0]
-        conn.execute("update ranks set balance_with_career = (name like 'אקדמאי %%' or aliases && array['קמ\"א', 'קא\"ב'])")
         sol = conn.execute("select id from soldiers where service_type = 'mandatory' and career_start_date is null and is_active "
                            "order by full_name limit 1").fetchone()[0]
         conn.execute("update soldiers set computed_rank_id = %s, appointment_rank_id = null, release_date = null where id = %s", (rid, sol))
@@ -4055,4 +4054,19 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
         base = conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
                             (cycle, sol)).fetchone()[0]
         assert base < 300
+        # a מוביל (officer) in חובה too
+        sol2 = conn.execute("select id from soldiers where service_type = 'mandatory' and career_start_date is null and is_active "
+                            "and id <> %s order by full_name limit 1", (sol,)).fetchone()[0]
+        officer = conn.execute("select id from ranks where 'officer' = any(population_tags) and name not like 'אקדמאי %%' "
+                               "order by sort_order limit 1").fetchone()[0]
+        conn.execute("update soldiers set computed_rank_id = %s, appointment_rank_id = null, release_date = null where id = %s", (officer, sol2))
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        assert conn.execute("select balance_population from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
+                            (cycle, sol2)).fetchone()[0] == "career"
+        # a soldier without an officer rank stays with the חובה
+        assert conn.execute("""select count(*) from cycle_soldier_snapshot sn join soldiers s on s.id = sn.soldier_id
+                               left join ranks r on r.id = coalesce(s.appointment_rank_id, s.computed_rank_id)
+                               where sn.cycle_id = %s and s.service_type = 'mandatory' and s.career_start_date is null
+                                 and not coalesce('officer' = any(r.population_tags), false) and sn.balance_population <> 'mandatory'""",
+                            (cycle,)).fetchone()[0] == 0
         raise psycopg.Rollback()
