@@ -109,6 +109,13 @@ class Soldier:
     # Performed a duty on a holiday eve in the year before the cycle (in the system, or entered by hand).
     recent_holiday: bool = False
     load_roles: list[LoadRolePeriod] = field(default_factory=list)
+    # Duty count in this cycle (2.87): duties already held earlier in the cycle and the count target
+    # they were measured against – carried month to month by the rolling solve, not from the database.
+    cycle_duties: int = 0
+    cycle_duty_target: float = 0.0
+    # The soldier's weight in the pool's duty count (instead of his days in the unit × relief factor):
+    # set by the polish pass, which deals again duties whose targets are already known.
+    duty_share: Optional[float] = None
 
     @property
     def pool(self) -> str:
@@ -225,6 +232,9 @@ class Weights:
     consecutive_weeks: float = 3.0
     consecutive_weeks_reserve: float = 1.0
     cross_gaf_reserve: float = 5.0  # career reserve from another gaf
+    # Duty count (2.87): each duty beyond ±1 of the soldier's target costs as much as one point on
+    # the pool's highest score, the second beyond twice that, and so on – the count is balanced too, not only the points.
+    duty_count: float = 10.0
     home_nightly_preference: float = 100.0  # a "ת"ש 7" slot given to someone else (≈ 10 points of fairness)
     # A holiday duty for someone who already did one in the past year (or earlier in this cycle):
     # those who did not come first (≈ 10 points of fairness).
@@ -351,6 +361,8 @@ class Solution:
     unfilled: list[UnfilledOut] = field(default_factory=list)
     pools: list[PoolStats] = field(default_factory=list)
     credits: list[CreditOut] = field(default_factory=list)
+    # Per soldier: the duty count he is measured against in the cycle (2.87).
+    duty_targets: dict[str, float] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     diagnosis: Optional[str] = None  # on INFEASIBLE: which rule family blocks, in words
 

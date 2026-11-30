@@ -30,6 +30,8 @@ export interface SnapshotSoldier {
   /** Availability credit of the last run: days out of the unit not by choice, and their points. */
   credit_days?: number;
   credit?: number;
+  /** The duty count the last run aimed at for him in the cycle (2.87). */
+  duty_target?: number | null;
 }
 
 export interface DailyAvailability {

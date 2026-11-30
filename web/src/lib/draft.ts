@@ -83,6 +83,8 @@ export interface SoldierLoad {
   earlierCredit: number;
   credit: number; // availability credit for days out of the unit not by choice
   creditDays: number;
+  /** the duty count the engine aimed at for him (2.87); null before a run */
+  dutyTarget: number | null;
   points: number; // this cycle, normalized, as performer
   expected: number; // baseline + credit + points
   duties: number;
@@ -100,6 +102,7 @@ export function loads(
     fairness_group?: string | null;
     credit?: number;
     credit_days?: number;
+    duty_target?: number | null;
   }[],
   assignments: DraftAssignment[],
 ): SoldierLoad[] {
@@ -113,6 +116,7 @@ export function loads(
         earlierCredit: s.baseline_credit ?? 0,
         credit: s.credit ?? 0,
         creditDays: s.credit_days ?? 0,
+        dutyTarget: s.duty_target ?? null,
         points: 0,
         expected: s.baseline_score + (s.credit ?? 0),
         duties: 0,
@@ -137,6 +141,13 @@ export function loads(
     l.expected = Math.round((l.baseline + l.credit + l.points) * 100) / 100;
   }
   return [...m.values()];
+}
+
+/** How far the duty count is from the engine's target (2.87): null within ±1 or before a run. */
+export function countOff(l: Pick<SoldierLoad, "duties" | "dutyTarget">): number | null {
+  if (l.dutyTarget == null) return null;
+  const d = l.duties - l.dutyTarget;
+  return Math.abs(d) > 1 ? Math.round(d * 10) / 10 : null;
 }
 
 export function poolMeans(ls: SoldierLoad[]): Map<string, number> {

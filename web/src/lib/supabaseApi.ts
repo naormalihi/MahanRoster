@@ -865,8 +865,8 @@ export class SupabaseApi implements Api {
         .select("soldier_id, service_type, is_parent, qualifies_day_only, balance_population, baseline_score, baseline_credit, fairness_group, fairness_label, rank:ranks(name)")
         .eq("cycle_id", cycleId)
         .then(check) as Promise<(Omit<SnapshotSoldier, "rank_name"> & { rank: { name: string } | null })[]>,
-      this.sb.from("cycle_credits").select("soldier_id, days, points").eq("cycle_id", cycleId).then(check) as Promise<
-        { soldier_id: string; days: number; points: number }[]
+      this.sb.from("cycle_credits").select("soldier_id, days, points, duty_target").eq("cycle_id", cycleId).then(check) as Promise<
+        { soldier_id: string; days: number; points: number; duty_target: number | null }[]
       >,
     ]);
     const cr = new Map(credits.map((c) => [c.soldier_id, c]));
@@ -877,6 +877,7 @@ export class SupabaseApi implements Api {
       rank_name: rank?.name ?? "",
       credit_days: cr.get(r.soldier_id)?.days ?? 0,
       credit: Number(cr.get(r.soldier_id)?.points ?? 0),
+      duty_target: cr.get(r.soldier_id)?.duty_target == null ? null : Number(cr.get(r.soldier_id)!.duty_target),
     }));
   }
 

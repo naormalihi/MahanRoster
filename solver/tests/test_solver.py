@@ -387,3 +387,64 @@ def test_relief_soldier_below_the_level_still_gets_duties():
     others = [v for k, v in e.items() if k != "R"]
     assert e["R"] > 277.7  # he got duties
     assert e["R"] >= min(others) - 1  # and is not left below everyone
+
+
+def _light_and_heavy(days: int, duty_count: float):
+    """Six soldiers; only three may take the heavy duty, all may take the light one."""
+    from collections import Counter
+    from datetime import timedelta
+
+    heavy = TaskType("h", "כבדה", 3.0, min_rest_hours=12, rank_min=3)
+    light = TaskType("l", "קלה", 1.0, min_rest_hours=12)
+    ss = [soldier(n, rank_order=3) for n in "ABC"] + [soldier(n, rank_order=2) for n in "DEF"]
+    start = datetime(2027, 1, 3, 8)
+    sl = []
+    for i in range(days):
+        a = start + timedelta(days=i)
+        sl.append(slot(f"k{i}", "h" if i % 4 == 0 else "l", a.isoformat(), (a + timedelta(hours=8)).isoformat(), r=0))
+    st = replace(FAST, time_limit_seconds=20)
+    st = replace(st, weights=replace(st.weights, duty_count=duty_count))
+    p = problem(ss, sl, tasks=(heavy, light), settings=st)
+    return p, Counter
+
+
+def test_duty_count_is_balanced_beside_the_points():
+    """2.87: those who may take only the light duty got 5–6 duties against 2–3 of the others
+    (equal points). The count is balanced too: within ±1 of each one's target."""
+    p, Counter = _light_and_heavy(24, 0)
+    sol = solve(p)
+    n = Counter(a.soldier_id for a in sol.assignments)
+    assert max(n.values()) - min(n.values()) >= 3  # points only: a wide count gap
+    p, Counter = _light_and_heavy(24, 10)
+    sol = solve(p)
+    n = Counter(a.soldier_id for a in sol.assignments)
+    assert violations(p, sol) == []
+    assert max(n.values()) - min(n.values()) <= 2
+    assert all(abs(n[s] - t) <= 1 for s, t in sol.duty_targets.items())
+
+
+def test_duty_count_target_follows_the_points_needed():
+    """One far behind in points still catches up: his target is higher, not the pool's average."""
+    from collections import Counter
+    from datetime import timedelta
+
+    ss = [soldier("low", baseline_score=0)] + [soldier(f"S{i}", baseline_score=6) for i in range(4)]
+    start = datetime(2027, 1, 3, 8)
+    sl = [slot(f"k{i}", "towers", (start + timedelta(days=i)).isoformat(), (start + timedelta(days=i, hours=8)).isoformat(), r=0)
+          for i in range(15)]
+    sol = solve(problem(ss, sl, settings=replace(FAST, time_limit_seconds=15)))
+    n = Counter(a.soldier_id for a in sol.assignments)
+    assert sol.duty_targets["low"] > sol.duty_targets["S0"]
+    assert n["low"] > max(n[f"S{i}"] for i in range(4))
+
+
+def test_rolling_carries_the_duty_count():
+    """Month by month, the count and its target carry over, and polishing keeps the counts."""
+    from mahanroster_solver.rolling import solve_rolling
+
+    p, Counter = _light_and_heavy(56, 10)
+    sol = solve_rolling(p)
+    n = Counter(a.soldier_id for a in sol.assignments)
+    assert violations(p, sol) == []
+    assert round(sum(sol.duty_targets.values())) == sum(n.values())
+    assert max(n.values()) - min(n.values()) <= 3
