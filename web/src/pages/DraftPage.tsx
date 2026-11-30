@@ -42,7 +42,7 @@ import {
   Menu,
 } from "@mui/material";
 import { SoldierFactors } from "../components/SoldierFactors";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
@@ -514,6 +514,14 @@ function BoardView({
 // Load per soldier
 // ---------------------------------------------------------------------------
 
+/** What the draft page showed last, per cycle – shown at once when coming back, refreshed behind it. */
+const draftCache = new Map<
+  string,
+  { slots: SlotRow[]; assignments: DraftAssignment[]; snapshot: SnapshotSoldier[]; cells: PotentialCell[] | null }
+>();
+/** The out-of-turn check, per cycle, likewise. */
+const inversionCache = new Map<string, Inversion[]>();
+
 /** The fairness picture of the draft – shared by the health tile and the soldiers view. */
 function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell[] | null, categories: Map<string, string>, tolerance: number) {
   const live = useLiveTick();
@@ -553,13 +561,16 @@ function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell
   const rows = useMemo(() => fairRows(ls, profileOf, tolerance, oneDutyOf, leaving), [ls, profileOf, tolerance, oneDutyOf, leaving]);
   // duties given out of turn – asked from the server, which checks who was free that day
   const { api } = useAuth();
-  const [inversions, setInversions] = useState<Inversion[] | null>(null);
+  const [inversions, setInversions] = useState<Inversion[] | null>(() => inversionCache.get(ctx.cycle.id) ?? null);
   useEffect(() => {
     if (!ctx.assignments.length) return setInversions([]);
     let live = true;
     const t = setTimeout(() => {
       api!.orderInversions(ctx.cycle.id).then(
-        (r) => live && setInversions(r),
+        (r) => {
+          inversionCache.set(ctx.cycle.id, r);
+          if (live) setInversions(r);
+        },
         () => live && setInversions([]),
       );
     }, 400);
@@ -1531,10 +1542,12 @@ export function DraftPage() {
   const { cycleId, reload: reloadCycle } = useCycle();
   const [tasks, setTasks] = useState<Map<string, TaskType>>(new Map());
   const [soldiers, setSoldiers] = useState<Map<string, ExistingSoldier>>(new Map());
-  const [slots, setSlots] = useState<SlotRow[] | null>(null);
-  const [assignments, setAssignments] = useState<DraftAssignment[] | null>(null);
-  const [snapshot, setSnapshot] = useState<SnapshotSoldier[]>([]);
-  const [cells, setCells] = useState<PotentialCell[] | null>(null);
+  // coming back to the page: what was shown last time at once, refreshed behind it
+  const seen = cycleId ? draftCache.get(cycleId) : undefined;
+  const [slots, setSlots] = useState<SlotRow[] | null>(seen?.slots ?? null);
+  const [assignments, setAssignments] = useState<DraftAssignment[] | null>(seen?.assignments ?? null);
+  const [snapshot, setSnapshot] = useState<SnapshotSoldier[]>(seen?.snapshot ?? []);
+  const [cells, setCells] = useState<PotentialCell[] | null>(seen?.cells ?? null);
   const [categories, setCategories] = useState<Map<string, string>>(new Map());
   const [tolerance, setTolerance] = useState(20);
   const [publishing, setPublishing] = useState(false);
@@ -1557,26 +1570,35 @@ export function DraftPage() {
   const load = useCallback(async () => {
     if (!cycleId) return;
     try {
-      // all together – the potential matrix too – so the page never computes from half of the data
-      const [sl, as, sn, cl] = await Promise.all([
-        api!.cycleSlots(cycleId),
-        api!.draftAssignments(cycleId),
-        api!.snapshotSoldiers(cycleId),
-        api!.potentialMatrix(cycleId).catch(() => null),
-      ]);
+      // the draft first – the board shows at once; the potential matrix (the slow one) in parallel.
+      // The balance tiles wait for it ("בודק…"), so they never count from half of the data.
+      const matrix = api!.potentialMatrix(cycleId).then(
+        (cl) => {
+          setCells(cl);
+          draftCache.set(cycleId, { ...(draftCache.get(cycleId) ?? { slots: [], assignments: [], snapshot: [] }), cells: cl });
+        },
+        () => {},
+      );
+      const [sl, as, sn] = await Promise.all([api!.cycleSlots(cycleId), api!.draftAssignments(cycleId), api!.snapshotSoldiers(cycleId)]);
       setSlots(sl);
       setAssignments(as);
       setSnapshot(sn);
-      setCells(cl);
+      draftCache.set(cycleId, { slots: sl, assignments: as, snapshot: sn, cells: draftCache.get(cycleId)?.cells ?? null });
+      await matrix;
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     }
   }, [api, cycleId]);
-  // another cycle: start empty; a live change: load over what is shown
+  // another cycle: start from what was shown for it (or empty); a live change: load over what is shown
+  const firstCycle = useRef(cycleId);
   useEffect(() => {
-    setSlots(null);
-    setAssignments(null);
-    setCells(null);
+    if (firstCycle.current === cycleId) return;
+    firstCycle.current = cycleId;
+    const c = cycleId ? draftCache.get(cycleId) : undefined;
+    setSlots(c?.slots ?? null);
+    setAssignments(c?.assignments ?? null);
+    setSnapshot(c?.snapshot ?? []);
+    setCells(c?.cells ?? null);
   }, [cycleId]);
   useEffect(() => void load(), [load, live]);
 

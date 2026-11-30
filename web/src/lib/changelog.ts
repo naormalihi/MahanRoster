@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.87.1",
+    date: "2026-11-30",
+    items: [
+      "שיבוץ: הטיוטה מופיעה מיד – מטריצת הפוטנציאל נטענת במקביל, ובחזרה לדף מוצג מיד מה שהיה ומתעדכן ברקע",
+    ],
+  },
+  {
     version: "2.87.0",
     date: "2026-11-30",
     items: [
