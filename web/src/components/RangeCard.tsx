@@ -70,6 +70,11 @@ export function RangeCard() {
       <Button size="small" variant="outlined" sx={{ mt: 1.25 }} onClick={() => (setLast(""), setError(null), setOpen(true))}>
         עדכון תאריך מטווח
       </Button>
+      {left !== null && left < 0 && (
+        <Typography variant="body2" color="warning.main" sx={{ mt: 1, fontWeight: 600 }}>
+          נדרש להשלים מטווח בהקדם – בינתיים משובצים כרגיל, גם למשימות עם נשק.
+        </Typography>
+      )}
       {r.next && (
         <Typography variant="body2" sx={{ mt: 1 }}>
           המטווח הקרוב: {rangeWhen(r.next)}
@@ -109,5 +114,29 @@ export function RangeCard() {
         </Dialog>
       )}
     </Paper>
+  );
+}
+
+/**
+ * "משימות": an expired range doesn't keep him off armed duties (2.88) – so he is told to complete one
+ * soon, with the next range on the board.
+ */
+export function RangeDueAlert() {
+  const live = useLiveTick();
+  const { api } = useAuth();
+  const [r, setR] = useState<MyRange | null>(null);
+  useEffect(() => {
+    api!
+      .myRange()
+      .then(setR)
+      .catch(() => setR(null));
+  }, [api, live]);
+  if (!r?.valid_until || daysTo(r.valid_until) >= 0) return null;
+  return (
+    <Alert severity="warning" icon={<RangeIcon />} sx={{ borderRadius: 3 }}>
+      <b>המטווח שלך לא בתוקף מ-{isoToDmy(r.valid_until)}</b> – נדרש להשלים מטווח בהקדם.
+      {r.next ? ` המטווח הקרוב: ${rangeWhen(r.next)}${r.next.note ? ` · ${r.next.note}` : ""}.` : " עוד לא נקבע מטווח – אחראי השיבוצים יעדכן."}
+      {" "}אחרי המטווח – עדכנו את התאריך בכרטיס האישי.
+    </Alert>
   );
 }

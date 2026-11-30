@@ -28,20 +28,25 @@ describe("soldier factors", () => {
     expect(soldierFactors(base())).toEqual([]);
   });
 
-  it("shows time away with its credit", () => {
-    const [f] = soldierFactors(base({ exemptions: [ex({})], creditDays: 46, credit: 6 }));
-    expect(f.title).toBe("היעדרות ופטור במחזור");
-    expect(f.tag?.text).toBe("46 ימים");
-    expect(f.effect).toContain("פטור מלא 1.3–15.4");
-    expect(f.effect).toContain("זיכוי של 6.0");
+  it("shows time away, and the credit on a line of its own", () => {
+    const fs = soldierFactors(base({ exemptions: [ex({})], creditDays: 46, credit: 6 }));
+    const away = fs.find((f) => f.title === "היעדרות ופטור במחזור")!;
+    expect(away.effect).toContain("פטור מלא 1.3–15.4");
+    expect(away.effect).not.toContain("זיכוי");
+    const credit = fs.find((f) => f.title === "זיכוי על ימים שלא מבחירה")!;
+    expect(credit.tag?.text).toBe("46 ימים");
+    expect(credit.effect).toContain("זיכוי של 6.0");
+    expect(credit.effect).toContain("מבחן");
   });
 
   it("days out of the unit (a release) are information, not an absence", () => {
     const fs = soldierFactors(base({ soldier: soldier({ release_date: "2027-01-27" }), creditDays: 154, credit: 15.2 }));
-    expect(fs.map((f) => f.title)).toEqual(["מחוץ ליחידה בחלק מהמחזור"]);
-    expect(fs[0].tag).toEqual({ text: "154 ימים", tone: "default" });
-    expect(fs[0].effect).toContain("משתחרר 27.1 – 154 ימים אחריו");
-    expect(fs[0].effect).toContain("זיכוי של 15.2");
+    expect(fs.map((f) => f.title).sort()).toEqual(["זיכוי על ימים שלא מבחירה", "מחוץ ליחידה בחלק מהמחזור"].sort());
+    const out = fs.find((f) => f.title === "מחוץ ליחידה בחלק מהמחזור")!;
+    expect(out.effect).toContain("משתחרר 27.1 – 154 ימים אחריו");
+    const credit = fs.find((f) => f.title === "זיכוי על ימים שלא מבחירה")!;
+    expect(credit.tag).toEqual({ text: "154 ימים", tone: "default" });
+    expect(credit.effect).toContain("זיכוי של 15.2");
   });
 
   it("tells ת״ש 7 by its source and a הת״ש level by its nights", () => {

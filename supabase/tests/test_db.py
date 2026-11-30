@@ -353,19 +353,26 @@ def test_worker_processes_a_queued_job(conn):
     assert count(conn, "select count(*) from assignments a join slots s on s.id = a.slot_id where s.cycle_id = %s and a.status = 'draft'", cycle) == 0
 
 
-def test_missing_range_date_is_assumed_valid(conn):
+def test_range_never_keeps_off_armed_duties(conn):
+    """2.89: a missing or expired range doesn't keep anyone off duties that need a weapon."""
+    conn.execute("select public.snapshot_cycle(%s)", (conn.cycle_id,))
     sid = conn.execute("select id from soldiers where range_valid_until is not null order by id limit 1").fetchone()[0]
-    conn.execute("update soldiers set range_valid_until = null where id = %s", (sid,))
     end = conn.execute("select end_date from cycles where id = %s", (conn.cycle_id,)).fetchone()[0]
 
     def range_in_input():
         doc = conn.execute("select public.build_solver_input(%s)", (conn.cycle_id,)).fetchone()[0]
         return next(s["range_valid_until"] for s in doc["soldiers"] if s["id"] == str(sid))
 
+    conn.execute("update soldiers set range_valid_until = null where id = %s", (sid,))
     assert range_in_input() >= end.isoformat()
     conn.execute("update settings set value = 'false' where key = 'assume_range_valid'")
-    assert range_in_input() is None
+    assert range_in_input() >= end.isoformat()
     conn.execute("update settings set value = 'true' where key = 'assume_range_valid'")
+    conn.execute("update soldiers set range_valid_until = '2020-01-01' where id = %s", (sid,))
+    assert range_in_input() >= end.isoformat()
+    # only מחלה and קורס credit the load among the absences
+    conn.execute("insert into absence_types (name) values ('מבחן'), ('קורס') on conflict (name) do nothing")
+    assert conn.execute("select bool_or(credits_load) from absence_types where name not in ('מחלה', 'קורס')").fetchone()[0] in (False, None)
 
 
 def test_service_type_follows_career_start_date_per_cycle(conn):
