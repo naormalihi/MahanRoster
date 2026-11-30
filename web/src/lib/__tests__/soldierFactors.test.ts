@@ -67,11 +67,11 @@ describe("soldier factors", () => {
     expect(t).toEqual(["הקלה: ראש צוות ×0.5", "הורה", 'שח"ר', "מטווח בתוקף עד 12.3", "ערב חג", "מחוץ ליחידה בחלק מהמחזור"]);
     expect(soldierFactors(base({ soldier: soldier({ load_roles: [{ load_role_id: "r", name: "ראש צוות", factor: 0.5, valid_from: "2026-01-01", valid_to: null }] }) }))[0].effect).toContain("50%");
   });
-  it("a range never entered is assumed valid; an entered date that passed blocks", () => {
+  it("a range never entered shows nothing; one that passed is shown but doesn't block", () => {
     const missing = soldierFactors(base({ soldier: soldier({ range_valid_until: null }) }));
     expect(missing.some((f) => f.icon === "range")).toBe(false);
     const old = soldierFactors(base({ soldier: soldier({ range_valid_until: "2026-12-01" }) }));
-    expect(old.find((f) => f.icon === "range")?.tag?.text).toBe("חוסם");
+    expect(old.find((f) => f.icon === "range")?.tag?.text).toBe("לא חוסם");
   });
   it("a new soldier in his training period, with his opening score", () => {
     const f = soldierFactors(base({ soldier: soldier({ unit_join_date: "2027-01-01", opening_score: 10.86 }), graceDays: 90 }));

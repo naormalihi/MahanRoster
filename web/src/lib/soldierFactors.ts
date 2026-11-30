@@ -160,22 +160,22 @@ export function soldierFactors(x: FactorInput): Factor[] {
     });
   }
 
-  // weapon range: no date entered = assumed valid; only an entered date can block
+  // weapon range (2.89): never blocks – an expired one only means he is asked to complete a range
   if (!s.range_valid_until) {
     // nothing to show
   } else if (s.range_valid_until < x.cycle.start) {
     out.push({
       icon: "range",
       title: `מטווח פג ב-${dm(s.range_valid_until)}`,
-      tag: { text: "חוסם", tone: "warning" },
-      effect: "לא משובץ למשימות שדורשות נשק.",
+      tag: { text: "לא חוסם", tone: "warning" },
+      effect: "משובץ כרגיל, גם למשימות שדורשות נשק – ומתבקש להשלים מטווח בהקדם.",
     });
   } else if (s.range_valid_until < x.cycle.end) {
     out.push({
       icon: "range",
       title: `מטווח בתוקף עד ${dm(s.range_valid_until)}`,
       tag: { text: "פג במחזור", tone: "warning" },
-      effect: `אחרי ${dm(s.range_valid_until)} לא משובץ למשימות שדורשות נשק.`,
+      effect: `גם אחרי ${dm(s.range_valid_until)} משובץ כרגיל למשימות שדורשות נשק – ומתבקש להשלים מטווח.`,
     });
   }
 

@@ -137,11 +137,11 @@ def test_tash_rules_by_duty_and_level():
     assert reasons(soldier("E"), week, tasks=tasks) == []
 
 
-def test_weapon_range_must_be_valid_through_last_day():
-    s = soldier("A", range_valid_until=date(2027, 1, 4))
-    assert "weapon_range" in reasons(s, slot("k", "guard", "2027-01-04T08:00", "2027-01-05T09:00"))
-    # ends exactly at midnight of the 5th -> last day is the 4th
-    assert reasons(s, slot("k", "guard", "2027-01-04T08:00", "2027-01-05T00:00")) == []
+def test_weapon_range_never_blocks():
+    # 2.89: an expired (or missing) range doesn't keep him off armed duties
+    for until in (date(2027, 1, 4), date(2026, 1, 1), None):
+        s = soldier("A", range_valid_until=until)
+        assert "weapon_range" not in reasons(s, slot("k", "guard", "2027-01-04T08:00", "2027-01-05T09:00"))
 
 
 def test_service_dates_and_grace():

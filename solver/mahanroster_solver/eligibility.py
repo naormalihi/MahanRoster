@@ -210,8 +210,7 @@ class EligibilityIndex:
             reasons.append("tash_nights")
 
         # --- dates of service ----------------------------------------------------
-        if task.requires_weapon and (soldier.range_valid_until is None or soldier.range_valid_until < last_day):
-            reasons.append("weapon_range")
+        # 2.89: the weapon range never keeps anyone off a duty (an expired one: he is asked to complete it)
         if soldier.enlistment_date and first_day < soldier.enlistment_date:
             reasons.append("not_enlisted")
         if soldier.release_date and last_day > soldier.release_date:
