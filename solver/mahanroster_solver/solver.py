@@ -194,20 +194,36 @@ def availability_credits(problem: Problem, prep: Prepared) -> dict[str, tuple[in
     return out
 
 
+def _water(base: dict[str, int], bound: dict[str, int], pool_load: float) -> float:
+    """The level the pool's load would reach if spread perfectly from the bottom up, each soldier
+    holding no more than he can (his bound) – one who can take little does not hold the level down."""
+    lo, top = min(base.values()), max(bound.values())
+
+    def absorbed(level: float) -> float:
+        return sum(min(max(level - base[s], 0.0), bound[s] - base[s]) for s in base)
+
+    if absorbed(top) <= pool_load:
+        return float(top)
+    a, b = float(lo), float(top)
+    for _ in range(60):
+        mid = (a + b) / 2
+        if absorbed(mid) < pool_load:
+            a = mid
+        else:
+            b = mid
+    return b
+
+
 def _thresholds(base: dict[str, int], bound: dict[str, int], pool_load: float, step: int = SCALE) -> range:
-    """Staircase thresholds covering the scores the pool can realistically reach."""
+    """Staircase thresholds covering the scores the pool can realistically reach.
+
+    Above the last threshold every soldier costs the same per point, so the balance among them is
+    lost – the range runs well past the expected level (2.82.1: it ended 8 points above a level
+    that ignored who can hardly take part, and the real level could be above it)."""
     lo = min(base.values())
-    level = sorted(base.values())
-    # Water level if the load were spread perfectly from the bottom up.
-    remaining, water = pool_load, lo
-    for i, b in enumerate(level):
-        nxt = level[i + 1] if i + 1 < len(level) else None
-        width = i + 1
-        if nxt is None or remaining <= (nxt - b) * width:
-            water = b + remaining / width
-            break
-        remaining -= (nxt - b) * width
-    hi = min(max(bound.values()), int(water) + 8 * step)
+    water = _water(base, bound, pool_load)
+    margin = max(8 * step, round(0.1 * (water - lo)))
+    hi = min(max(bound.values()), int(water) + margin)
     start = (lo // step) * step
     return range(start, hi + step, step)
 
@@ -454,6 +470,11 @@ def solve(
         """Integer objective coefficient (weights keep one decimal of precision)."""
         return int(round(weight * 10 * mult))
 
+    # Each soldier's average load-relief factor over the cycle, in tenths (1.0 → 10, כונן 0.7 → 7).
+    cycle_days = [problem.cycle_start + timedelta(days=i) for i in range((problem.cycle_end - problem.cycle_start).days + 1)] or [problem.cycle_start]
+    relief_weight = {
+        s.id: max(1, round(10 * sum(s.factor_on(d) for d in cycle_days) / len(cycle_days))) for s in problem.soldiers
+    }
     pool_of = {}
     expected = {}
     for pool, members in pools.items():
@@ -478,6 +499,10 @@ def solve(
         # the pool mean as a variable, which keeps the model light.
         thresholds = _thresholds(base, bound, _pool_load(prep, members, by_soldier, slots))
         for sid in members:
+            # A load-relief role (כונן ×0.7) makes each of his duties raise E by 1/F: weighing his
+            # staircase by F keeps the cost per duty-point the same as anyone's, so the balance aims at
+            # an equal E – without it he stayed below the level with no duties at all (2.83.2).
+            rw = relief_weight[sid]
             steps_below = 0
             for t in thresholds:
                 if t <= base[sid]:
@@ -485,9 +510,9 @@ def solve(
                 elif t < bound[sid]:
                     over = m.NewIntVar(0, bound[sid] - t, f"o_{sid}_{t}")
                     m.Add(over >= expected[sid] - t)
-                    objective.append(coef(w.deviation) * over)
+                    objective.append(coef(w.deviation, rw / 10) * over)
             if steps_below:
-                objective.append(coef(w.deviation) * steps_below * expected[sid])
+                objective.append(coef(w.deviation, rw / 10) * steps_below * expected[sid])
 
         # Weekend/holiday units and reserve roles: minimize the maximum in the pool.
         wk_max = m.NewIntVar(0, 10_000, f"WKmax_{pool}")
