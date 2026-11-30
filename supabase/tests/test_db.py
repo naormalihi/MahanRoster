@@ -3790,6 +3790,8 @@ def test_my_profile_and_fix_requests(conn):
         c.execute("reset role")
         cat = c.execute("insert into duty_categories (name) values ('בדיקת פרופיל') returning id").fetchone()[0]
         c.execute("update task_types set category_id = %s where category_id is null", (cat,))
+        # the seed's exemptions depend on today's date – out of the way, so some duty is open to him
+        c.execute("update exemptions set status = 'cancelled', decision_reason = 'test' where soldier_id = %s", (sid,))
         el = c.execute("select ok, reason from app.task_eligibility(%s, current_date, current_date + 30)", (sid,)).fetchall()
         assert el and all(ok or reason for ok, reason in el) and any(ok for ok, _ in el)
         c.execute("set local role authenticated")
