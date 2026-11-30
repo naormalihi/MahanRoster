@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.86.1",
+    date: "2026-11-30",
+    items: [
+      "נעתים באותו מקום בתפריט לכולם – מיד אחרי \"לוח השיבוצים\"",
+    ],
+  },
+  {
     version: "2.86.0",
     date: "2026-11-30",
     items: [
