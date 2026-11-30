@@ -946,7 +946,16 @@ function AbsenceDialog(props: { ctx: Ctx; types: AbsenceType[]; onClose: () => v
   return (
     <FormDialog title="היעדרות חדשה" error={error} busy={busy} onClose={props.onClose} onSave={save}>
       <SoldierPicker soldiers={props.ctx.soldiers} value={a.soldier_id} onChange={(v) => setA({ ...a, soldier_id: v })} autoFocus />
-      <TextField select label="סוג היעדרות" value={a.absence_type_id} onChange={(e) => setA({ ...a, absence_type_id: e.target.value })} fullWidth>
+      <TextField
+        select
+        label="סוג היעדרות"
+        value={a.absence_type_id}
+        onChange={(e) => {
+          const one = props.types.find((t) => t.id === e.target.value)?.max_days === 1;
+          setA({ ...a, absence_type_id: e.target.value, to: one ? a.from : a.to });
+        }}
+        fullWidth
+      >
         {props.types.map((t) => (
           <MenuItem key={t.id} value={t.id}>
             {t.name}
@@ -954,11 +963,21 @@ function AbsenceDialog(props: { ctx: Ctx; types: AbsenceType[]; onClose: () => v
         ))}
       </TextField>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <DateInput label="מתאריך" value={a.from} onChange={(v) => setA({ ...a, from: v, to: a.to || v })} />
-        <DateInput label="עד תאריך (כולל)" value={a.to} min={a.from} onChange={(v) => setA({ ...a, to: v })} />
+        {props.types.find((t) => t.id === a.absence_type_id)?.max_days === 1 ? (
+          // a one-day type ("מבחן", up to 6 in the half-year – the database counts, 2.84)
+          <DateInput label="יום" value={a.from} onChange={(v) => setA({ ...a, from: v, to: v })} />
+        ) : (
+          <>
+            <DateInput label="מתאריך" value={a.from} onChange={(v) => setA({ ...a, from: v, to: a.to || v })} />
+            <DateInput label="עד תאריך (כולל)" value={a.to} min={a.from} onChange={(v) => setA({ ...a, to: v })} />
+          </>
+        )}
       </Stack>
       {props.types.find((t) => t.id === a.absence_type_id)?.requires_reason && (
-        <TextField required label="נימוק של העובד" value={a.reason ?? ""} onChange={(e) => setA({ ...a, reason: e.target.value })} fullWidth slotProps={{ htmlInput: { maxLength: 200 } }} />
+        <TextField
+          required
+          label={props.types.find((t) => t.id === a.absence_type_id)?.max_days === 1 ? "איזה מבחן?" : "נימוק של העובד"}
+          value={a.reason ?? ""} onChange={(e) => setA({ ...a, reason: e.target.value })} fullWidth slotProps={{ htmlInput: { maxLength: 200 } }} />
       )}
       <ViaSelect value={a.received_via} onChange={(v) => setA({ ...a, received_via: v })} />
       <Typography variant="caption" color="text.secondary">

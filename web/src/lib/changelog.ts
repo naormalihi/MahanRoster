@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.84.0",
+    date: "2026-11-30",
+    items: ["היעדרות מסוג \"מבחן\": יום אחד בכל פעם, עם שם המבחן, עד 6 בחציון – בלי אישור ובלי לגעת במכסת החסימות"],
+  },
+  {
     version: "2.83.2",
     date: "2026-11-30",
     items: [

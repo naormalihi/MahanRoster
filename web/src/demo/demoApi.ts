@@ -130,7 +130,13 @@ const EXEMPTION_TYPES: ExemptionType[] = [
   { id: "e_tash7", name: "ת\"ש 7 – לינה בבית", qualifies_day_only: false, allows_partial_restriction: false, home_nightly: true },
   // the unit uses only these two (2.62.1)
 ].map((t) => ({ ...t, is_active: t.id === "e_full" || t.id === "e_part" }));
-const ABSENCE_TYPES = ["חופשה", "קורס", "יציאה לחו\"ל", "מחלה", "אחר"].map((name, i) => ({ id: `a${i}`, name, requires_reason: name === "אחר", max_days: name === "אחר" ? 7 : null }));
+const ABSENCE_TYPES = ["חופשה", "קורס", "יציאה לחו\"ל", "מחלה", "אחר", "מבחן"].map((name, i) => ({
+  id: `a${i}`,
+  name,
+  requires_reason: name === "אחר" || name === "מבחן",
+  max_days: name === "אחר" ? 7 : name === "מבחן" ? 1 : null,
+  max_per_cycle: name === "מבחן" ? 6 : null,
+}));
 /** the database's rule (2.76): a reason on every block, and on an absence of a type that says nothing */
 const needReason = (reason: string | null | undefined, msg: string) => {
   if (!reason?.trim()) throw new Error(msg);
@@ -2015,6 +2021,10 @@ export class DemoApi implements Api {
     if (to < from) throw new Error("תאריכים לא תקינים");
     const long = maxDaysError(from, to, ABSENCE_TYPES.find((t) => t.id === typeId));
     if (long) throw new Error(long);
+    const tp = ABSENCE_TYPES.find((t) => t.id === typeId);
+    const me = this.mySoldier();
+    if (tp?.max_per_cycle && this.absenceList.filter((a) => a.soldier_id === me && a.absence_type_id === typeId && a.status === "active").length >= tp.max_per_cycle)
+      throw new Error(`היעדרות מסוג "${tp.name}" – עד ${tp.max_per_cycle} בחציון`);
     const why = ABSENCE_TYPES.find((t) => t.id === typeId)?.requires_reason ? needReason(reason, 'בהיעדרות מסוג "אחר" צריך לכתוב נימוק') : reason?.trim() || null;
     if (!this.demoOpen(from)) throw new Error("איסוף האילוצים למחזור הזה נסגר. לשינוי פנה לאחראי השיבוצים");
     const end = new Date(Date.parse(to) + 86_400_000).toISOString().slice(0, 10);

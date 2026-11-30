@@ -28,7 +28,7 @@ import { dayKey, dayLabel } from "../lib/dates";
 import { ContactCard, ContactsDialog } from "../components/ContactCard";
 import { Mascot } from "../components/Mascot";
 import { entryOpen, type InputOptions, type MyRequests } from "../lib/me";
-import { blocksInMonth, isoPlus, maxDaysError, closedNotice, cycleOf, KIND_LABEL, requestItems, type RequestItem, type RequestKind } from "../lib/requestList";
+import { absencesInHalf, blocksInMonth, isoPlus, maxDaysError, closedNotice, cycleOf, KIND_LABEL, requestItems, type RequestItem, type RequestKind } from "../lib/requestList";
 import { useLiveTick } from "../lib/live";
 import { IconBadge } from "../components/IconBadge";
 import { KIND_LOOK } from "../components/RequestIcons";
@@ -139,6 +139,10 @@ export function RequestsPage() {
   // a block always says why; an absence when its type says nothing ("אחר") – 2.76
   const absType = form?.kind === "absence" ? opts.absence_types.find((t) => t.id === form.type) : undefined;
   const tooLong = form ? maxDaysError(form.from, form.to, absType) : null;
+  // a one-day type ("מבחן"): one date, and how many are left in the half-year (2.84)
+  const oneDay = absType?.max_days === 1;
+  const inHalf = absType?.max_per_cycle && form?.from ? absencesInHalf(mine, absType.name, form.from, opts.cycles) : 0;
+  const halfFull = !!absType?.max_per_cycle && inHalf >= absType.max_per_cycle;
   const needsReason = !!form && (form.kind === "block" || (form.kind === "absence" && !!opts.absence_types.find((t) => t.id === form.type)?.requires_reason));
   const newForm = (kind: RequestKind) => {
     setChoosing(false);
@@ -275,7 +279,15 @@ export function RequestsPage() {
           <DialogContent dividers>
             <Stack spacing={2}>
               {form.kind !== "block" && (
-                <TextField select label="סוג" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+                <TextField
+                  select
+                  label="סוג"
+                  value={form.type}
+                  onChange={(e) => {
+                    const one = opts.absence_types.find((t) => t.id === e.target.value)?.max_days === 1;
+                    setForm({ ...form, type: e.target.value, to: one ? form.from : form.to });
+                  }}
+                >
                   {(form.kind === "exemption" ? opts.exemption_types : opts.absence_types).map((t) => (
                     <MenuItem key={t.id} value={t.id}>
                       {t.name}
@@ -284,12 +296,12 @@ export function RequestsPage() {
                 </TextField>
               )}
               <DateTextField
-                label={form.kind === "block" ? "יום" : "מתאריך"}
+                label={form.kind === "block" || oneDay ? "יום" : "מתאריך"}
                 value={form.from}
-                onChange={(e) => setForm({ ...form, from: e.target.value, to: form.to && form.to < e.target.value ? e.target.value : form.to })}
+                onChange={(e) => setForm({ ...form, from: e.target.value, to: oneDay || (form.to && form.to < e.target.value) ? e.target.value : form.to })}
                 slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: tomorrow() } }}
               />
-              {form.kind !== "block" && (
+              {form.kind !== "block" && !oneDay && (
                 <DateTextField
                   label="עד תאריך (כולל)"
                   value={form.to}
@@ -302,6 +314,11 @@ export function RequestsPage() {
                   helperText={tooLong ?? (absType?.max_days ? `עד ${absType.max_days} ימים` : undefined)}
                 />
               )}
+              {!!absType?.max_per_cycle && form.from && (
+                <Typography variant="body2" color={halfFull ? "error" : "text.secondary"}>
+                  {inHalf} מתוך {absType.max_per_cycle} בחציון{halfFull ? " – הגעת למכסה" : ""}
+                </Typography>
+              )}
               {form.kind === "block" && form.from && (
                 <Typography variant="body2" color={used >= opts.block_quota_per_month ? "error" : "text.secondary"}>
                   {used} מתוך {opts.block_quota_per_month} חסימות בחודש הזה
@@ -310,10 +327,10 @@ export function RequestsPage() {
               {needsReason && (
                 <TextField
                   required
-                  label="נימוק"
+                  label={oneDay ? "איזה מבחן?" : "נימוק"}
                   value={form.reason ?? ""}
                   onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                  placeholder={form.kind === "block" ? "למשל: חתונה של אח" : "במה מדובר?"}
+                  placeholder={form.kind === "block" ? "למשל: חתונה של אח" : oneDay ? "למשל: סטטיסטיקה" : "במה מדובר?"}
                   helperText="קצר – אחראי השיבוצים יראה אותו ליד הבקשה"
                   slotProps={{ htmlInput: { maxLength: 200 } }}
                 />
@@ -358,7 +375,7 @@ export function RequestsPage() {
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setForm(null)}>ביטול</Button>
-            <Button variant="contained" onClick={submit} disabled={busy || !form.from || (form.kind !== "block" && (!form.to || !form.type)) || (needsReason && !form.reason?.trim()) || !!tooLong || !!formClosed || noCycle}>
+            <Button variant="contained" onClick={submit} disabled={busy || !form.from || (form.kind !== "block" && (!form.to || !form.type)) || (needsReason && !form.reason?.trim()) || !!tooLong || halfFull || !!formClosed || noCycle}>
               {form.kind === "exemption" ? "הגשה" : "שמירה"}
             </Button>
           </DialogActions>
