@@ -448,3 +448,59 @@ def test_rolling_carries_the_duty_count():
     assert violations(p, sol) == []
     assert round(sum(sol.duty_targets.values())) == sum(n.values())
     assert max(n.values()) - min(n.values()) <= 3
+
+
+def _two_types(on: bool):
+    """Six soldiers, a daily duty and a rarer one on every fourth day – both open to all."""
+    from datetime import timedelta
+
+    a_t = TaskType("a", "אבטחה", 1.0, min_rest_hours=12)
+    b_t = TaskType("b", "מטבח", 1.0, min_rest_hours=12)
+    ss = [soldier(f"S{i}") for i in range(6)]
+    start = datetime(2027, 1, 3, 8)
+    sl = []
+    for i in range(28):
+        a = start + timedelta(days=i)
+        sl.append(slot(f"a{i}", "a", a.isoformat(), (a + timedelta(hours=8)).isoformat(), r=0))
+        if i % 4 == 1:
+            sl.append(slot(f"b{i}", "b", (a + timedelta(hours=10)).isoformat(), (a + timedelta(hours=14)).isoformat(), r=0))
+    st = replace(FAST, time_limit_seconds=15)
+    if not on:
+        st = replace(st, weights=replace(st.weights, type_missing=0, type_over=0, spacing=0))
+    return problem(ss, sl, tasks=(a_t, b_t), settings=st)
+
+
+def test_each_one_gets_of_every_type_open_to_him():
+    """2.88: everyone did only the common duty. Each one now gets at least one of each type due to him
+    (swaps after the solve that keep the balance)."""
+    from collections import defaultdict
+
+    from mahanroster_solver.rolling import solve_rolling
+
+    p = _two_types(True)
+    sol = solve_rolling(p)
+    assert violations(p, sol) == []
+    kinds = defaultdict(set)
+    task = {k.id: k.task_type_id for k in p.slots}
+    for a in sol.assignments:
+        kinds[a.soldier_id].add(task[a.slot_id])
+    assert all(kinds[s.id] == {"a", "b"} for s in p.soldiers)
+
+
+def test_duties_are_spread_out():
+    """2.88: a soldier's duties as far apart as his goal allows – no runs of days in a row."""
+    from collections import defaultdict
+
+    from mahanroster_solver.rolling import solve_rolling
+
+    def closest(on):
+        p = _two_types(on)
+        sol = solve_rolling(p)
+        days = defaultdict(list)
+        start = {k.id: k.starts_at.date() for k in p.slots}
+        for a in sol.assignments:
+            days[a.soldier_id].append(start[a.slot_id])
+        gaps = [(b - a).days for d in days.values() for a, b in zip(sorted(d), sorted(d)[1:])]
+        return sum(1 for g in gaps if g <= 1)
+
+    assert closest(True) < closest(False)

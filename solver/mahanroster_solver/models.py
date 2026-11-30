@@ -235,6 +235,14 @@ class Weights:
     # Duty count (2.87): each duty beyond ±1 of the soldier's target costs as much as one point on
     # the pool's highest score, the second beyond twice that, and so on – the count is balanced too, not only the points.
     duty_count: float = 10.0
+    # Variety and spacing (2.88) – after the solve, by swapping duties of equal worth (rolling.diversify),
+    # never against the balance. A task type due to him (≥ half a duty of his share) that he got none
+    # of costs type_missing points; each duty of a type beyond his share of it, type_over.
+    type_missing: float = 1.5
+    type_over: float = 0.5
+    # Two of his duties on the same day cost this many points, less the further apart they are, down
+    # to nothing at his ideal gap (the cycle's days / his duty-count goal).
+    spacing: float = 3.0
     home_nightly_preference: float = 100.0  # a "ת"ש 7" slot given to someone else (≈ 10 points of fairness)
     # A holiday duty for someone who already did one in the past year (or earlier in this cycle):
     # those who did not come first (≈ 10 points of fairness).

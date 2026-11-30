@@ -62,6 +62,7 @@ import {
   byProfile,
   bySlot,
   countOff,
+  dutiesByType,
   loads,
   performs,
   rankCandidates,
@@ -1297,6 +1298,14 @@ function SoldierLoadDialog(props: {
             <Typography variant="subtitle2" gutterBottom>
               המשימות שלו בטיוטה ({mine.length})
             </Typography>
+            {mine.length > 0 && (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                לפי סוג:{" "}
+                {dutiesByType(mine as { a: DraftAssignment; k: SlotRow }[], ctx.slots, (id) => ctx.tasks.get(id)?.name ?? "משימה")
+                  .map((t) => `${t.name} ${t.n} (מתוך ${t.slots} במחזור)`)
+                  .join(" · ")}
+              </Typography>
+            )}
             {mine.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
                 אין.

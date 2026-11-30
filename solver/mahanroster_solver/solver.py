@@ -220,6 +220,24 @@ def _pool_count(prep: Prepared, members: list[str], by_soldier, slots) -> float:
     return n
 
 
+def type_shares(problem: Problem, prep: Prepared) -> dict[str, dict[str, float]]:
+    """Per soldier: each task type's share of the duties open to him (2.88) – how many duties of the
+    type each eligible soldier would get if they were shared evenly, as a fraction of his total."""
+    per = defaultdict(lambda: defaultdict(float))
+    for k in problem.slots:
+        if not counted(k) or not prep.eligible[k.id]:
+            continue
+        each = k.performers_needed / len(prep.eligible[k.id])
+        for sid in prep.eligible[k.id]:
+            per[sid][k.task_type_id] += each
+    out = {}
+    for sid, by_type in per.items():
+        total = sum(by_type.values())
+        if total > 0:
+            out[sid] = {t: v / total for t, v in by_type.items()}
+    return out
+
+
 def need_shares(problem: Problem, prep: Prepared, credit: Optional[dict[str, tuple[int, int]]] = None) -> dict[str, float]:
     """Each soldier's weight in his pool's duty count (2.87): the points he needs to reach the pool's
     level (his score already includes the credit for days out), times his load-relief factor (each
@@ -245,6 +263,28 @@ def need_shares(problem: Problem, prep: Prepared, credit: Optional[dict[str, tup
         for s in ss:
             relief = sum(s.factor_on(d) for d in days) / len(days)
             out[s.id] = max(0.0, (min(level, bound[s.id]) - base[s.id]) / SCALE * relief)
+    return out
+
+
+def cycle_goals(problem: Problem, prep: Prepared, share: dict[str, float]) -> dict[str, float]:
+    """Each soldier's duty-count goal for the whole problem (2.88): his share of his pool's
+    estimated number of duties. Used by the rolling solve, whose months see only a part."""
+    slots = {k.id: k for k in problem.slots}
+    by_soldier = defaultdict(list)
+    for sid, kid in prep.pts:
+        by_soldier[sid].append(kid)
+    pools = defaultdict(list)
+    for s in problem.soldiers:
+        if s.id in by_soldier:
+            pools[s.pool].append(s.id)
+    out = {}
+    for members in pools.values():
+        total = sum(share.get(sid, 0.0) for sid in members)
+        if total <= 0:
+            continue
+        n = _pool_count(prep, members, by_soldier, slots)
+        for sid in members:
+            out[sid] = share.get(sid, 0.0) * n / total
     return out
 
 

@@ -81,3 +81,20 @@ describe("duty count against the engine's target (2.87)", () => {
     expect(countOff({ duties: 2, dutyTarget: null })).toBeNull();
   });
 });
+
+describe("duties by type (2.88)", () => {
+  it("counts performed duties only, with the cycle's slots of each type", async () => {
+    const { dutiesByType } = await import("../draft");
+    const mine = [
+      { a: { role: "performer" as const, status: "draft" }, k: { task_type_id: "x" } },
+      { a: { role: "performer" as const, status: "draft" }, k: { task_type_id: "x" } },
+      { a: { role: "reserve" as const, status: "draft" }, k: { task_type_id: "y" } },
+      { a: { role: "performer" as const, status: "draft" }, k: { task_type_id: "z" } },
+    ];
+    const slots = [{ task_type_id: "x" }, { task_type_id: "x" }, { task_type_id: "x" }, { task_type_id: "z" }];
+    expect(dutiesByType(mine as never, slots, (id) => id.toUpperCase())).toEqual([
+      { name: "X", n: 2, slots: 3 },
+      { name: "Z", n: 1, slots: 1 },
+    ]);
+  });
+});

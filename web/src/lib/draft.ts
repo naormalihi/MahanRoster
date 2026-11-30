@@ -150,6 +150,19 @@ export function countOff(l: Pick<SoldierLoad, "duties" | "dutyTarget">): number 
   return Math.abs(d) > 1 ? Math.round(d * 10) / 10 : null;
 }
 
+/** A soldier's performed duties by task type, most first (2.88): name, his count, and the cycle's slots of it. */
+export function dutiesByType(
+  mine: { a: Pick<DraftAssignment, "role" | "status">; k: { task_type_id: string } }[],
+  allSlots: { task_type_id: string }[],
+  name: (taskTypeId: string) => string,
+): { name: string; n: number; slots: number }[] {
+  const n = new Map<string, number>();
+  for (const { a, k } of mine) if (performs(a as DraftAssignment)) n.set(k.task_type_id, (n.get(k.task_type_id) ?? 0) + 1);
+  const total = new Map<string, number>();
+  for (const k of allSlots) total.set(k.task_type_id, (total.get(k.task_type_id) ?? 0) + 1);
+  return [...n.entries()].map(([id, c]) => ({ name: name(id), n: c, slots: total.get(id) ?? 0 })).sort((x, y) => y.n - x.n || x.name.localeCompare(y.name));
+}
+
 export function poolMeans(ls: SoldierLoad[]): Map<string, number> {
   const sums = new Map<string, [number, number]>();
   for (const l of ls) {
