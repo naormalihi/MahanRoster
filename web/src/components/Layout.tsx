@@ -44,7 +44,6 @@ import { APP_VERSION, BUILD_DATE, BUILD_SHA, CHANGELOG } from "../lib/changelog"
 import { Mascot } from "./Mascot";
 import { OwlTour } from "./OwlTour";
 import { markTourSeen, tourKind, tourSeen, tourSteps } from "../lib/tour";
-import ContactIcon from "@mui/icons-material/ContactPhoneOutlined";
 import { ContactsDialog } from "./ContactCard";
 import { FeedbackDialog } from "./FeedbackDialog";
 import IdeaIcon from "@mui/icons-material/LightbulbOutlined";
@@ -69,6 +68,8 @@ const STAFF_LINKS = [
   { to: "/cycle", label: "תכנון ושיבוץ", match: (p: string) => p.startsWith("/cycle") },
   { to: "/soldiers", label: "כוח אדם", match: (p: string) => p.startsWith("/soldiers") },
   { to: "/board", label: "לוח השיבוצים", match: (p: string) => p === "/board" },
+  // right after the board – the same place as in the employee's menu
+  { to: "/naat", label: "נעתים", match: (p: string) => p === "/naat" },
   { to: "/admin", label: "הגדרות", match: (p: string) => p === "/admin" },
 ];
 
@@ -472,13 +473,6 @@ export function Layout({ children }: { children: ReactNode }) {
           )}
           <Divider />
           <List>
-            {/* every role: who holds each נע"ת – אחראי השיבוצים among them (employees have it in the main menu) */}
-            {me && !(isSoldier(me) && !staff && !reader) && (
-              <ListItemButton component={RouterLink} to="/naat" onClick={() => setOpen(false)}>
-                <ContactIcon fontSize="small" sx={{ ml: 1.5 }} />
-                <ListItemText primary="נעתים" />
-              </ListItemButton>
-            )}
             {seesFeedback && (
               <ListItemButton component={RouterLink} to={staff ? "/admin?tab=feedback" : "/feedback"} onClick={() => setOpen(false)}>
                 <InboxIcon fontSize="small" sx={{ ml: 1.5 }} />
