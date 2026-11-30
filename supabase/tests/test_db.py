@@ -4085,3 +4085,40 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
                                  and not coalesce('officer' = any(r.population_tags), false) and sn.balance_population <> 'mandatory'""",
                             (cycle,)).fetchone()[0] == 0
         raise psycopg.Rollback()
+
+
+def test_naat_board_everyone_reads_managers_edit(conn):
+    uid, sid = _soldier_account(conn, "naat.plain")
+    holder = conn.execute("select id from soldiers where is_active and id <> %s order by full_name limit 1", (sid,)).fetchone()[0]
+    try:
+        # an employee cannot edit
+        with session_as(conn, uid) as c, pytest.raises(psycopg.errors.InsufficientPrivilege):
+            c.execute("select public.naat_board_save('[]')")
+        _as_coord(conn, "select public.naat_board_save(%s)", json.dumps([
+            {"title": "אחראי רכב", "soldier_id": str(holder)},
+            {"title": "אחראי בינוי", "soldier_id": None},
+        ]))
+        with pytest.raises(psycopg.Error, match="פעמיים"):
+            _as_coord(conn, "select public.naat_board_save(%s)", json.dumps([{"title": "א"}, {"title": "א"}]))
+        # the employee sees the domains that have a holder, with his phone; no candidates
+        with session_as(conn, uid) as c:
+            b = c.execute("select public.naat_board()").fetchone()[0]
+        assert not b["can_manage"] and b["candidates"] is None
+        assert [r["title"] for r in b["rows"]] == ["אחראי רכב"]
+        # the manager sees the vacant one too, in order, and who to pick from
+        b = _as_coord(conn, "select public.naat_board()")[0][0]
+        assert b["can_manage"] and [r["title"] for r in b["rows"]] == ["אחראי רכב", "אחראי בינוי"]
+        assert any(c["id"] == str(holder) for c in b["candidates"])
+        # the holder leaves: vacant for the manager, gone for the employee
+        conn.execute("update soldiers set is_active = false where id = %s", (holder,))
+        b = _as_coord(conn, "select public.naat_board()")[0][0]
+        assert b["rows"][0]["vacant"] and b["rows"][0]["holder_name"] is None
+        with session_as(conn, uid) as c:
+            assert c.execute("select public.naat_board()").fetchone()[0]["rows"] == []
+        # reorder and remove
+        ids = [r["id"] for r in b["rows"]]
+        _as_coord(conn, "select public.naat_board_save(%s)", json.dumps([{"id": ids[1], "title": "אחראי בינוי"}]))
+        assert [r["title"] for r in _as_coord(conn, "select public.naat_board()")[0][0]["rows"]] == ["אחראי בינוי"]
+    finally:
+        conn.execute("update soldiers set is_active = true where id = %s", (holder,))
+        conn.execute("delete from naat_roles")

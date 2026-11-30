@@ -24,10 +24,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { telHref, waHref } from "../lib/contacts";
 import { useLiveTick } from "../lib/live";
-import { NAAT_ABOUT_MAX, naatMatches, naatProblems, type NaatBoard, type NaatInput } from "../lib/naat";
+import { naatMatches, naatProblems, type NaatBoard, type NaatInput } from "../lib/naat";
 import { formatPhone } from "../lib/phone";
 
-/** "לוח האחראים": who holds each נע"ת in the unit, with WhatsApp and call. אחראי השיבוצים and מפקד היחידה edit it here. */
+/** "נעתים": who holds each נע"ת in the unit, with WhatsApp and call. אחראי השיבוצים and מפקד היחידה edit it here. */
 export default function NaatPage() {
   const { api } = useAuth();
   const live = useLiveTick();
@@ -54,10 +54,10 @@ export default function NaatPage() {
       <Box>
         <Stack direction="row" sx={{ alignItems: "center" }}>
           <Typography variant="h1" sx={{ flex: 1 }}>
-            לוח האחראים
+            נעתים
           </Typography>
           {board.can_manage && !editing && (
-            <Button startIcon={<EditIcon />} onClick={() => setEditing(board.rows.map(({ id, title, about, soldier_id }) => ({ id, title, about, soldier_id })))}>
+            <Button startIcon={<EditIcon />} onClick={() => setEditing(board.rows.map(({ id, title, soldier_id }) => ({ id, title, soldier_id })))}>
               עריכה
             </Button>
           )}
@@ -99,7 +99,7 @@ export default function NaatPage() {
           {board.rows.length > 5 && (
             <TextField
               size="small"
-              placeholder="חיפוש: תחום או שם (רכב, בינוי…)"
+              placeholder="חיפוש: תחום או שם"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               slotProps={{
@@ -131,11 +131,6 @@ export default function NaatPage() {
                           <Chip size="small" color="warning" variant="outlined" label={r.vacant ? "צריך אחראי חדש" : "אין אחראי"} />
                         )}
                       </Typography>
-                      {r.about && (
-                        <Typography variant="body2" color="text.secondary">
-                          {r.about}
-                        </Typography>
-                      )}
                       {board.can_manage && r.holder_name && !r.phone && (
                         <Typography variant="caption" color="warning.main">
                           אין טלפון בכרטיס שלו בכוח אדם
@@ -226,20 +221,11 @@ function Editor({
               getOptionLabel={(c) => c.name}
               renderInput={(p) => <TextField {...p} label="האחראי (מכוח האדם)" />}
             />
-            <TextField
-              size="small"
-              label="במה פונים אליו"
-              placeholder="רכבי היחידה, טפסים ודלק"
-              value={r.about ?? ""}
-              onChange={(e) => set(i, { about: e.target.value || null })}
-              helperText={`${(r.about ?? "").length}/${NAAT_ABOUT_MAX}`}
-              error={(r.about ?? "").length > NAAT_ABOUT_MAX}
-            />
           </Stack>
         </Paper>
       ))}
       <Box>
-        <Button startIcon={<AddIcon />} onClick={() => onChange([...rows, { title: "", about: null, soldier_id: null }])}>
+        <Button startIcon={<AddIcon />} onClick={() => onChange([...rows, { title: "", soldier_id: null }])}>
           הוספת תחום
         </Button>
       </Box>

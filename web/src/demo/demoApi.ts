@@ -660,12 +660,12 @@ export class DemoApi implements Api {
     if (!this.naat) {
       const pick = (i: number) => this.soldierList[i % this.soldierList.length]?.id ?? null;
       this.naat = [
-        { id: "n1", title: "אחראי השיבוצים", about: "משימות, החלפות ובקשות", soldier_id: pick(5) },
-        { id: "n2", title: "אחראי בינוי", about: "תקלות במבנים, מפתחות ומזגנים", soldier_id: pick(9) },
-        { id: "n3", title: "אחראי רכב", about: "רכבי היחידה, טפסים ודלק", soldier_id: pick(14) },
-        { id: "n4", title: "אחראי ציוד", about: "החתמה והחזרה של ציוד אישי", soldier_id: pick(21) },
-        { id: "n5", title: "אחראי רווחה", about: "פעילויות, ימי הולדת ומצבים מיוחדים", soldier_id: pick(27) },
-        { id: "n6", title: "אחראי ביטחון", about: null, soldier_id: null },
+        { id: "n1", title: "אחראי השיבוצים", soldier_id: pick(5) },
+        { id: "n2", title: "אחראי בינוי", soldier_id: pick(9) },
+        { id: "n3", title: "אחראי רכב", soldier_id: pick(14) },
+        { id: "n4", title: "אחראי ציוד", soldier_id: pick(21) },
+        { id: "n5", title: "אחראי רווחה", soldier_id: pick(27) },
+        { id: "n6", title: "אחראי ביטחון", soldier_id: null },
       ];
     }
     return this.naat;
@@ -677,7 +677,7 @@ export class DemoApi implements Api {
     const can = !!me && (me.roles.includes("coordinator") || me.roles.includes("deputy") || me.roles.includes("unit_commander"));
     const rows: NaatRow[] = this.naatList().map((r) => {
       const s = this.soldierList.find((x) => x.id === r.soldier_id && x.is_active);
-      return { ...r, about: r.about ?? null, holder_name: s?.full_name ?? null, phone: s ? `97250${String(1000000 + this.soldierList.indexOf(s) * 7919).slice(-7)}` : null, vacant: !!r.soldier_id && !s };
+      return { ...r, holder_name: s?.full_name ?? null, phone: s ? `97250${String(1000000 + this.soldierList.indexOf(s) * 7919).slice(-7)}` : null, vacant: !!r.soldier_id && !s };
     });
     return {
       rows: can ? rows : rows.filter((r) => r.holder_name),
