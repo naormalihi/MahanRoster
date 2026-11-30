@@ -1,4 +1,5 @@
 import type { UnitKpis } from "./dashboard";
+import type { NaatBoard, NaatInput } from "./naat";
 import type { FrameRotaInput, FrameRotasAdmin, FrameRotaStatus, MyFrameRota } from "./frameRota";
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
@@ -327,6 +328,9 @@ export interface Api {
   /** gafId null: back to the order */
   overrideFrameRota(rotaId: string, month: string, gafId: string | null): Promise<void>;
   myFrameRotas(): Promise<MyFrameRota[]>;
+  /** "לוח האחראים": everyone reads; אחראי השיבוצים and מפקד היחידה replace the list */
+  naatBoard(): Promise<NaatBoard>;
+  saveNaatBoard(rows: NaatInput[]): Promise<void>;
   frameRotasStatus(): Promise<FrameRotaStatus[]>;
   updateExemption(u: ExemptionUpdate): Promise<void>;
   /** the duties an employee is eligible for (rank, service, populations…) */

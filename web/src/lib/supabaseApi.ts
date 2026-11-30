@@ -1,4 +1,5 @@
 import type { UnitKpis } from "./dashboard";
+import type { NaatBoard, NaatInput } from "./naat";
 import type { FrameRotaInput, FrameRotasAdmin, FrameRotaStatus, MyFrameRota } from "./frameRota";
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
@@ -705,6 +706,14 @@ export class SupabaseApi implements Api {
 
   async overrideFrameRota(rotaId: string, month: string, gafId: string | null) {
     run(await this.sb.rpc("frame_rota_override", { p_rota: rotaId, p_month: month, p_gaf: gafId }));
+  }
+
+  async naatBoard(): Promise<NaatBoard> {
+    return check(await this.sb.rpc("naat_board")) as NaatBoard;
+  }
+
+  async saveNaatBoard(rows: NaatInput[]) {
+    run(await this.sb.rpc("naat_board_save", { p_rows: rows }));
   }
 
   async myFrameRotas(): Promise<MyFrameRota[]> {
