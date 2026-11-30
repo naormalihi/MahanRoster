@@ -54,7 +54,7 @@ describe("draft", () => {
   });
   it("groups soldiers by the duties open to them", async () => {
     const { byProfile } = await import("../draft");
-    const l = (id: string, expected: number) => ({ soldier_id: id, pool: "m", baseline: 0, earlierCredit: 0, credit: 0, creditDays: 0, points: expected, expected, duties: 0, reserves: 0, weekends: 0, manual: 0 });
+    const l = (id: string, expected: number) => ({ soldier_id: id, pool: "m", baseline: 0, earlierCredit: 0, credit: 0, creditDays: 0, dutyTarget: null, points: expected, expected, duties: 0, reserves: 0, weekends: 0, manual: 0 });
     const open: Record<string, string[]> = { a: ["שמירות", "רס\"ר"], b: ["רס\"ר", "שמירות"], c: ["רס\"ר"], d: [] };
     const r = byProfile([l("a", 30), l("b", 34), l("c", 10), l("d", 0)], (id) => [...open[id]]);
     expect(r[0]).toEqual({ key: "רס\"ר + שמירות", soldiers: 2, mean: 32, min: 30, max: 34 });
@@ -70,5 +70,14 @@ describe("credits of earlier cycles (2.86)", () => {
     const { loads } = await import("../draft");
     const [l] = loads([{ soldier_id: "s", balance_population: "m", baseline_score: 40, baseline_credit: 6, credit: 2 }], []);
     expect([l.baseline - l.earlierCredit, l.earlierCredit + l.credit, l.expected]).toEqual([34, 8, 42]);
+  });
+});
+
+describe("duty count against the engine's target (2.87)", () => {
+  it("is flagged only beyond ±1", async () => {
+    const { countOff } = await import("../draft");
+    expect(countOff({ duties: 5, dutyTarget: 4.2 })).toBeNull();
+    expect(countOff({ duties: 6, dutyTarget: 3.5 })).toBe(2.5);
+    expect(countOff({ duties: 2, dutyTarget: null })).toBeNull();
   });
 });

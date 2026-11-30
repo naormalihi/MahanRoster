@@ -61,6 +61,7 @@ import {
   ROLE_LABEL,
   byProfile,
   bySlot,
+  countOff,
   loads,
   performs,
   rankCandidates,
@@ -796,6 +797,8 @@ function LoadTab({
                 קבוצה = עובדים מאותה אוכלוסייה שיכולים להתחלק בעומס. בתוכה, כל עובד נמדד מול מי שזכאים לאותן קטגוריות משימה. עובד שלא זכאי לאף
                 קטגוריה, או שהוא היחיד בצירוף שלו, לא נבדק.
                 {credited && " זיכוי = ימים מחוץ ליחידה שלא מבחירה, כפול העומס היומי הממוצע של הקבוצה."}
+                {ls.some((l) => l.dutyTarget != null) &&
+                  " יעד = מספר המשימות שהמנוע כיוון אליו, לפי הניקוד שהעובד צריך לקבל (עד ±1 בלי מחיר); בכתום – רחוק מהיעד ביותר מ-2."}
               </Typography>
               {profiles.length > 0 && (
                 <Box sx={{ overflowX: "auto" }}>
@@ -875,7 +878,11 @@ function LoadTab({
                     {r.manual > 0 && <Chip size="small" color="secondary" variant="outlined" label="ידני" sx={{ mr: 0.5, height: 18 }} />}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" noWrap component="div">
-                    {s?.gaf_name} · {rank.get(r.soldier_id)} · {r.duties} משימות{r.weekends ? ` · ${r.weekends} סופ״ש` : ""}
+                    {s?.gaf_name} · {rank.get(r.soldier_id)} ·{" "}
+                    <Box component="span" sx={{ color: countOff(r) != null && Math.abs(countOff(r)!) > 2 ? "warning.main" : undefined }}>
+                      {r.duties} משימות{r.dutyTarget != null ? ` (יעד ${r.dutyTarget.toFixed(1)})` : ""}
+                    </Box>
+                    {r.weekends ? ` · ${r.weekends} סופ״ש` : ""}
                     {r.reserves ? ` · ${r.reserves} עתודות` : ""}
                   </Typography>
                 </Box>

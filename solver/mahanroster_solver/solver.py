@@ -194,6 +194,66 @@ def availability_credits(problem: Problem, prep: Prepared) -> dict[str, tuple[in
     return out
 
 
+# Duty count (2.87): no cost within this many duties of the target; each band beyond costs more.
+COUNT_FREE = 1
+COUNT_BANDS = 3
+
+
+def counted(slot) -> bool:
+    """A duty that counts in the duty count: a performer duty that is not a penalty."""
+    return not slot.is_penalty
+
+
+def _pool_count(prep: Prepared, members: list[str], by_soldier, slots) -> float:
+    """Counted duties this pool is expected to take in the run (as _pool_load, in duties)."""
+    member_set = set(members)
+    n = 0.0
+    seen = set()
+    for sid in members:
+        for kid in by_soldier[sid]:
+            if kid in seen or not counted(slots[kid]):
+                continue
+            seen.add(kid)
+            elig = prep.eligible[kid]
+            inside = sum(1 for s in elig if s in member_set)
+            n += slots[kid].performers_needed * inside / len(elig)
+    return n
+
+
+def need_shares(problem: Problem, prep: Prepared, credit: Optional[dict[str, tuple[int, int]]] = None) -> dict[str, float]:
+    """Each soldier's weight in his pool's duty count (2.87): the points he needs to reach the pool's
+    level (his score already includes the credit for days out), times his load-relief factor (each
+    of his duties counts 1/F). So one who is behind still catches up by count too, and one who can
+    take only light duties is not given more of them than his share."""
+    if credit is None:
+        credit = availability_credits(problem, prep)
+    slots = {k.id: k for k in problem.slots}
+    by_soldier = defaultdict(list)
+    for sid, kid in prep.pts:
+        by_soldier[sid].append(kid)
+    days = [problem.cycle_start + timedelta(days=i) for i in range((problem.cycle_end - problem.cycle_start).days + 1)] or [problem.cycle_start]
+    pools = defaultdict(list)
+    for s in problem.soldiers:
+        if s.id in by_soldier:
+            pools[s.pool].append(s)
+    out = {}
+    for ss in pools.values():
+        members = [s.id for s in ss]
+        base = {s.id: max(0, round(SCALE * s.baseline_score)) + credit.get(s.id, (0, 0))[1] for s in ss}
+        bound = {sid: base[sid] + sum(prep.pts[sid, kid] for kid in by_soldier[sid]) for sid in members}
+        level = _water(base, bound, _pool_load(prep, members, by_soldier, slots))
+        for s in ss:
+            relief = sum(s.factor_on(d) for d in days) / len(days)
+            out[s.id] = max(0.0, (min(level, bound[s.id]) - base[s.id]) / SCALE * relief)
+    return out
+
+
+def count_penalty(count: float, target: float) -> float:
+    """The duty-count cost of a soldier, in "bands" – 0 within ±1 of the target (as the model)."""
+    d = abs(count - target)
+    return sum(max(0.0, d - k) for k in range(COUNT_FREE, COUNT_FREE + COUNT_BANDS))
+
+
 def _water(base: dict[str, int], bound: dict[str, int], pool_load: float) -> float:
     """The level the pool's load would reach if spread perfectly from the bottom up, each soldier
     holding no more than he can (his bound) – one who can take little does not hold the level down."""
@@ -477,6 +537,8 @@ def solve(
     }
     pool_of = {}
     expected = {}
+    count_pools = []
+    need = need_shares(problem, prep, credit) if w.duty_count else {}
     for pool, members in pools.items():
         n = len(members)
         for sid in members:
@@ -526,6 +588,37 @@ def solve(
             m.Add(res_max >= s.baseline_reserves + sum(r[sid, kid] for kid in by_soldier[sid] if (sid, kid) in r))
         objective.append(coef(w.weekend * SCALE) * wk_max)
         objective.append(coef(w.reserve * SCALE) * res_max)
+
+        # Duty count (2.87): beside the points, the number of duties. Each soldier's target is his
+        # share of the pool's duties (need_shares: the points he needs, by his relief factor) on top
+        # of the target of earlier months. Within ±1 it costs nothing; beyond, each duty costs as
+        # much as a point on the pool's highest score, more for each further one. So the points are
+        # balanced with heavier duties where they can be, and one who can do only light duties isn't
+        # given many more of them. The pool's number of duties is estimated up front (as its load),
+        # which keeps the target a constant and the model linear.
+        if w.duty_count:
+            if any(soldiers[sid].duty_share is not None for sid in members):
+                a = {sid: max(0.0, soldiers[sid].duty_share or 0.0) for sid in members}
+            else:
+                a = {sid: need.get(sid, 0.0) for sid in members}
+            total_a = sum(a.values())
+            n_new = {sid: [x[sid, kid] for kid in by_soldier[sid] if counted(slots[kid])] for sid in members}
+            t_est = _pool_count(prep, members, by_soldier, slots)
+            if total_a > 0 and t_est > 0:
+                per = coef(w.duty_count * SCALE / 100)  # per hundredth of a duty
+                for sid in members:
+                    s = soldiers[sid]
+                    tgt = round(100 * (s.cycle_duty_target + a[sid] * t_est / total_a))
+                    top = 100 * (s.cycle_duties + len(n_new[sid])) + abs(tgt)
+                    d = 100 * (s.cycle_duties + sum(n_new[sid])) - tgt
+                    for band in range(COUNT_FREE, COUNT_FREE + COUNT_BANDS):
+                        if max(100 * (s.cycle_duties + len(n_new[sid])) - tgt, tgt - 100 * s.cycle_duties) <= 100 * band:
+                            break  # can't be that far off
+                        o = m.NewIntVar(0, top, f"cb_{sid}_{band}")
+                        m.Add(o >= d - 100 * band)
+                        m.Add(o >= -d - 100 * band)
+                        objective.append(per * o)
+                count_pools.append((members, a, total_a, n_new))
 
     # Spread: consecutive weekends and several duties in one week.
     for sid, kids in by_soldier.items():
@@ -696,6 +789,10 @@ def solve(
                 sol.unfilled.append(UnfilledOut(k.id, role, solver.Value(var), len(prep.eligible[k.id]), why))
     sol.pools = pool_stats(problem, prep, chosen, credits)
     sol.credits = [CreditOut(sid, d, round(v / SCALE, 2)) for sid, (d, v) in sorted(credit.items())]
+    for members, a, total_a, n_new in count_pools:
+        t = sum(solver.Value(v) for vs in n_new.values() for v in vs)
+        for sid in members:
+            sol.duty_targets[sid] = round(soldiers[sid].cycle_duty_target + a[sid] * t / total_a, 2)
     return sol
 
 

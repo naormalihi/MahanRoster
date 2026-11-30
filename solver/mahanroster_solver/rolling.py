@@ -27,7 +27,7 @@ from datetime import timedelta
 
 from .models import ROLE_PERFORMER, ROLE_RESERVE, Absence, CreditOut, FixedAssignment, Problem, Solution
 from .scoring import weekend_units
-from .solver import SCALE, build_assignments, pool_stats, prepare, solve
+from .solver import SCALE, build_assignments, count_penalty, counted, need_shares, pool_stats, prepare, solve
 from .verify import violations
 
 STATUS_RANK = {"OPTIMAL": 0, "FEASIBLE": 1, "UNKNOWN": 2, "INFEASIBLE": 3, "MODEL_INVALID": 4}
@@ -99,6 +99,14 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
     tasks = {t.id: t for t in problem.task_types}
     per_window_time = max(10.0, problem.settings.time_limit_seconds / len(groups))
     state = {s.id: (s.baseline_score, s.baseline_weekends, s.baseline_reserves) for s in problem.soldiers}
+    # duty count (2.87): duties so far in the cycle, and the target they are measured against
+    n_duties = {s.id: s.cycle_duties for s in problem.soldiers}
+    n_target = {s.id: s.cycle_duty_target for s in problem.soldiers}
+    # each one's share of the pool's duties is set once for the whole cycle: month by month it would
+    # follow the points again (one behind after January gets more in February)
+    share = {s.id: s.duty_share for s in problem.soldiers if s.duty_share is not None}
+    if problem.settings.weights.duty_count and len(share) < len(problem.soldiers):
+        share = {**need_shares(problem, prepare(problem)), **share}
     carried: list[Absence] = []
     chosen: list[tuple[str, str, str]] = []
     unfilled, warnings, statuses = [], [], []
@@ -116,7 +124,8 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
         sub = replace(
             problem,
             soldiers=[
-                replace(s, baseline_score=state[s.id][0], baseline_weekends=state[s.id][1], baseline_reserves=state[s.id][2])
+                replace(s, baseline_score=state[s.id][0], baseline_weekends=state[s.id][1], baseline_reserves=state[s.id][2],
+                        cycle_duties=n_duties[s.id], cycle_duty_target=n_target[s.id], duty_share=share.get(s.id, 0.0) if share else None)
                 for s in problem.soldiers
             ],
             slots=slots,
@@ -156,6 +165,7 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
         warnings += sol.warnings
         diagnoses.append(sol.diagnosis)
         slot_by_id = {k.id: k for k in slots}
+        n_target.update(sol.duty_targets)
         # availability credits of this month go into the running score like points
         for c in sol.credits:
             credit_days[c.soldier_id] += c.days
@@ -168,6 +178,7 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
             k = slot_by_id[a.slot_id]
             if a.role == ROLE_PERFORMER:
                 score += a.normalized_points
+                n_duties[a.soldier_id] += counted(k)
                 wk += 0 if k.is_penalty else weekend_units(k.starts_at, k.ends_at, problem.settings, set(problem.holidays))
             elif a.role == ROLE_RESERVE:
                 res += 1
@@ -179,7 +190,7 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
         on_progress(len(groups), len(groups), staffed, total_slots, "polishing")
     budget = max(20.0, problem.settings.time_limit_seconds * 0.2)
     before_polish = set(chosen)
-    chosen, polished = polish(problem, chosen, credit_pts, budget, log=log)
+    chosen, polished = polish(problem, chosen, credit_pts, budget, log=log, targets=n_target)
     if polished:
         warnings.append(f"ליטוש האיזון: {polished} קבוצות חולקו מחדש על פני כל המחזור")
     if update:
@@ -201,6 +212,7 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
         unfilled=unfilled,
         pools=pool_stats(problem, prep, chosen, credit_pts),
         credits=[CreditOut(sid, credit_days[sid], round(credit_pts[sid], 2)) for sid in sorted(credit_days)],
+        duty_targets={sid: round(t, 2) for sid, t in n_target.items() if t},
         warnings=warnings,
         diagnosis=next((d for d in diagnoses if d), None),
     )
@@ -228,6 +240,20 @@ def _pool_state(problem: Problem, prep, chosen, credit_pts, members):
     return score, wk
 
 
+def _counts(problem: Problem, chosen, members) -> dict[str, int]:
+    """Each member's duty count in the cycle (performer, not penalty) – 2.87."""
+    slots = {k.id: k for k in problem.slots}
+    base = {s.id: s.cycle_duties for s in problem.soldiers if s.id in set(members)}
+    for sid, kid, role in chosen:
+        if sid in base and role == ROLE_PERFORMER and counted(slots[kid]):
+            base[sid] += 1
+    return base
+
+
+def _count_cost(counts: dict[str, int], targets: dict[str, float]) -> float:
+    return round(sum(count_penalty(c, targets.get(sid, c)) for sid, c in counts.items()), 3)
+
+
 def _unevenness(score: dict[str, float]) -> tuple[float, float]:
     """(highest score, total distance from the mean) – smaller is more even."""
     v = list(score.values())
@@ -235,13 +261,16 @@ def _unevenness(score: dict[str, float]) -> tuple[float, float]:
     return round(max(v), 2), round(sum(abs(x - m) for x in v), 2)
 
 
-def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float], budget: float, log: bool = False):
+def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float], budget: float, log: bool = False,
+           targets: dict[str, float] | None = None):
     """Deal again, over the whole cycle, the duties a pool's members hold among themselves.
 
     For each uneven pool: its "own" slots – those all of whose holders are its members – are
     solved again with the members only; their other duties count as score and as busy time.
-    Returns the (possibly) improved schedule and how many pools were improved.
+    Returns the (possibly) improved schedule and how many pools were improved. targets: each
+    soldier's duty-count target (2.87) – a polished schedule may not spread the counts more.
     """
+    targets = targets or {}
     t_end = _time.time() + budget
     prep = prepare(problem)
     soldiers = {s.id: s for s in problem.soldiers}
@@ -272,6 +301,7 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
         score, wk = _pool_state(problem, prep, chosen, credit_pts, members)
         if max(score.values()) - min(score.values()) <= POLISH_SPREAD:
             continue
+        cost = _count_cost(_counts(problem, chosen, members), targets)
         mine = set(members)
         holders: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for sid, kid, role in chosen:
@@ -291,6 +321,15 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
                 else:
                     add_res[sid] += 1
                 busy.append(Absence(sid, k.briefing_at or k.starts_at, k.ends_at + timedelta(hours=tasks[k.task_type_id].min_rest_hours)))
+        # duty count: the members' other duties are counted already; the own ones are dealt again
+        # toward each one's target (his share = his target, the rest of it is already "before")
+        other_n = defaultdict(int)
+        for sid, kid, role in chosen:
+            if sid in mine and kid not in own and role == ROLE_PERFORMER and counted(slots[kid]):
+                other_n[sid] += 1
+        taking = {sid for sid in members if any((sid, kid) in prep.pts for kid in own)}
+        own_n = sum(1 for kid in own for _, role in holders[kid] if role == ROLE_PERFORMER)
+        total_t = sum(targets.get(sid, 0.0) for sid in taking)
         count = defaultdict(int)
         for kid in own:
             for _, role in holders[kid]:
@@ -304,6 +343,9 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
                     baseline_weekends=soldiers[sid].baseline_weekends + add_wk[sid],
                     baseline_reserves=soldiers[sid].baseline_reserves + add_res[sid],
                     credit_periods=[],  # the credit is already in the score
+                    cycle_duties=soldiers[sid].cycle_duties + other_n[sid],
+                    cycle_duty_target=targets.get(sid, 0.0) * (1 - own_n / total_t) if total_t else 0.0,
+                    duty_share=targets.get(sid, 0.0) if total_t else 0.0,
                 )
                 for sid in members
             ],
@@ -331,13 +373,16 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
             ns, nw = _pool_state(problem, prep, candidates[0], credit_pts, members)
             if _unevenness(ns) < _unevenness(score) and max(nw.values()) <= max(wk.values()):
                 start_from = candidates[0]
-        moved = move_duties(problem, prep, start_from, credit_pts, members, deadline=min(t_end, _time.time() + max(3.0, budget / 4)))
+        moved = move_duties(problem, prep, start_from, credit_pts, members, deadline=min(t_end, _time.time() + max(3.0, budget / 4)),
+                            targets=targets)
         candidates.append(moved)
         best = None
         for candidate in candidates:
             new_score, new_wk = _pool_state(problem, prep, candidate, credit_pts, members)
             if _unevenness(new_score) >= _unevenness(score) or max(new_wk.values()) > max(wk.values()):
                 continue
+            if _count_cost(_counts(problem, candidate, members), targets) > cost:
+                continue  # more even in points, but the duty counts spread (2.87)
             if best is None or _unevenness(new_score) < best[0]:
                 best = (_unevenness(new_score), candidate)
         if best is None:
@@ -351,14 +396,17 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
     return chosen, improved
 
 
-def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float], members: list[str], deadline: float):
+def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float], members: list[str], deadline: float,
+                targets: dict[str, float] | None = None):
     """Move single performer duties from the highest of a pool to the lowest who may take them.
 
     A move is made only when it lowers the pool's unevenness; the receiver must be eligible,
     free with rest on both sides, under the monthly cap, not above the pool's weekend maximum,
     and a mandatory reserve on the slot must still share a performer's gaf. Published, manual
-    and penalty duties, and slots the base marked ת"ש 7, stay where they are.
+    and penalty duties, and slots the base marked ת"ש 7, stay where they are. A move may not take
+    either soldier's duty count further outside ±1 of his target (2.87).
     """
+    targets = targets or {}
     soldiers = {s.id: s for s in problem.soldiers}
     slots = {k.id: k for k in problem.slots}
     rest = {t.id: timedelta(hours=t.min_rest_hours) for t in problem.task_types}
@@ -377,6 +425,12 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
         holders[kid].append((sid, role))
     score, wk = _pool_state(problem, prep, chosen, credit_pts, members)
     wk_max = max(wk.values())
+    n = _counts(problem, chosen, members)
+
+    def count_ok(h, l) -> bool:
+        before = count_penalty(n[h], targets.get(h, n[h])) + count_penalty(n[l], targets.get(l, n[l]))
+        after = count_penalty(n[h] - 1, targets.get(h, n[h])) + count_penalty(n[l] + 1, targets.get(l, n[l]))
+        return after <= before
 
     def free(sid, kid) -> bool:
         a0, a1 = window(kid)
@@ -425,7 +479,7 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
                         continue
                     if wk[l] + prep.wk_units[kid] > wk_max:
                         continue
-                    if not (free(l, kid) and under_cap(l, kid) and gaf_ok(kid, h, l)):
+                    if not (free(l, kid) and under_cap(l, kid) and gaf_ok(kid, h, l)) or not count_ok(h, l):
                         continue
                     best = (after, h, l, kid)
         if best is None:
@@ -439,6 +493,8 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
         held[l].add(kid)
         score[h] -= prep.pts[h, kid] / SCALE
         score[l] += prep.pts[l, kid] / SCALE
+        n[h] -= 1
+        n[l] += 1
         wk[h] -= prep.wk_units[kid]
         wk[l] += prep.wk_units[kid]
     return chosen

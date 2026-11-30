@@ -843,9 +843,12 @@ def test_fairness_groups_and_credit_periods(conn):
     job = conn.execute("insert into schedule_jobs (cycle_id, kind, status) values (%s, 'full', 'running') returning id", (cycle,)).fetchone()[0]
     conn.execute(
         "update schedule_jobs set status = 'done', result = %s where id = %s",
-        (Jsonb({"credits": [{"soldier_id": str(sid), "days": 24, "points": 7.5}]}), job),
+        (Jsonb({"credits": [{"soldier_id": str(sid), "days": 24, "points": 7.5}],
+                "duty_targets": {str(sid): 3.25, str(rows[1][0]): 4.5}}), job),
     )
-    assert conn.execute("select days, points from cycle_credits where cycle_id = %s", (cycle,)).fetchall() == [(24, 7.5)]
+    # 2.87: the duty-count target is stored beside the credit – a soldier without credit gets a 0-credit row
+    assert sorted(conn.execute("select days, points, duty_target from cycle_credits where cycle_id = %s", (cycle,)).fetchall()) == [
+        (0, 0, 4.5), (24, 7.5, 3.25)]
     conn.execute("update soldiers set enlistment_date = null where id = %s", (sid,))
     conn.execute("update absences set status = 'cancelled' where soldier_id = %s", (sid,))
 
