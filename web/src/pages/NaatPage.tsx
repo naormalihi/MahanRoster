@@ -2,12 +2,12 @@ import PhoneIcon from "@mui/icons-material/PhoneOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import { Alert, Box, IconButton, InputAdornment, Paper, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { telHref, waHref } from "../lib/contacts";
 import { useLiveTick } from "../lib/live";
 import { naatMatches, type NaatBoard } from "../lib/naat";
-import { formatPhone } from "../lib/phone";
 
 /** "נעתים": who holds each נע"ת in the unit, with WhatsApp and call – as employees see it; managed in הגדרות › נעתים. */
 export default function NaatPage() {
@@ -71,33 +71,39 @@ export default function NaatPage() {
             ) : (
               <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
                 {rows.map((r) => (
-                  <Stack key={r.id} direction="row" spacing={1} sx={{ alignItems: "center", py: 1.25 }}>
+                  <Stack key={r.id} direction="row" spacing={1.5} sx={{ alignItems: "center", py: 1.5 }}>
+                    {/* the domain is what people look for; the name under it */}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant="caption" color="primary" sx={{ fontWeight: 700, display: "block" }}>
-                        {r.title}
-                      </Typography>
-                      <Typography sx={{ fontWeight: 600 }}>
+                      <Typography sx={{ fontWeight: 700, fontSize: 17, lineHeight: 1.3 }}>{r.title}</Typography>
+                      <Typography variant="body2" color="text.secondary" noWrap>
                         {r.holder_name}
                       </Typography>
-                      {r.phone && (
-                        <Typography variant="caption" color="text.secondary" dir="ltr" sx={{ display: "block", textAlign: "right" }}>
-                          {formatPhone(r.phone)}
-                        </Typography>
-                      )}
                     </Box>
                     {r.phone && (
-                      <>
+                      <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
                         <Tooltip title="וואטסאפ">
-                          <IconButton color="success" component="a" href={waHref(r.phone)} target="_blank" rel="noopener" aria-label={`וואטסאפ ל${r.holder_name}`}>
+                          <IconButton
+                            component="a"
+                            href={waHref(r.phone)}
+                            target="_blank"
+                            rel="noopener"
+                            aria-label={`וואטסאפ ל${r.holder_name}`}
+                            sx={(t) => ({ color: "success.main", bgcolor: alpha(t.palette.success.main, 0.12), "&:hover": { bgcolor: alpha(t.palette.success.main, 0.2) } })}
+                          >
                             <WhatsAppIcon />
                           </IconButton>
                         </Tooltip>
                         <Tooltip title="חיוג">
-                          <IconButton color="primary" component="a" href={telHref(r.phone)} aria-label={`חיוג ל${r.holder_name}`}>
+                          <IconButton
+                            component="a"
+                            href={telHref(r.phone)}
+                            aria-label={`חיוג ל${r.holder_name}`}
+                            sx={(t) => ({ color: "primary.main", bgcolor: alpha(t.palette.primary.main, 0.12), "&:hover": { bgcolor: alpha(t.palette.primary.main, 0.2) } })}
+                          >
                             <PhoneIcon />
                           </IconButton>
                         </Tooltip>
-                      </>
+                      </Stack>
                     )}
                   </Stack>
                 ))}
