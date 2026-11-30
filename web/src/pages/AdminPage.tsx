@@ -1,5 +1,6 @@
 import { RangesTab } from "../components/RangesTab";
 import { FrameRotasTab } from "../components/FrameRotasTab";
+import { NaatTab } from "../components/NaatTab";
 import { DateTextField } from "../components/DateTextField";
 import AddIcon from "@mui/icons-material/Add";
 import AutorenewIcon from "@mui/icons-material/Autorenew";
@@ -2034,6 +2035,7 @@ const TABS = [
   { key: "users", label: "משתמשים", about: "חשבונות והרשאות" },
   { key: "ranges", label: "מטווחים", about: "מטווחים מתוכננים, תוקף ותזכורות" },
   { key: "frame_rotas", label: "תורנויות מסגרת", about: "תורנות חודשית שעוברת בין המסגרות" },
+  { key: "naat", label: "נעתים", about: "בעלי התפקידים נוסף על התפקיד ביחידה" },
   { key: "contacts", label: "אנשי קשר לעובדים", about: "למי עובדים פונים" },
   { key: "feedback", label: "הצעות ומשוב", about: "מה משתמשים הציעו" },
 ] as const;
@@ -2067,6 +2069,7 @@ export function AdminPage() {
       {tab === "users" && <UsersTab />}
       {tab === "ranges" && <RangesTab />}
       {tab === "frame_rotas" && <FrameRotasTab />}
+      {tab === "naat" && <NaatTab />}
       {tab === "contacts" && <ContactsTab />}
       {tab === "feedback" && <FeedbackInbox />}
     </Stack>
