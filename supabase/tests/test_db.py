@@ -3696,6 +3696,10 @@ def test_view_as_an_employee_reads_his_screens_and_blocks_actions(conn):
                 with pytest.raises(psycopg.Error, match="צפייה כעובד"):
                     with c.transaction():
                         c.execute(sql)
+            # the account screen: his sign-in, not the viewer's (2.89.1)
+            c.execute("select public.view_as_start(%s)", (emp,))
+            acc = c.execute("select public.view_as_current()").fetchone()[0]
+            assert acc["username"] == "cmd.viewas" and acc["push_devices"] == 0 and acc["last_login"] is None
             c.execute("select public.view_as_stop()")
             assert who(c) == own
             assert c.execute("select public.view_as_current()").fetchone()[0] is None

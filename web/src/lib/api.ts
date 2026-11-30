@@ -60,7 +60,15 @@ export interface Me {
    * employee – read only. While it is on, roles are just "soldier" (and "gaf_commander" when his
    * account is one – then the numbers are his frameworks', 2.71.1).
    */
-  viewAs?: { soldierId: string; name: string; until: string } | null;
+  viewAs?: {
+    soldierId: string;
+    name: string;
+    until: string;
+    /** his own sign-in, for the account screen (2.89.1); null username = he has no account */
+    username?: string | null;
+    lastLogin?: string | null;
+    pushDevices?: number;
+  } | null;
 }
 
 export const isStaff = (me: Me | null) => !!me && (me.roles.includes("coordinator") || me.roles.includes("deputy"));

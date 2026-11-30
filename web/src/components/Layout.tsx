@@ -345,7 +345,7 @@ export function Layout({ children }: { children: ReactNode }) {
       void api?.tourDismiss().catch(() => {});
     }
   };
-  const who = me ? `${me.username} · ${me.roles.map((r) => ROLE_LABEL[r] ?? r).join(", ")}` : "";
+  const who = me ? `${me.viewAs ? (me.viewAs.username ?? me.viewAs.name) : me.username} · ${me.roles.map((r) => ROLE_LABEL[r] ?? r).join(", ")}` : "";
   const links = staff
     ? STAFF_LINKS
     : isFrameCommander(me)
@@ -375,7 +375,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Typography>
           {compact && (
             <Typography variant="body2" sx={{ opacity: 0.85, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
-              {me?.username}
+              {me?.viewAs ? (me.viewAs.username ?? me.viewAs.name) : me?.username}
             </Typography>
           )}
           {!compact &&
