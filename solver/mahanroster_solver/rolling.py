@@ -27,7 +27,7 @@ from datetime import timedelta
 
 from .models import ROLE_PERFORMER, ROLE_RESERVE, Absence, CreditOut, FixedAssignment, Problem, Solution
 from .scoring import weekend_units
-from .solver import SCALE, build_assignments, count_penalty, counted, need_shares, pool_stats, prepare, solve
+from .solver import SCALE, build_assignments, count_penalty, counted, cycle_goals, need_shares, pool_stats, prepare, solve, type_shares
 from .verify import violations
 
 STATUS_RANK = {"OPTIMAL": 0, "FEASIBLE": 1, "UNKNOWN": 2, "INFEASIBLE": 3, "MODEL_INVALID": 4}
@@ -47,12 +47,10 @@ def solve_rolling(problem: Problem, log: bool = False, on_progress=None) -> Solu
     solution, then "improving" (balancing the load) until it is done."""
     t0 = _time.time()
     groups = windows(problem)
+    if not groups:
+        return solve(problem, log=log)
     if problem.start:
         return _solve_months(problem, groups, log, on_progress, t0)
-    if len(groups) <= 1:
-        n = len(problem.slots)
-        return solve(problem, log=log, on_solution=(lambda s, _f: on_progress(0, 1, s, n, "improving")) if on_progress else None)
-
     return _solve_months(problem, groups, log, on_progress, t0)
 
 
@@ -105,8 +103,12 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
     # each one's share of the pool's duties is set once for the whole cycle: month by month it would
     # follow the points again (one behind after January gets more in February)
     share = {s.id: s.duty_share for s in problem.soldiers if s.duty_share is not None}
+    full_prep = prepare(problem)
     if problem.settings.weights.duty_count and len(share) < len(problem.soldiers):
-        share = {**need_shares(problem, prepare(problem)), **share}
+        share = {**need_shares(problem, full_prep), **share}
+    # variety and spacing (2.88) look at the whole cycle too: his goal, the types open to him
+    goals = cycle_goals(problem, full_prep, share) if share else {}
+    t_shares = type_shares(problem, full_prep)
     carried: list[Absence] = []
     chosen: list[tuple[str, str, str]] = []
     unfilled, warnings, statuses = [], [], []
@@ -190,9 +192,21 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
         on_progress(len(groups), len(groups), staffed, total_slots, "polishing")
     budget = max(20.0, problem.settings.time_limit_seconds * 0.2)
     before_polish = set(chosen)
-    chosen, polished = polish(problem, chosen, credit_pts, budget, log=log, targets=n_target)
+    chosen, polished = polish(problem, chosen, credit_pts, budget, log=log, targets=n_target, goals=goals, t_shares=t_shares)
     if polished:
         warnings.append(f"ליטוש האיזון: {polished} קבוצות חולקו מחדש על פני כל המחזור")
+    # variety and spacing (2.88): swaps that keep the balance
+    if goals:
+        before_swaps = chosen
+        chosen, swapped = diversify(problem, full_prep, chosen, credit_pts, goals, t_shares,
+                                    deadline=_time.time() + max(10.0, problem.settings.time_limit_seconds * 0.1))
+        if swapped:
+            check = lambda ch: len(violations(problem, Solution(cycle_id=problem.cycle_id, status="X", objective=None, wall_time_seconds=0,
+                                                                 assignments=build_assignments(problem, full_prep, ch, credit_pts))))
+            if check(chosen) > check(before_swaps):
+                chosen, swapped = before_swaps, 0  # never at the cost of a hard rule
+        if swapped:
+            warnings.append(f"גיוון ופיזור: {swapped} החלפות בין עובדים, בלי לשנות את האיזון")
     if update:
         draft = {(f.soldier_id, f.slot_id, f.role) for f in problem.start}
         now = set(chosen)
@@ -201,7 +215,7 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
             f"{len(now - draft)} שובצו מחדש, {len(before_polish - now)} הועברו לאיזון"
         ))
 
-    prep = prepare(problem)
+    prep = full_prep
     worst = max(statuses, key=lambda s: STATUS_RANK.get(s, 9))
     return Solution(
         cycle_id=problem.cycle_id,
@@ -262,7 +276,8 @@ def _unevenness(score: dict[str, float]) -> tuple[float, float]:
 
 
 def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float], budget: float, log: bool = False,
-           targets: dict[str, float] | None = None):
+           targets: dict[str, float] | None = None, goals: dict[str, float] | None = None,
+           t_shares: dict[str, dict[str, float]] | None = None):
     """Deal again, over the whole cycle, the duties a pool's members hold among themselves.
 
     For each uneven pool: its "own" slots – those all of whose holders are its members – are
@@ -271,6 +286,8 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
     soldier's duty-count target (2.87) – a polished schedule may not spread the counts more.
     """
     targets = targets or {}
+    goals = goals or {}
+    t_shares = t_shares or {}
     t_end = _time.time() + budget
     prep = prepare(problem)
     soldiers = {s.id: s for s in problem.soldiers}
@@ -374,7 +391,7 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
             if _unevenness(ns) < _unevenness(score) and max(nw.values()) <= max(wk.values()):
                 start_from = candidates[0]
         moved = move_duties(problem, prep, start_from, credit_pts, members, deadline=min(t_end, _time.time() + max(3.0, budget / 4)),
-                            targets=targets)
+                            targets=targets, goals=goals, t_shares=t_shares)
         candidates.append(moved)
         best = None
         for candidate in candidates:
@@ -397,16 +414,21 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
 
 
 def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float], members: list[str], deadline: float,
-                targets: dict[str, float] | None = None):
+                targets: dict[str, float] | None = None, goals: dict[str, float] | None = None,
+                t_shares: dict[str, dict[str, float]] | None = None):
     """Move single performer duties from the highest of a pool to the lowest who may take them.
 
     A move is made only when it lowers the pool's unevenness; the receiver must be eligible,
     free with rest on both sides, under the monthly cap, not above the pool's weekend maximum,
     and a mandatory reserve on the slot must still share a performer's gaf. Published, manual
     and penalty duties, and slots the base marked ת"ש 7, stay where they are. A move may not take
-    either soldier's duty count further outside ±1 of his target (2.87).
+    either soldier's duty count further outside ±1 of his target (2.87), leave the giver with none of
+    a task type due to him, or put the duty within half his ideal gap of another of the taker's (2.88).
     """
     targets = targets or {}
+    goals = goals or {}
+    t_shares = t_shares or {}
+    n_days = (problem.cycle_end - problem.cycle_start).days + 1
     soldiers = {s.id: s for s in problem.soldiers}
     slots = {k.id: k for k in problem.slots}
     rest = {t.id: timedelta(hours=t.min_rest_hours) for t in problem.task_types}
@@ -426,6 +448,20 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
     score, wk = _pool_state(problem, prep, chosen, credit_pts, members)
     wk_max = max(wk.values())
     n = _counts(problem, chosen, members)
+
+    def varied_ok(h, l, kid) -> bool:
+        k = slots[kid]
+        t = k.task_type_id
+        if goals.get(h, 0) * t_shares.get(h, {}).get(t, 0) >= 0.5:
+            if not any(slots[j].task_type_id == t for j in held[h] if j != kid and (h, ROLE_PERFORMER) in holders[j] and counted(slots[j])):
+                return False  # his only duty of a type due to him
+        g = goals.get(l, 0)
+        if g > 1:
+            half = max(2, int(n_days / g)) // 2
+            day = k.starts_at.date()
+            if any(abs((slots[j].starts_at.date() - day).days) < half for j in held[l] if (l, ROLE_PERFORMER) in holders[j]):
+                return False
+        return True
 
     def count_ok(h, l) -> bool:
         before = count_penalty(n[h], targets.get(h, n[h])) + count_penalty(n[l], targets.get(l, n[l]))
@@ -479,7 +515,7 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
                         continue
                     if wk[l] + prep.wk_units[kid] > wk_max:
                         continue
-                    if not (free(l, kid) and under_cap(l, kid) and gaf_ok(kid, h, l)) or not count_ok(h, l):
+                    if not (free(l, kid) and under_cap(l, kid) and gaf_ok(kid, h, l)) or not count_ok(h, l) or not varied_ok(h, l, kid):
                         continue
                     best = (after, h, l, kid)
         if best is None:
@@ -498,3 +534,177 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
         wk[h] -= prep.wk_units[kid]
         wk[l] += prep.wk_units[kid]
     return chosen
+
+
+def _spread_cost(problem: Problem, w, goal: float, shares: dict[str, float], kids: list, slots) -> float:
+    """A soldier's variety and spacing cost (2.88) for the duties he performs, in points – as the model."""
+    if goal <= 0:
+        return 0.0
+    cost = 0.0
+    by_type: dict[str, int] = defaultdict(int)
+    for kid in kids:
+        by_type[slots[kid].task_type_id] += 1
+    for tid, f in shares.items():
+        due = goal * f
+        if due >= 0.5 and by_type.get(tid, 0) == 0:
+            cost += w.type_missing
+    for tid, n in by_type.items():
+        cost += w.type_over * max(0, n - max(1, int(goal * shares.get(tid, 0.0) + 0.5)))
+    if goal > 1 and w.spacing:
+        n_days = (problem.cycle_end - problem.cycle_start).days + 1
+        gap = min(60, max(4, int(n_days / goal)))
+        days = sorted(slots[kid].starts_at.date() for kid in kids)
+        for i, a in enumerate(days):
+            for b in days[i + 1 :]:
+                d = (b - a).days
+                if d >= gap:
+                    break
+                cost += w.spacing * (1 - d / gap)
+    return cost
+
+
+def diversify(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float],
+              goals: dict[str, float], t_shares: dict[str, dict[str, float]], deadline: float):
+    """Swap performer duties between two soldiers of a pool for variety and spacing (2.88).
+
+    The model weighs them below the balance, and in a large cycle its search hardly reaches them.
+    Here one duty of each is exchanged when both may take the other's (eligible, free with rest on
+    both sides, monthly cap, ת"ש nights, a mandatory reserve still with a performer of his gaf, no
+    more weekend units than the pool's highest) and the sum of their variety and spacing cost and
+    the pool's distance from its mean score goes down – the highest score in the pool never rises.
+    Published, manual and penalty duties, holiday duties and ת"ש 7 slots stay where they are.
+    Returns the schedule and how many swaps were made.
+    """
+    from .eligibility import base_nights, is_holiday_slot, max_base_nights, nights_by_week
+
+    w = problem.settings.weights
+    if not (w.type_missing or w.type_over or w.spacing) or not goals:
+        return chosen, 0
+    soldiers = {s.id: s for s in problem.soldiers}
+    slots = {k.id: k for k in problem.slots}
+    tasks = {t.id: t for t in problem.task_types}
+    rest = {t.id: timedelta(hours=t.min_rest_hours) for t in problem.task_types}
+    fixed = {(f.soldier_id, f.slot_id) for f in problem.fixed}
+    cap = problem.settings.duty_cap_per_month
+    eves = problem.eve_days()
+    chosen = list(chosen)
+    held: dict[str, set[str]] = defaultdict(set)
+    perf: dict[str, set[str]] = defaultdict(set)
+    holders: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for sid, kid, role in chosen:
+        held[sid].add(kid)
+        holders[kid].append((sid, role))
+        if role == ROLE_PERFORMER:
+            perf[sid].add(kid)
+    active = {sid for sid, _ in prep.pts}
+    pools: dict[str, list[str]] = defaultdict(list)
+    for s in problem.soldiers:
+        if s.id in active and s.id in goals:
+            pools[s.pool].append(s.id)
+
+    def window(kid):
+        k = slots[kid]
+        return k.briefing_at or k.starts_at, k.ends_at + rest[k.task_type_id]
+
+    def free(sid, kid, without) -> bool:
+        a0, a1 = window(kid)
+        for j in held[sid]:
+            if j == without:
+                continue
+            b0, b1 = window(j)
+            if a0 < b1 and b0 < a1:
+                return False
+        return True
+
+    def cap_ok(sid, kid, without) -> bool:
+        if not cap:
+            return True
+        k = slots[kid]
+        n = sum(1 for j in perf[sid] if j != without and not slots[j].is_penalty
+                and (slots[j].starts_at.year, slots[j].starts_at.month) == (k.starts_at.year, k.starts_at.month))
+        return n < cap
+
+    def tash_ok(sid, kid, without) -> bool:
+        limit = max_base_nights(soldiers[sid])
+        if limit is None:
+            return True
+        nights = []
+        for j in (perf[sid] - {without}) | {kid}:
+            nights += base_nights(slots[j], tasks[slots[j].task_type_id], problem.settings)
+        return all(n <= limit for n in nights_by_week(nights).values())
+
+    def gaf_ok(kid, giver, taker) -> bool:
+        p = [sid for sid, r in holders[kid] if r == ROLE_PERFORMER and sid != giver] + [taker]
+        gafs = {soldiers[sid].gaf_id for sid in p}
+        for sid, r in holders[kid]:
+            if r == ROLE_RESERVE and (sid, kid) not in fixed and soldiers[sid].service_type == "mandatory" and soldiers[sid].gaf_id not in gafs:
+                return False
+        return True
+
+    def movable(sid, kid) -> bool:
+        k = slots[kid]
+        return (sid, kid) not in fixed and not k.is_penalty and not k.prefer_home_nightly and not is_holiday_slot(k, eves)
+
+    def spread(sid, kids) -> float:
+        return _spread_cost(problem, w, goals.get(sid, 0.0), t_shares.get(sid, {}), [j for j in kids if not slots[j].is_penalty], slots)
+
+    swaps = 0
+    for members in pools.values():
+        if len(members) < 2:
+            continue
+        score, wk = _pool_state(problem, prep, chosen, credit_pts, members)
+        wk_max = max(wk.values())
+        cost = {sid: spread(sid, perf[sid]) for sid in members}
+        improved = True
+        while improved and _time.time() < deadline:
+            improved = False
+            for h in sorted(members, key=lambda s: -cost[s]):
+                if cost[h] <= 0 or _time.time() >= deadline:
+                    break
+                best = None
+                for k1 in list(perf[h]):
+                    if not movable(h, k1):
+                        continue
+                    for l in members:
+                        if l == h or (l, k1) not in prep.pts or k1 in held[l]:
+                            continue
+                        for k2 in perf[l]:
+                            if k2 in held[h] or (h, k2) not in prep.pts or not movable(l, k2):
+                                continue
+                            dh = (prep.pts[h, k2] - prep.pts[h, k1]) / SCALE
+                            dl = (prep.pts[l, k1] - prep.pts[l, k2]) / SCALE
+                            top = max(score.values())
+                            if score[h] + dh > top + 1e-9 or score[l] + dl > top + 1e-9:
+                                continue
+                            mean = sum(score.values()) / len(score)
+                            dev = abs(score[h] + dh - mean) + abs(score[l] + dl - mean) - abs(score[h] - mean) - abs(score[l] - mean)
+                            new_h = spread(h, (perf[h] - {k1}) | {k2})
+                            new_l = spread(l, (perf[l] - {k2}) | {k1})
+                            gain = cost[h] + cost[l] - new_h - new_l - max(0.0, dev)
+                            if gain <= 0.01 or (best and gain <= best[0]):
+                                continue
+                            if wk[h] - prep.wk_units[k1] + prep.wk_units[k2] > wk_max or wk[l] - prep.wk_units[k2] + prep.wk_units[k1] > wk_max:
+                                continue
+                            if not (free(h, k2, k1) and free(l, k1, k2) and cap_ok(h, k2, k1) and cap_ok(l, k1, k2)
+                                    and tash_ok(h, k2, k1) and tash_ok(l, k1, k2) and gaf_ok(k1, h, l) and gaf_ok(k2, l, h)):
+                                continue
+                            best = (gain, k1, l, k2, dh, dl, new_h, new_l)
+                if best is None:
+                    continue
+                _, k1, l, k2, dh, dl, new_h, new_l = best
+                for sid, give, take in ((h, k1, k2), (l, k2, k1)):
+                    chosen.remove((sid, give, ROLE_PERFORMER))
+                    chosen.append((sid, take, ROLE_PERFORMER))
+                    held[sid].discard(give)
+                    held[sid].add(take)
+                    perf[sid].discard(give)
+                    perf[sid].add(take)
+                    holders[give].remove((sid, ROLE_PERFORMER))
+                    holders[take].append((sid, ROLE_PERFORMER))
+                    wk[sid] += prep.wk_units[take] - prep.wk_units[give]
+                score[h] += dh
+                score[l] += dl
+                cost[h], cost[l] = new_h, new_l
+                swaps += 1
+                improved = True
+    return chosen, swaps
