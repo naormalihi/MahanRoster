@@ -20,6 +20,7 @@ import type { AddSoldierResult, AddSoldierRow } from "../lib/addSoldier";
 import type { DutyMessage } from "../lib/dutyMessage";
 import type { MyDuty, UnackedDuty } from "../lib/me";
 import type { MySwap, SwapLogRow, SwapOptions } from "../lib/swaps";
+import type { NaatBoard, NaatInput, NaatRow } from "../lib/naat";
 import { addMonths, monthStart, rotaDays, rotaGaf, type FrameRota, type FrameRotaInput, type FrameRotaMonth, type MyFrameRota } from "../lib/frameRota";
 import type { Api, ApplyResult, BoardRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson, SpecDocument } from "../lib/api";
 import { DAY_TYPE_LABEL, HOLIDAY_KIND_NAME, HOLIDAY_NAME, israeliHolidays, type HolidayKey, type HolidayKind, type CalendarDay, type DayTypeRef, type Population, type ScoreMultiplier, type ScoreMultiplierInput, type ScoringSettings, type TaskType, type TaskTypeInput } from "../lib/catalog";
@@ -651,6 +652,43 @@ export class DemoApi implements Api {
     const r = this.rotaList().find((x) => x.id === rotaId)!;
     if (gafId) r.overrides[monthStart(month)] = gafId;
     else delete r.overrides[monthStart(month)];
+  }
+
+  // "לוח האחראים"
+  private naat: (NaatInput & { id: string })[] | null = null;
+  private naatList() {
+    if (!this.naat) {
+      const pick = (i: number) => this.soldierList[i % this.soldierList.length]?.id ?? null;
+      this.naat = [
+        { id: "n1", title: "אחראי השיבוצים", soldier_id: pick(5) },
+        { id: "n2", title: "אחראי בינוי", soldier_id: pick(9) },
+        { id: "n3", title: "אחראי רכב", soldier_id: pick(14) },
+        { id: "n4", title: "אחראי ציוד", soldier_id: pick(21) },
+        { id: "n5", title: "אחראי רווחה", soldier_id: pick(27) },
+        { id: "n6", title: "אחראי ביטחון", soldier_id: null },
+      ];
+    }
+    return this.naat;
+  }
+
+  async naatBoard(): Promise<NaatBoard> {
+    await delay();
+    const me = this.user;
+    const can = !!me && (me.roles.includes("coordinator") || me.roles.includes("deputy") || me.roles.includes("unit_commander"));
+    const rows: NaatRow[] = this.naatList().map((r) => {
+      const s = this.soldierList.find((x) => x.id === r.soldier_id && x.is_active);
+      return { ...r, holder_name: s?.full_name ?? null, phone: s ? `97250${String(1000000 + this.soldierList.indexOf(s) * 7919).slice(-7)}` : null, vacant: !!r.soldier_id && !s };
+    });
+    return {
+      rows: can ? rows : rows.filter((r) => r.holder_name),
+      can_manage: can,
+      candidates: can ? this.soldierList.filter((s) => s.is_active).map((s) => ({ id: s.id, name: s.full_name })) : undefined,
+    };
+  }
+
+  async saveNaatBoard(rows: NaatInput[]) {
+    await delay();
+    this.naat = rows.map((r, i) => ({ ...r, id: r.id ?? this.nextId("n" + i) }));
   }
 
   async myFrameRotas(): Promise<MyFrameRota[]> {

@@ -78,6 +78,7 @@ const SOLDIER_LINKS = [
   { to: "/requests", label: "בקשות ואילוצים", match: (p: string) => p === "/requests" },
   { to: "/my/profile", label: "כרטיס אישי", match: (p: string) => p === "/my/profile" },
   { to: "/board", label: "לוח השיבוצים", match: (p: string) => p === "/board" },
+  { to: "/naat", label: "נעתים", match: (p: string) => p === "/naat" },
   { to: "/scoring", label: "איך מחושב הניקוד", match: (p: string) => p === "/scoring" },
 ];
 
@@ -471,15 +472,11 @@ export function Layout({ children }: { children: ReactNode }) {
           )}
           <Divider />
           <List>
-            {isSoldier(me) && (
-              <ListItemButton
-                onClick={() => {
-                  setOpen(false);
-                  setContacts(true);
-                }}
-              >
+            {/* every role: who holds each נע"ת – אחראי השיבוצים among them (employees have it in the main menu) */}
+            {me && !(isSoldier(me) && !staff && !reader) && (
+              <ListItemButton component={RouterLink} to="/naat" onClick={() => setOpen(false)}>
                 <ContactIcon fontSize="small" sx={{ ml: 1.5 }} />
-                <ListItemText primary="למי לפנות" />
+                <ListItemText primary="נעתים" />
               </ListItemButton>
             )}
             {seesFeedback && (
