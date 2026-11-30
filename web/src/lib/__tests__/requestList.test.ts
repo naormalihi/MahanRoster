@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InputCycle, MyRequests } from "../me";
-import { blocksInMonth, closedNotice, isoPlus, maxDaysError, requestItems } from "../requestList";
+import { absencesInHalf, blocksInMonth, closedNotice, isoPlus, maxDaysError, requestItems } from "../requestList";
 
 const mine: MyRequests = {
   exemptions: [
@@ -55,5 +55,22 @@ describe("maxDaysError", () => {
     expect(maxDaysError("2026-12-01", "2026-12-08", other)).toBe('היעדרות מסוג "אחר" – עד 7 ימים (בחרת 8)');
     expect(maxDaysError("2026-12-01", "2027-03-01", { name: "חופשה", max_days: null })).toBeNull();
     expect(isoPlus("2026-12-28", 6)).toBe("2027-01-03");
+  });
+});
+
+describe("absencesInHalf", () => {
+  it("counts a type's absences in the cycle of a day, or the calendar half-year", () => {
+    const mine = {
+      exemptions: [],
+      blocks: [],
+      absences: [
+        { id: "1", type: "מבחן", starts_at: "2027-01-10T00:00:00+02:00", ends_at: "2027-01-11T00:00:00+02:00", mine: true, open: true },
+        { id: "2", type: "מבחן", starts_at: "2027-07-02T00:00:00+03:00", ends_at: "2027-07-03T00:00:00+03:00", mine: true, open: true },
+        { id: "3", type: "קורס", starts_at: "2027-01-12T00:00:00+02:00", ends_at: "2027-01-20T00:00:00+02:00", mine: true, open: true },
+      ],
+    } as unknown as Parameters<typeof absencesInHalf>[0];
+    const cy = [{ id: "c", name: "", start_date: "2027-01-01", end_date: "2027-07-08", deadline: null, published: false, published_at: null, open: true }];
+    expect(absencesInHalf(mine, "מבחן", "2027-03-01", cy)).toBe(2);
+    expect(absencesInHalf(mine, "מבחן", "2027-03-01", [])).toBe(1);
   });
 });

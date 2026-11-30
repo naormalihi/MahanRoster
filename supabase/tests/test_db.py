@@ -1911,6 +1911,8 @@ def test_soldier_enters_his_own_constraints_until_the_deadline(conn):
                   (far - timedelta(days=5), far + timedelta(days=60)))
         c.execute("insert into absence_types (name, requires_reason, max_days) values ('אחר', true, 7) "
                   "on conflict (name) do update set requires_reason = true, max_days = 7")
+        c.execute("insert into absence_types (name, requires_reason, max_days, max_per_cycle) values ('מבחן', true, 1, 6) "
+                  "on conflict (name) do update set requires_reason = true, max_days = 1, max_per_cycle = 6")
         c.execute("set local role authenticated")
         _claims(c, uid, "aal1")
         opts = c.execute("select public.my_input_options()").fetchone()[0]
@@ -1928,6 +1930,19 @@ def test_soldier_enters_his_own_constraints_until_the_deadline(conn):
             c.execute("select public.add_my_absence(%s, %s, %s, 'טיול')", (other, far + timedelta(days=40), far + timedelta(days=47)))
         week = c.execute("select public.add_my_absence(%s, %s, %s, 'טיול')", (other, far + timedelta(days=40), far + timedelta(days=46))).fetchone()[0]
         c.execute("select public.cancel_my_absence(%s)", (week,))
+        # "מבחן" – one day each, up to 6 in the half-year (2.84)
+        exam, = [t["id"] for t in opts["absence_types"] if t["name"] == "מבחן"]
+        assert [(t["max_days"], t["max_per_cycle"]) for t in opts["absence_types"] if t["id"] == exam] == [(1, 6)]
+        with pytest.raises(psycopg.Error, match="עד 1 ימים"), c.transaction():
+            c.execute("select public.add_my_absence(%s, %s, %s, 'סטטיסטיקה')", (exam, far + timedelta(days=2), far + timedelta(days=3)))
+        exams = [c.execute("select public.add_my_absence(%s, %s, %s, 'מבחן ' || %s)", (exam, far + timedelta(days=2 + i), far + timedelta(days=2 + i), str(i))).fetchone()[0]
+                 for i in range(6)]
+        with pytest.raises(psycopg.Error, match="עד 6 בחציון"), c.transaction():
+            c.execute("select public.add_my_absence(%s, %s, %s, 'עוד מבחן')", (exam, far + timedelta(days=9), far + timedelta(days=9)))
+        c.execute("select public.cancel_my_absence(%s)", (exams[0],))
+        exams[0] = c.execute("select public.add_my_absence(%s, %s, %s, 'עוד מבחן')", (exam, far + timedelta(days=9), far + timedelta(days=9))).fetchone()[0]
+        for e in exams:
+            c.execute("select public.cancel_my_absence(%s)", (e,))
         oid = c.execute("select public.add_my_absence(%s, %s, %s, ' חתונה של אח ')", (other, far + timedelta(days=50), far + timedelta(days=51))).fetchone()[0]
         b1 = c.execute("select public.add_my_date_block(%s, 'אירוע משפחתי')", (far,)).fetchone()[0]
         with pytest.raises(psycopg.Error, match="כבר יש לך חסימה"):

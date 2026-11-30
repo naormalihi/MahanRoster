@@ -632,7 +632,7 @@ export class SupabaseApi implements Api {
   }
 
   async absenceTypes(): Promise<AbsenceType[]> {
-    return check(await this.sb.from("absence_types").select("id, name, requires_reason, max_days").order("name"));
+    return check(await this.sb.from("absence_types").select("id, name, requires_reason, max_days, max_per_cycle").order("name"));
   }
 
   async blockQuota() {

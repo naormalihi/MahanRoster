@@ -79,3 +79,14 @@ export function maxDaysError(from: string, to: string, type: { name: string; max
   const days = isoDay(to) - isoDay(from) + 1;
   return days > type.max_days ? `היעדרות מסוג "${type.name}" – עד ${type.max_days} ימים (בחרת ${days})` : null;
 }
+
+/**
+ * How many absences of a type the employee already has in the half-year of a day – the cycle it falls
+ * in, or else the calendar half-year (as the database counts, 2.84) – for "מבחן": up to 6.
+ */
+export function absencesInHalf(mine: MyRequests, typeName: string, day: string, cycles: InputCycle[]): number {
+  const c = cycleOf(day, cycles);
+  const y = day.slice(0, 4);
+  const [a, b] = c ? [c.start_date, c.end_date] : +day.slice(5, 7) <= 6 ? [`${y}-01-01`, `${y}-06-30`] : [`${y}-07-01`, `${y}-12-31`];
+  return mine.absences.filter((x) => x.type === typeName && a <= dayKey(x.starts_at) && dayKey(x.starts_at) <= b).length;
+}

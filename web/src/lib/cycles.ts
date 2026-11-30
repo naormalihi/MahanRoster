@@ -271,6 +271,8 @@ export interface AbsenceType {
   requires_reason?: boolean;
   /** the longest it may be, in days ("אחר" – 7, 2.79); null: no cap */
   max_days?: number | null;
+  /** how many of it an employee may have in a half-year ("מבחן" – 6, 2.84); null: no cap */
+  max_per_cycle?: number | null;
 }
 
 export interface Absence {
