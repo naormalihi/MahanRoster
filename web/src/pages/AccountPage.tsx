@@ -5,7 +5,7 @@ import { PushControl, RequestAlertsControl } from "../components/NotificationBel
 import { PasswordField } from "../components/PasswordField";
 import { RenameMeDialog } from "../components/RenameMeDialog";
 import { TOUR_EVENT, VersionFooter } from "../components/Layout";
-import { isStaff, passwordProblems } from "../lib/api";
+import { isStaff, passwordProblems, type Me } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { pushState } from "../lib/notifications";
 
@@ -80,6 +80,50 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** 26.11 · 14:05 */
+const when = (iso: string) => {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getDate()}.${d.getMonth() + 1} · ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+/** The account screen while viewing as an employee: his sign-in details, nothing to change. */
+function ViewedAccount({ v }: { v: NonNullable<Me["viewAs"]> }) {
+  const devices = v.pushDevices ?? 0;
+  return (
+    <Stack spacing={2} sx={{ maxWidth: 640, mx: "auto", width: "100%" }}>
+      <Box>
+        <Typography variant="h1">חשבון</Typography>
+        <Typography variant="body2" color="text.secondary">
+          החשבון של {v.name} – צפייה בלבד.
+        </Typography>
+      </Box>
+      <Section title="פרטי כניסה">
+        {v.username ? (
+          <>
+            <Line label="שם משתמש" value={<span dir="ltr">{v.username}</span>} />
+            <Line label="כניסה אחרונה" value={v.lastLogin ? when(v.lastLogin) : "עוד לא נכנס"} />
+          </>
+        ) : (
+          <Typography color="text.secondary">אין לו חשבון באפליקציה.</Typography>
+        )}
+      </Section>
+      {v.username && (
+        <Section title="התראות">
+          <Line
+            label="התראות לטלפון"
+            value={devices ? (devices === 1 ? "מופעלות במכשיר אחד" : `מופעלות ב-${devices} מכשירים`) : "לא מופעלות"}
+            action={<Chip size="small" variant="outlined" color={devices ? "success" : "default"} label={devices ? "פעיל" : "כבוי"} />}
+          />
+        </Section>
+      )}
+      <Typography variant="body2" color="text.secondary">
+        שינוי שם משתמש או איפוס סיסמה – בהגדרות › משתמשים.
+      </Typography>
+    </Stack>
+  );
+}
+
 /** חשבון: sign-in details, notifications, the tour, signing out – one place for what was in the menu and on the duties screen. */
 export function AccountPage() {
   const { api, me, signOut } = useAuth();
@@ -93,6 +137,8 @@ export function AccountPage() {
   if (!me) return null;
   const staff = isStaff(me);
   const viewer = me.roles.includes("viewer");
+  // "צפייה כעובד": his sign-in, read only – the viewer's own account, password and device stay out of it
+  if (me.viewAs) return <ViewedAccount v={me.viewAs} />;
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 640, mx: "auto", width: "100%" }}>

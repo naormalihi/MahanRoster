@@ -312,7 +312,7 @@ export class DemoApi implements Api {
     if (!v) return base;
     const name = this.soldierList.find((s) => s.id === v.soldierId)?.full_name ?? "";
     // s1 is the demo's gaf commander: viewing him shows his "נתוני המסגרת"
-    return { ...base, roles: v.soldierId === "s1" ? ["soldier", "gaf_commander"] : ["soldier"], viewAs: { soldierId: v.soldierId, name, until: v.until } };
+    return { ...base, roles: v.soldierId === "s1" ? ["soldier", "gaf_commander"] : ["soldier"], viewAs: { soldierId: v.soldierId, name, until: v.until, username: v.soldierId === "s1" ? "mefaked" : "chayal", lastLogin: new Date(Date.now() - 26 * 3600_000).toISOString(), pushDevices: v.soldierId === "s1" ? 1 : 0 } };
   }
 
   /** "צפייה כעובד" in the demo: the employee's screens read his data */
