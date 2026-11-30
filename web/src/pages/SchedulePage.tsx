@@ -52,6 +52,8 @@ import {
   mmss,
   topReasons,
   type ScheduleJob,
+  aboutMinutes,
+  typicalRunSeconds,
   jobErrorText,
 } from "../lib/schedule";
 import { useLiveTick } from "../lib/live";
@@ -93,7 +95,7 @@ function SetupHelp() {
   );
 }
 
-function ActiveJob({ job, onChanged }: { job: ScheduleJob; onChanged: () => void }) {
+function ActiveJob({ job, typical, onChanged }: { job: ScheduleJob; typical: number | null; onChanged: () => void }) {
   const { api } = useAuth();
   const [now, setNow] = useState(Date.now());
   const [resp, setResp] = useState<string | null>(null);
@@ -140,8 +142,8 @@ function ActiveJob({ job, onChanged }: { job: ScheduleJob; onChanged: () => void
           {job.status === "queued"
             ? "ההרצה מתחילה בדרך כלל תוך דקה."
             : job.kind === "update"
-              ? "הפוטנציאל חושב מחדש. המנוע בודק את הטיוטה חודש אחרי חודש: חודש שהכול בו עדיין חוקי נשאר כמו שהוא, וחודש שהשתנה בו משהו משובץ מחדש מהטיוטה. בסוף – ליטוש האיזון. אפשר לסגור את הדף ולחזור."
-              : "המנוע משבץ חודש אחרי חודש. הרצה של חצי שנה לוקחת עד כ-7 דקות. אפשר לסגור את הדף ולחזור."}
+              ? `הפוטנציאל חושב מחדש. המנוע בודק את הטיוטה חודש אחרי חודש: חודש שהכול בו עדיין חוקי נשאר כמו שהוא, וחודש שהשתנה בו משהו משובץ מחדש מהטיוטה. בסוף – ליטוש האיזון.${typical ? ` בהרצות הקודמות זה לקח בממוצע ${mmss(Math.round(typical))}.` : ""} אפשר לסגור את הדף ולחזור.`
+              : `המנוע משבץ חודש אחרי חודש.${typical ? ` בהרצות הקודמות זה לקח בממוצע ${mmss(Math.round(typical))}.` : ""} אפשר לסגור את הדף ולחזור.`}
         </Typography>
         {stuck && (
           <Alert severity="warning">
@@ -425,7 +427,7 @@ export function SchedulePage({ onDone }: { onDone?: () => void } = {}) {
           {!jobs ? (
             <Loading />
           ) : active ? (
-            <ActiveJob job={active} onChanged={loadJobs} />
+            <ActiveJob job={active} typical={typicalRunSeconds(jobs ?? [], active.kind)} onChanged={loadJobs} />
           ) : last && (last.status === "done" || cycle.status === "published" || cycle.status === "closed") ? (
             <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
               <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
@@ -486,13 +488,13 @@ export function SchedulePage({ onDone }: { onDone?: () => void } = {}) {
               {cycle.status !== "published" && cycle.status !== "closed" && !!slots?.length && (
                 <Stack spacing={1} sx={{ mt: 1.5 }}>
                   <Button variant="contained" startIcon={<RefreshIcon />} onClick={() => void run("update")} fullWidth>
-                    עדכון שיבוץ · כ-2 דקות
+                    עדכון שיבוץ · {aboutMinutes(typicalRunSeconds(jobs ?? [], "update") ?? 120)}
                   </Button>
                   <Typography variant="caption" color="text.secondary">
                     יוצא מהטיוטה הנוכחית: מסיר רק שיבוצים שכבר לא חוקיים, משבץ את מה שחסר ומאזן מחדש. הפוטנציאל מחושב מחדש, ושינויים ידניים נשמרים.
                   </Typography>
                   <Button variant="outlined" onClick={() => setConfirm(true)} fullWidth>
-                    שיבוץ מלא מחדש · כ-7 דקות
+                    שיבוץ מלא מחדש · {aboutMinutes(typicalRunSeconds(jobs ?? [], "full") ?? 420)}
                   </Button>
                   <Typography variant="caption" color="text.secondary">
                     מתחיל מאפס ומחליף את כל הטיוטה. מתאים אחרי שינוי גדול בלוח המשימות או בכוח האדם.

@@ -135,3 +135,24 @@ export function jobErrorText(error: string | null | undefined, diagnosis?: strin
   if (/UNKNOWN/.test(e)) return "המנוע לא הספיק למצוא פתרון בזמן שהוקצב. נסה להריץ שוב.";
   return e;
 }
+
+/**
+ * How long a run of this kind took before (the last 5 finished ones), in seconds – null with no history.
+ * "full" and "stability" are both a run from scratch.
+ */
+export function typicalRunSeconds(jobs: ScheduleJob[], kind: ScheduleJob["kind"]): number | null {
+  const same = (k: ScheduleJob["kind"]) => (kind === "update" ? k === "update" : k === "full" || k === "stability");
+  const secs = jobs
+    .filter((j) => j.status === "done" && same(j.kind) && j.started_at && j.finished_at)
+    .sort((a, b) => b.finished_at!.localeCompare(a.finished_at!))
+    .slice(0, 5)
+    .map((j) => (Date.parse(j.finished_at!) - Date.parse(j.started_at!)) / 1000)
+    .filter((s) => s > 0);
+  return secs.length ? secs.reduce((t, s) => t + s, 0) / secs.length : null;
+}
+
+/** "כ-3 דקות" / "פחות מדקה" */
+export function aboutMinutes(seconds: number): string {
+  const m = Math.round(seconds / 60);
+  return m < 1 ? "פחות מדקה" : m === 1 ? "כדקה" : `כ-${m} דקות`;
+}
