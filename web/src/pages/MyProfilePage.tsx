@@ -11,7 +11,7 @@ import { RangeCard } from "../components/RangeCard";
 import { IconSection, TONE } from "../components/IconBadge";
 import type { MyScore } from "../lib/me";
 import { useAuth } from "../lib/auth";
-import { dmy, scoreWords, tashText, type MyProfile } from "../lib/profile";
+import { dmy, scoreCredit, scoreTotal, scoreWords, tashText, type MyProfile } from "../lib/profile";
 
 const SERVICE = { mandatory: "חובה", career: "קבע" } as const;
 
@@ -105,7 +105,7 @@ function ByCycle({ rows }: { rows: MyScore[] }) {
           <Row
             key={r.cycle_id}
             label={r.cycle_name}
-            value={`${r.points.toFixed(1)} נק׳ ב-${r.duties} משימות`}
+            value={`${r.points.toFixed(1)} נק׳ ב-${r.duties} משימות${r.credit ? ` · זיכוי ${Number(r.credit).toFixed(1)}` : ""}`}
             sub={r.group_mean != null ? `ממוצע ${r.group_mean.toFixed(1)}${r.group_label ? ` · ${r.group_label}` : ""} · ${r.group_size} עובדים` : undefined}
           />
         ))}
@@ -265,7 +265,7 @@ export function MyProfilePage() {
       {s && p.cycle && (
         <IconSection title="הניקוד שלך" icon={<ScoreIcon />} tone="warning">
           <ScoreBar
-            total={Number(s.earlier) + Number(s.cycle_points ?? 0)}
+            total={scoreTotal(s)}
             avg={s.group_avg != null ? Number(s.group_avg) : null}
             label={p.cycle.published ? "הניקוד שלך" : "הניקוד שלך לפני המחזור"}
             group={`${(s.population ?? p.service) === "career" ? "עובדי קבע" : "עובדי חובה"} שנמדדים איתך (${s.group_size})`}
@@ -286,6 +286,13 @@ export function MyProfilePage() {
               sub={`סיבה: ${c.note ?? "—"}${c.by ? ` · ${c.by}` : ""}, ${dmy(c.at)}`}
             />
           ))}
+          {scoreCredit(s) > 0 && (
+            <Row
+              label="זיכוי על היעדרויות"
+              value={<bdi dir="ltr">{`+${scoreCredit(s).toFixed(1)}`}</bdi>}
+              sub="על ימים מחוץ ליחידה שלא מבחירה (קורס, פטור מלא) – כדי שלא תשלים אחר כך. כלול בניקוד, אבל אינו משימות שביצעת"
+            />
+          )}
           {p.cycle.published && (
             <Row label="משימות במחזור" value={<bdi dir="ltr">{`+${Number(s.cycle_points ?? 0).toFixed(1)}`}</bdi>} sub={`${s.cycle_duties ?? 0} משימות על הלוח`} />
           )}

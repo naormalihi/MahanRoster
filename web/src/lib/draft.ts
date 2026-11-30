@@ -79,7 +79,8 @@ export function bySlot(
 export interface SoldierLoad {
   soldier_id: string;
   pool: string;
-  baseline: number;
+  baseline: number; // includes the credits of earlier cycles – earlierCredit
+  earlierCredit: number;
   credit: number; // availability credit for days out of the unit not by choice
   creditDays: number;
   points: number; // this cycle, normalized, as performer
@@ -95,6 +96,7 @@ export function loads(
     soldier_id: string;
     balance_population: string;
     baseline_score: number;
+    baseline_credit?: number;
     fairness_group?: string | null;
     credit?: number;
     credit_days?: number;
@@ -108,6 +110,7 @@ export function loads(
         soldier_id: s.soldier_id,
         pool: s.fairness_group || s.balance_population,
         baseline: s.baseline_score,
+        earlierCredit: s.baseline_credit ?? 0,
         credit: s.credit ?? 0,
         creditDays: s.credit_days ?? 0,
         points: 0,

@@ -41,6 +41,8 @@ export interface MyProfile {
   tasks?: { name: string; ok: boolean; reason: string | null }[];
   score?: {
     earlier: number;
+    /** of `earlier`: availability credits of earlier cycles (2.86) */
+    earlier_credit?: number | null;
     group: string;
     /** the population he is measured with (an academic in חובה: career) */
     population?: string;
@@ -51,6 +53,9 @@ export interface MyProfile {
     corrections: { points: number; note: string | null; at: string; by: string | null }[];
     cycle_points: number | null;
     cycle_duties: number | null;
+    /** availability credit of this cycle, once published (2.86) */
+    cycle_credit?: number | null;
+    cycle_credit_days?: number | null;
   };
 }
 
@@ -63,9 +68,14 @@ export function tashText(level: number, homeNightly: boolean): { value: string; 
   return { value: `סוג ${level}`, means: `עד ${7 - level} לילות בשבוע בבסיס` };
 }
 
-/** the score's parts, for the breakdown (the earlier score = switch/opening + corrections + duties before) */
+/** the score's parts, for the breakdown (the earlier score = switch/opening + corrections + duties before + credits before) */
 export function scoreTotal(s: NonNullable<MyProfile["score"]>): number {
-  return Number(s.earlier) + Number(s.cycle_points ?? 0);
+  return Number(s.earlier) + Number(s.cycle_credit ?? 0) + Number(s.cycle_points ?? 0);
+}
+
+/** the credit for days out of the unit not by choice, earlier cycles and this one (2.86) – shown apart from the duties */
+export function scoreCredit(s: NonNullable<MyProfile["score"]>): number {
+  return Math.round((Number(s.earlier_credit ?? 0) + Number(s.cycle_credit ?? 0)) * 10) / 10;
 }
 
 /** the request fields the employee picks from */

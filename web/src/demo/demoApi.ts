@@ -1959,7 +1959,7 @@ export class DemoApi implements Api {
       fixes: this.fixes.filter((f) => f.soldier_id === me.id),
       cycle: { id: "c1", name: "דצמבר 2026 – מאי 2027", start_date: "2026-12-01", end_date: "2027-05-31", published: false },
       tasks: tasks.map((t, i) => ({ name: t.name, ok: i % 4 !== 3, reason: i % 4 === 3 ? "דרגה" : null })),
-      score: { earlier: 88.1, group: "קבע · מובילים", group_size: 59, group_avg: 83.1, switch: null, opening: null,
+      score: { earlier: 88.1, earlier_credit: 6.2, group: "קבע · מובילים", group_size: 59, group_avg: 83.1, switch: null, opening: null,
         corrections: [{ points: 5, note: "משימת חג מדצמבר שלא נרשמה", at: "2026-12-20T10:00:00Z", by: "naat" }],
         cycle_points: null, cycle_duties: null },
     };

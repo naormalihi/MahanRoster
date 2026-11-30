@@ -22,6 +22,8 @@ export interface SnapshotSoldier {
   qualifies_day_only: boolean;
   balance_population: string;
   baseline_score: number;
+  /** of baseline_score: availability credits of earlier cycles (2.86) */
+  baseline_credit?: number;
   /** Soldiers who can share load inside the population (connected duty categories). */
   fairness_group?: string | null;
   fairness_label?: string | null;

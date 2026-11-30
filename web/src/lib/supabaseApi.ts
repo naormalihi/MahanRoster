@@ -862,7 +862,7 @@ export class SupabaseApi implements Api {
     const [rows, credits] = await Promise.all([
       this.sb
         .from("cycle_soldier_snapshot")
-        .select("soldier_id, service_type, is_parent, qualifies_day_only, balance_population, baseline_score, fairness_group, fairness_label, rank:ranks(name)")
+        .select("soldier_id, service_type, is_parent, qualifies_day_only, balance_population, baseline_score, baseline_credit, fairness_group, fairness_label, rank:ranks(name)")
         .eq("cycle_id", cycleId)
         .then(check) as Promise<(Omit<SnapshotSoldier, "rank_name"> & { rank: { name: string } | null })[]>,
       this.sb.from("cycle_credits").select("soldier_id, days, points").eq("cycle_id", cycleId).then(check) as Promise<
@@ -873,6 +873,7 @@ export class SupabaseApi implements Api {
     return rows.map(({ rank, ...r }) => ({
       ...r,
       baseline_score: Number(r.baseline_score),
+      baseline_credit: Number(r.baseline_credit ?? 0),
       rank_name: rank?.name ?? "",
       credit_days: cr.get(r.soldier_id)?.days ?? 0,
       credit: Number(cr.get(r.soldier_id)?.points ?? 0),
@@ -1401,6 +1402,7 @@ export class SupabaseApi implements Api {
     return (check(await this.sb.rpc("my_scores")) as MyScore[]).map((x) => ({
       ...x,
       points: Number(x.points),
+      credit: x.credit == null ? null : Number(x.credit),
       group_mean: x.group_mean === null ? null : Number(x.group_mean),
     }));
   }

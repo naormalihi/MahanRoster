@@ -1195,8 +1195,9 @@ function SoldierLoadDialog(props: {
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 1, textAlign: "center" }}>
             {(
               [
-                ["קודם", r.baseline],
-                ["זיכוי", r.credit],
+                // the credits of earlier cycles are part of the baseline – shown with the credit, not as duties (2.86)
+                ["קודם", r.baseline - r.earlierCredit],
+                ["זיכוי", r.earlierCredit + r.credit],
                 ["במחזור", r.points],
                 ["צפוי", r.expected],
               ] as [string, number][]

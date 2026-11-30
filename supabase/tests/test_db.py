@@ -1675,6 +1675,27 @@ def test_history_counts_published_board(conn):
         raise psycopg.Rollback()
 
 
+def test_baseline_keeps_its_credit_apart(conn):
+    """2.86: the part of the score before a cycle that is availability credit is kept apart, the total unchanged."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        start = conn.execute("select start_date from cycles where id = %s", (cycle,)).fetchone()[0]
+        prev = conn.execute(
+            "insert into cycles (name, start_date, end_date, status) values ('קודם', %s, %s, 'published') returning id",
+            (start - timedelta(days=60), start - timedelta(days=1))).fetchone()[0]
+        sol = conn.execute("select id from soldiers where is_active and release_date is null order by full_name limit 1").fetchone()[0]
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        before, credit = conn.execute("select baseline_score, baseline_credit from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
+                                      (cycle, sol)).fetchone()
+        assert credit == 0
+        conn.execute("insert into cycle_credits (cycle_id, soldier_id, days, points) values (%s, %s, 14, 6.5)", (prev, sol))
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        after, credit = conn.execute("select baseline_score, baseline_credit from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
+                                     (cycle, sol)).fetchone()
+        assert (after - before, credit) == (6.5, 6.5)
+        raise psycopg.Rollback()
+
+
 def test_duty_whose_weight_includes_holidays_gets_no_holiday_multiplier(conn):
     cycle = conn.cycle_id
     with conn.transaction():
