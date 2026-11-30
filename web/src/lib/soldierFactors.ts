@@ -56,7 +56,6 @@ export function soldierFactors(x: FactorInput): Factor[] {
     ...otherEx.filter((e) => e.kind === "full").map((e) => `${typeOf.get(e.exemption_type_id)?.name ?? "פטור"} ${span(e.start_date, e.end_date)}`),
     ...abs.map((a) => `${absName.get(a.absence_type_id) ?? "היעדרות"} ${span(a.starts_at, a.ends_at)}`),
   ];
-  const creditLine = x.creditDays > 0 ? ` בעבור ${x.creditDays} ימים שלא מבחירה קיבל זיכוי של ${x.credit.toFixed(1)} נקודות (העומס היומי הממוצע בקבוצה).` : "";
   // out of the unit for part of the cycle (release, enlistment, entering career): information, not a problem
   const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
   // (entering career mid-cycle has a line of its own below)
@@ -69,19 +68,25 @@ export function soldierFactors(x: FactorInput): Factor[] {
     out.push({
       icon: "away",
       title: "היעדרות ופטור במחזור",
-      tag: x.creditDays > 0 ? { text: `${x.creditDays} ימים`, tone: "warning" } : undefined,
-      effect: `${away.join(" · ")} – לא משובץ בימים האלה.` + creditLine,
+      effect: `${away.join(" · ")} – לא משובץ בימים האלה.`,
     });
   }
   const outsideItem: Factor | null =
-    outside.length || (!away.length && x.creditDays > 0)
+    outside.length
       ? {
           icon: "service",
           title: "מחוץ ליחידה בחלק מהמחזור",
-          tag: !away.length && x.creditDays > 0 ? { text: `${x.creditDays} ימים`, tone: "default" } : undefined,
-          effect: (outside.length ? `${outside.join(" · ")}.` : "ימים מחוץ ליחידה במחזור.") + (away.length ? "" : creditLine),
+          effect: `${outside.join(" · ")}.`,
         }
       : null;
+  // the availability credit – its own line, so it is not read as given for the absences above
+  if (x.creditDays > 0)
+    out.push({
+      icon: "service",
+      title: "זיכוי על ימים שלא מבחירה",
+      tag: { text: `${x.creditDays} ימים`, tone: "default" },
+      effect: `קיבל זיכוי של ${x.credit.toFixed(1)} נקודות (העומס היומי הממוצע בקבוצה) על ${x.creditDays} ימים שלא היה זמין שלא מבחירה: מחלה, קורס, פטור מלא, לפני הגיוס או אחרי השחרור, או החלק של המחזור שלפני המעבר לקבע / אחריו. היעדרויות אחרות – מבחן, חופשה, יציאה לחו"ל – לא מזכות.`,
+    });
   for (const e of otherEx.filter((e) => e.kind === "partial")) {
     const what = [
       e.restricted_hours ? `בשעות ${e.restricted_hours}` : "",

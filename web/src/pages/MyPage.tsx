@@ -34,6 +34,7 @@ import { SwapDialog, SwapsCard } from "../components/SwapDialog";
 import CloudOffIcon from "@mui/icons-material/CloudOffOutlined";
 import { isOfflineError, OfflineError, readOffline, saveOffline, savedLabel } from "../lib/offline";
 import { useLiveTick } from "../lib/live";
+import { RangeDueAlert } from "../components/RangeCard";
 import { FrameRotaDuty, FrameRotaLine, useMyFrameRotas } from "../components/FrameRotaCard";
 import { NextCycleCard, type NextCycleInfo } from "../components/NextCycleCard";
 import { nextCycleInfo } from "../lib/me";
@@ -351,6 +352,7 @@ export function MyPage() {
           {ackError}
         </Alert>
       )}
+      <RangeDueAlert />
       <FrameRotaDuty rotas={rotas} />
       {next ? (
         <NextDuty d={next} onSwap={stale ? undefined : setSwapping} onAck={stale ? undefined : ack} />
