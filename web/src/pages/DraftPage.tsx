@@ -1,5 +1,4 @@
 import BoltIcon from "@mui/icons-material/BoltOutlined";
-import PublishIcon from "@mui/icons-material/Publish";
 import SearchIcon from "@mui/icons-material/Search";
 import CheckIcon from "@mui/icons-material/CheckCircleOutlined";
 import WarningIcon from "@mui/icons-material/WarningAmber";
@@ -613,6 +612,7 @@ function LoadTab({
   onlyOut,
   setOnlyOut,
   onOpen,
+  flash = 0,
 }: {
   ctx: Ctx;
   fair: Fairness;
@@ -620,6 +620,8 @@ function LoadTab({
   onlyOut: boolean;
   setOnlyOut: (v: boolean) => void;
   onOpen: (soldierId: string) => void;
+  /** bumped when "איזון" was tapped: the group shown flashes */
+  flash?: number;
 }) {
   const { ls, groupName, rank, openNames, rows, verdict } = fair;
   // groups that need a look first (most outliers first), then the big ones
@@ -628,6 +630,7 @@ function LoadTab({
   );
   const [picked, setPool] = useState("");
   const [breakdown, setBreakdown] = useState(false);
+  const [catsOpen, setCatsOpen] = useState(false);
   const pool = keys.includes(picked) ? picked : keys[0] ?? "";
   const v = verdict.get(pool);
   const credited = ls.some((l) => l.creditDays > 0);
@@ -713,77 +716,86 @@ function LoadTab({
       />
 
       {v && (
-        <Paper variant="outlined" sx={{ p: 1.5 }}>
-          {/* the group: its name and verdict in one header */}
-          <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start", mb: 1 }}>
+        <Paper
+          key={`g${flash}`}
+          variant="outlined"
+          sx={(t) => ({
+            p: 1.5,
+            ...(flash > 0 && {
+              "@keyframes groupFlash": { "0%": { boxShadow: `0 0 0 2px ${t.palette.primary.main}` }, "100%": { boxShadow: "0 0 0 0 transparent" } },
+              animation: "groupFlash 1.6s ease-out",
+            }),
+          })}
+        >
+          {/* the group: its name, one verdict line; the categories and the explanations on a tap */}
+          <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start", mb: 0.5 }}>
             {v.outliers.length ? <WarningIcon color="warning" fontSize="small" sx={{ mt: 0.25 }} /> : <CheckIcon color="success" fontSize="small" sx={{ mt: 0.25 }} />}
             <Box sx={{ flex: 1, minWidth: 0 }}>
               {(() => {
-                // "קבע · א + ב + ג": the population as the title, each category its own chip
+                // "קבע · א + ב + ג": the population as the title, the categories behind a chevron
                 const full = poolName(groupName, pool);
                 const [pop, ...rest] = full.split(" · ");
                 const cats = rest.join(" · ").split(" + ").filter(Boolean);
                 return (
                   <>
-                    <Typography sx={{ fontWeight: 700, fontSize: 15 }}>
-                      {pop}
+                    <Box
+                      component={cats.length ? "button" : "div"}
+                      type={cats.length ? "button" : undefined}
+                      onClick={cats.length ? () => setCatsOpen((o) => !o) : undefined}
+                      sx={{ all: "unset", cursor: cats.length ? "pointer" : "default", display: "flex", alignItems: "center", gap: 0.5 }}
+                    >
+                      <Typography sx={{ fontWeight: 700, fontSize: 15 }}>
+                        {pop}
+                        {cats.length > 0 && (
+                          <Typography component="span" color="text.secondary" sx={{ fontWeight: 400, fontSize: 14 }}>
+                            {" "}· {cats.length === 1 ? cats[0] : `${cats.length} קטגוריות`}
+                          </Typography>
+                        )}
+                      </Typography>
                       {cats.length > 1 && (
-                        <Typography component="span" color="text.secondary" sx={{ fontWeight: 400, fontSize: 14 }}>
-                          {" "}· {cats.length} קטגוריות
-                        </Typography>
+                        <ExpandMoreIcon fontSize="small" sx={{ color: "text.secondary", transform: catsOpen ? "rotate(180deg)" : undefined, transition: "transform .15s" }} />
                       )}
-                    </Typography>
-                    {cats.length > 0 && (
-                      <Stack direction="row" useFlexGap spacing={0.5} sx={{ flexWrap: "wrap", mt: 0.75, mb: 1.25 }}>
+                    </Box>
+                    <Collapse in={catsOpen && cats.length > 1} unmountOnExit>
+                      <Stack direction="row" useFlexGap spacing={0.5} sx={{ flexWrap: "wrap", mt: 0.75 }}>
                         {cats.map((c) => (
                           <Chip key={c} size="small" variant="outlined" label={c} sx={{ maxWidth: "100%", color: "text.secondary", borderColor: "divider" }} />
                         ))}
                       </Stack>
-                    )}
+                    </Collapse>
                   </>
                 );
               })()}
-              {v.outliers.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                  <Box component="span" sx={{ color: "success.main", fontWeight: 700 }}>
-                    מאוזן
-                  </Box>{" "}
-                  – לאף אחד מ-{v.compared} שנבדקו אין פער מצטבר של יותר ממשימה אחת.
-                </Typography>
-              ) : (
-                <Stack spacing={0.5}>
-                  <Typography sx={{ fontWeight: 700, color: "warning.main" }}>{v.outliers.length} עם פער מצטבר</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    יותר ממשימה אחת מהממוצע של מי שזכאים לאותן משימות, כולל מחזורים קודמים.
-                  </Typography>
-                  <Box>
-                    <Typography variant="body2">
-                      הכי רחוק:{" "}
-                      <Box
-                        component="span"
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => onOpen(v.outliers[0].soldier_id)}
-                        sx={{ fontWeight: 700, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 }}
-                      >
-                        {name(v.outliers[0].soldier_id)}
-                      </Box>{" "}
-                      <Box component="span" dir="ltr" sx={{ fontWeight: 600 }}>
-                        {sign(v.outliers[0].diff)}
-                      </Box>{" "}
-                      נק׳
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      ממוצע עמיתיו {v.outliers[0].ref.toFixed(1)} · משימה אחת עד {v.outliers[0].oneDuty.toFixed(1)}
-                    </Typography>
-                  </Box>
-                </Stack>
-              )}
-              {v.small.length > 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-                  {v.small.length} עם פער של עד משימה אחת – כך המשימות מתחלקות במחזור קצר, וזה יתאזן במחזור הבא.
-                </Typography>
-              )}
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {v.outliers.length === 0 ? (
+                  <>
+                    <Box component="span" sx={{ color: "success.main", fontWeight: 700 }}>
+                      מאוזן
+                    </Box>{" "}
+                    · {v.compared} נבדקו
+                  </>
+                ) : (
+                  <>
+                    <Box component="span" sx={{ color: "warning.main", fontWeight: 700 }}>
+                      {v.outliers.length} עם פער
+                    </Box>{" "}
+                    · הכי רחוק:{" "}
+                    <Box
+                      component="span"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onOpen(v.outliers[0].soldier_id)}
+                      sx={{ fontWeight: 700, color: "text.primary", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 }}
+                    >
+                      {name(v.outliers[0].soldier_id)}
+                    </Box>{" "}
+                    <Box component="span" dir="ltr" sx={{ fontWeight: 600 }}>
+                      {sign(v.outliers[0].diff)}
+                    </Box>{" "}
+                    נק׳
+                  </>
+                )}
+              </Typography>
               <Button size="small" sx={{ px: 0, minWidth: 0 }} onClick={() => setBreakdown((b) => !b)} endIcon={<ExpandMoreIcon sx={{ transform: breakdown ? "rotate(180deg)" : undefined }} />}>
                 פירוט לפי קטגוריות{notCompared ? ` · ${notCompared} לא נבדקו` : ""}
               </Button>
@@ -793,6 +805,10 @@ function LoadTab({
               leaveTouchDelay={6000}
               title={
                 <>
+                  פער = יותר ממשימה אחת מהממוצע של מי שזכאים לאותן משימות, כולל מחזורים קודמים. פער של עד משימה אחת – כך המשימות מתחלקות במחזור קצר, וזה
+                  יתאזן במחזור הבא.
+                  {v.outliers.length > 0 && ` הכי רחוק: ממוצע עמיתיו ${v.outliers[0].ref.toFixed(1)}, משימה אחת עד ${v.outliers[0].oneDuty.toFixed(1)}.`}
+                  <br />
                   הפס = הניקוד הצפוי (קודם + זיכוי + המחזור). הקו = ממוצע מי שזכאים לאותן משימות, והרקע סביבו = הטווח המותר. לחיצה על עובד מציגה את
                   הפירוט.
                 </>
@@ -1363,6 +1379,8 @@ function DraftBody(props: {
   missingR: number;
   published: boolean;
   onPublish: () => void;
+  /** where the run card picks up "publish" from (null: nothing to publish) */
+  exposePublish?: (f: (() => void) | null) => void;
 }) {
   const live = useLiveTick();
   const { ctx } = props;
@@ -1370,7 +1388,22 @@ function DraftBody(props: {
   const fair = useFairness(ctx, props.snapshot, props.cells, props.categories, props.tolerance);
   const checks = useDraftChecks({ cycleId: ctx.cycle.id, assignments: ctx.assignments, slots: ctx.slots, tasks: ctx.tasks, ls: fair.ls });
   const [confirmPublish, setConfirmPublish] = useState(false);
+  // "publish" lives in the run card: hand it over, asking first when a red check is open
+  const { exposePublish, onPublish, published } = props;
+  const blocking = checks.blocking;
+  useEffect(() => {
+    if (!exposePublish) return;
+    exposePublish(published ? null : () => (blocking ? setConfirmPublish(true) : onPublish()));
+    return () => exposePublish(null);
+  }, [exposePublish, onPublish, published, blocking]);
   const [view, setView] = useState<"board" | "soldiers">("board");
+  // a status row that changes what is shown below scrolls there, and the group/list flashes (2.93)
+  const viewRef = useRef<HTMLDivElement>(null);
+  const [flash, setFlash] = useState(0);
+  const jump = () => {
+    setFlash((f) => f + 1);
+    setTimeout(() => viewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<BoardFilter>("");
   const [who, setWho] = useState<string | null>(null);
@@ -1398,8 +1431,8 @@ function DraftBody(props: {
   // the draft's status, summed up like its checks
   const status: { tone: "error" | "warning" | "success"; text: string } = gaps
     ? { tone: "error", text: "חסרים" }
-    : fair.ready && (fair.problems || idleCount)
-      ? { tone: "warning", text: `${(fair.problems ? 1 : 0) + (idleCount ? 1 : 0)} לבדיקה` }
+    : fair.ready && fair.problems
+      ? { tone: "warning", text: "1 לבדיקה" }
       : { tone: "success", text: "✓ מוכנה" };
 
   return (
@@ -1421,6 +1454,7 @@ function DraftBody(props: {
                     setView("board");
                     setWho(null);
                     setFilter("missing");
+                    jump();
                   }
                 : undefined
             }
@@ -1432,12 +1466,14 @@ function DraftBody(props: {
             onClick={() => {
               setView("soldiers");
               setOnlyOut(fair.outliers > 0);
+              jump();
             }}
           />
           <CheckRow
-            tone={!fair.ready ? "default" : idleCount ? "warning" : "success"}
+            // all of them for a reason (not qualified, away all cycle, only duties with no slots) – shown, not a problem
+            tone={!fair.ready || idleCount ? "default" : "success"}
             title="בלי משימה במחזור"
-            value={!fair.ready ? "בודק…" : idleCount ? `${idleCount} עובדים` : "✓ אין"}
+            value={!fair.ready ? "בודק…" : idleCount ? `${idleCount} · מוסבר` : "✓ אין"}
             onClick={fair.ready && idleCount ? () => setIdleOpen(true) : undefined}
           />
           <CheckRow
@@ -1450,6 +1486,7 @@ function DraftBody(props: {
                     setView("board");
                     setWho(null);
                     setFilter("manual");
+                    jump();
                   }
                 : undefined
             }
@@ -1474,19 +1511,8 @@ function DraftBody(props: {
         />
       </Box>
 
-      {!props.published && (
-        <Button
-          variant="contained"
-          size="large"
-          startIcon={<PublishIcon />}
-          onClick={() => (checks.blocking ? setConfirmPublish(true) : props.onPublish())}
-          sx={{ alignSelf: { xs: "stretch", md: "flex-end" }, minWidth: { md: 220 } }}
-        >
-          פרסום
-        </Button>
-      )}
 
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+      <Stack ref={viewRef} direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" }, scrollMarginTop: 88 }}>
         <Tabs value={view} onChange={(_, v) => setView(v)} sx={{ minHeight: 40, "& .MuiTab-root": { minHeight: 40 } }}>
           <Tab value="board" label="לוח" />
           <Tab value="soldiers" label="עובדים" />
@@ -1504,7 +1530,7 @@ function DraftBody(props: {
       {view === "board" ? (
         <BoardView ctx={ctx} q={q} filter={filter} setFilter={setFilter} who={who} setWho={setWho} onOpenSoldier={setSoldier} />
       ) : (
-        <LoadTab ctx={ctx} fair={fair} q={q} onlyOut={onlyOut} setOnlyOut={setOnlyOut} onOpen={setSoldier} />
+        <LoadTab ctx={ctx} fair={fair} q={q} onlyOut={onlyOut} setOnlyOut={setOnlyOut} onOpen={setSoldier} flash={flash} />
       )}
 
       {noAccountOpen && <NoAccountDialog cycleId={cycleIdForMsg} onClose={() => setNoAccountOpen(false)} />}
@@ -1551,7 +1577,7 @@ function DraftBody(props: {
   );
 }
 
-export function DraftPage() {
+export function DraftPage({ exposePublish }: { exposePublish?: (f: (() => void) | null) => void } = {}) {
   const live = useLiveTick();
   const { api, me } = useAuth();
   const canEdit = useCanEdit();
@@ -1568,6 +1594,7 @@ export function DraftPage() {
   const [categories, setCategories] = useState<Map<string, string>>(new Map());
   const [tolerance, setTolerance] = useState(20);
   const [publishing, setPublishing] = useState(false);
+  const askPublish = useCallback(() => setPublishing(true), []);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   const [messaging, setMessaging] = useState(false);
@@ -1675,7 +1702,8 @@ export function DraftPage() {
             missing={missing}
             missingR={missingR}
             published={locked}
-            onPublish={() => setPublishing(true)}
+            onPublish={askPublish}
+            exposePublish={exposePublish}
           />
         </>
       )}

@@ -224,14 +224,17 @@ function StepFooter({ step, cycle, facts }: { step: StepKey; cycle: Cycle; facts
  */
 function ScheduleStep() {
   const [draftVersion, setDraftVersion] = useState(0);
+  // the draft hands its "publish" to the run card, so publishing sits next to running (2.93)
+  const [publish, setPublish] = useState<(() => void) | null>(null);
+  const exposePublish = useCallback((f: (() => void) | null) => setPublish(() => f), []);
   const onDone = useCallback(() => {
     setDraftVersion((v) => v + 1);
     announceBoardChange(); // the step marks (e.g. "המנוע רץ") follow
   }, []);
   return (
     <Stack spacing={2} sx={{ minWidth: 0 }}>
-      <SchedulePage onDone={onDone} />
-      <DraftPage key={draftVersion} />
+      <SchedulePage onDone={onDone} onPublish={publish} />
+      <DraftPage key={draftVersion} exposePublish={exposePublish} />
     </Stack>
   );
 }
