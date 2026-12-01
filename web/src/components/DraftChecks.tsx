@@ -56,8 +56,11 @@ export function useDraftChecks(p: {
   slots: SlotRow[];
   tasks: Map<string, TaskType>;
   ls: SoldierLoad[];
+  /** false while the draft shown is a cached one – the checks say "בודק…" rather than judge it */
+  ready?: boolean;
 }) {
   const live = useLiveTick();
+  const ready = p.ready !== false;
   const { api } = useAuth();
   const by = useMemo(() => dutiesBySoldier(p.assignments, p.slots), [p.assignments, p.slots]);
   const restOf = useMemo(() => (t: string) => p.tasks.get(t)?.min_rest_hours ?? 0, [p.tasks]);
@@ -87,8 +90,8 @@ export function useDraftChecks(p: {
   const countOff = counts.reduce((n, c) => n + c.off.length, 0);
   const heavy = weekends.stats.reduce((n, s) => n + s.heavy.length, 0);
   /** what must be fixed before publishing (red) */
-  const blocking = close.length + (invalid?.length ?? 0);
-  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, blocking };
+  const blocking = ready ? close.length + (invalid?.length ?? 0) : 0;
+  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, blocking, ready };
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
@@ -219,28 +222,30 @@ export function DraftChecksBoard(p: {
 
   const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
-  const red = c.close.length + (c.invalid?.length ?? 0);
+  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) : 0;
   const amber = [c.countOff, wkCount].filter(Boolean).length;
-  const summary: { tone: Tone; text: string } = red
-    ? { tone: "error", text: `${red} לתיקון` }
-    : amber
-      ? { tone: "warning", text: `${amber} ${amber === 1 ? "לבדיקה" : "לבדיקה"}` }
-      : { tone: "success", text: "✓ הכול תקין" };
+  const summary: { tone: Tone; text: string } = !c.ready
+    ? { tone: "default", text: "בודק…" }
+    : red
+      ? { tone: "error", text: `${red} לתיקון` }
+      : amber
+        ? { tone: "warning", text: `${amber} לבדיקה` }
+        : { tone: "success", text: "✓ הכול תקין" };
 
   return (
     <>
       <ChecksCard title="בדיקות הטיוטה" summary={summary}>
         <Box sx={{ display: "grid", gridTemplateColumns: "1fr" }}>
           <CheckRow
-            tone={c.close.length ? "error" : "success"}
+            tone={!c.ready ? "default" : c.close.length ? "error" : "success"}
             title={gapTitle}
-            value={c.close.length ? `${c.close.length} ${c.close.length === 1 ? "זוג" : "זוגות"}` : "✓ נשמר"}
-            onClick={c.close.length ? () => setOpen("gap") : undefined}
+            value={!c.ready ? "בודק…" : c.close.length ? `${c.close.length} ${c.close.length === 1 ? "זוג" : "זוגות"}` : "✓ נשמר"}
+            onClick={c.ready && c.close.length ? () => setOpen("gap") : undefined}
           />
           <CheckRow
-            tone={c.invalid === null ? "default" : c.invalid.length ? "error" : "success"}
+            tone={c.invalid === null || !c.ready ? "default" : c.invalid.length ? "error" : "success"}
             title="שיבוצים שכבר לא חוקיים"
-            value={c.invalid === null ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
+            value={c.invalid === null || !c.ready ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
             onClick={c.invalid?.length ? () => setOpen("invalid") : undefined}
           />
           <CheckRow

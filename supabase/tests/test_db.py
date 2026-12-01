@@ -4279,3 +4279,26 @@ def test_min_gap_between_duties(conn):
         conn.execute("update settings set value = '0' where key = 'min_gap_days'")
         assert conflicts(k_near) == []
         raise psycopg.Rollback()
+
+
+def test_solver_input_attempts_and_baseline(conn):
+    # 2.94: a full run makes several attempts within the total time; any run gets the draft it would replace
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        task = conn.execute("select id from task_types where is_active and not is_weekend_type order by code limit 1").fetchone()[0]
+        k = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                         "(%s, %s, date_trunc('day', now()) + interval '5 days 8 hours', date_trunc('day', now()) + interval '5 days 20 hours') returning id",
+                         (cycle, task)).fetchone()[0]
+        sid = conn.execute("select soldier_id from app.slot_candidates_for(%s, null) where cardinality(reasons) = 0 order by 1 limit 1", (k,)).fetchone()[0]
+        conn.execute("update cycles set status = 'draft' where id = %s", (cycle,))
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, points, normalized_points) "
+                     "select %s, id, gaf_id, 'performer', 'draft', 'solver', 1, 1 from soldiers where id = %s", (k, sid))
+        full = conn.execute("select public.build_solver_input(%s, 'full')", (cycle,)).fetchone()[0]
+        upd = conn.execute("select public.build_solver_input(%s, 'update')", (cycle,)).fetchone()[0]
+        assert full["settings"]["attempts"] == 3 and float(full["settings"]["total_seconds"]) == 600
+        assert upd["settings"]["attempts"] == 1
+        mine = {"slot_id": str(k), "soldier_id": str(sid), "role": "performer"}
+        assert mine in full["baseline"] and mine in upd["baseline"]
+        raise psycopg.Rollback()
+

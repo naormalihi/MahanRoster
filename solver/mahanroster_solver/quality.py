@@ -1,0 +1,135 @@
+"""How good a schedule is, the way the draft checks board measures it (2.94).
+
+A run can make several attempts and keep the best, and never hands back something worse than the
+draft it replaces – both need one yardstick. ``quality`` scores a Solution into a tuple that is
+compared lexicographically: hard rules first, then staffing, then the board's balance measures.
+Smaller is better; a tuple of zeros (but the last, a tiebreak) is a perfect schedule.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from .models import ROLE_PERFORMER, ROLE_RESERVE, Problem, Solution
+from .solver import Prepared, counted, prepare
+from .verify import violations
+
+
+@dataclass(frozen=True)
+class Quality:
+    violations: int
+    missing_performers: int
+    missing_reserves: int
+    balance_outliers: int  # more than one duty's points from the pool's mean (cumulative)
+    count_off: int  # more than one duty from the engine's count target
+    heavy_weekends: int  # 2+ weekends and at least 1.5 above the pool's mean
+    consecutive_weekends: int  # weekend duties in two weeks in a row
+    spread: float  # tiebreak: total distance from the pool means
+
+    def key(self) -> tuple:
+        return (self.violations, self.missing_performers, self.missing_reserves, self.balance_outliers,
+                self.count_off, self.heavy_weekends, self.consecutive_weekends, self.spread)
+
+    def perfect(self) -> bool:
+        return self.key()[:-1] == (0,) * 7
+
+    def better_than(self, other: "Quality") -> bool:
+        return self.key() < other.key()
+
+    def text(self) -> str:
+        """In the coordinator's words – for the run's progress and its notes."""
+        parts = []
+        if self.violations:
+            parts.append(f"{self.violations} הפרות")
+        missing = self.missing_performers + self.missing_reserves
+        if missing:
+            parts.append(f"{missing} חסרים")
+        if self.balance_outliers:
+            parts.append(f"{self.balance_outliers} עם פער")
+        if self.count_off:
+            parts.append(f"{self.count_off} חורגים מהיעד")
+        if self.heavy_weekends or self.consecutive_weekends:
+            parts.append(f"{self.heavy_weekends + self.consecutive_weekends} בסופי שבוע")
+        return " · ".join(parts) or "מושלם"
+
+
+def _sunday(d: date) -> date:
+    return d - timedelta(days=(d.weekday() + 1) % 7)
+
+
+def quality(problem: Problem, solution: Solution, prep: Prepared | None = None,
+            targets: dict[str, float] | None = None, credits: dict[str, float] | None = None) -> Quality:
+    """Score a schedule. targets / credits default to the solution's own – pass the new run's when
+    scoring the draft it may replace, so both are measured the same way."""
+    prep = prep or prepare(problem)
+    targets = solution.duty_targets if targets is None else targets
+    credits = {c.soldier_id: c.points for c in solution.credits} if credits is None else credits
+    slots = {k.id: k for k in problem.slots}
+    soldiers = {s.id: s for s in problem.soldiers}
+
+    # staffing
+    have = defaultdict(int)
+    for a in solution.assignments:
+        have[a.slot_id, a.role] += 1
+    miss_p = sum(max(0, k.performers_needed - have[k.id, ROLE_PERFORMER]) for k in problem.slots)
+    miss_r = sum(max(0, k.reserves_needed - have[k.id, ROLE_RESERVE]) for k in problem.slots if not k.is_penalty)
+
+    # who is compared: soldiers open to some duty of the cycle, by fairness pool
+    active = {sid for sid, _ in prep.pts}
+    pools: dict[str, list[str]] = defaultdict(list)
+    for s in problem.soldiers:
+        if s.id in active:
+            pools[s.pool].append(s.id)
+
+    total = {sid: soldiers[sid].baseline_score + credits.get(sid, 0.0) for sid in active}
+    count = {sid: soldiers[sid].cycle_duties for sid in active}
+    wk = {sid: 0 for sid in active}
+    pts_sum: dict[str, float] = defaultdict(float)
+    duties: dict[str, int] = defaultdict(int)
+    wk_days: dict[str, list[date]] = defaultdict(list)
+    for a in solution.assignments:
+        k = slots.get(a.slot_id)
+        if a.soldier_id not in total or k is None or a.role != ROLE_PERFORMER:
+            continue
+        total[a.soldier_id] += a.normalized_points
+        if counted(k):
+            count[a.soldier_id] += 1
+        units = prep.wk_units.get(k.id, 0)
+        if units:
+            wk[a.soldier_id] += units
+            wk_days[a.soldier_id].append(_sunday(k.starts_at.date()))
+        pool = soldiers[a.soldier_id].pool
+        pts_sum[pool] += a.normalized_points
+        duties[pool] += 1
+
+    outliers = off = heavy = spread_sum = 0
+    for pool, members in pools.items():
+        mean = sum(total[m] for m in members) / len(members)
+        one_duty = pts_sum[pool] / duties[pool] if duties[pool] else 0.0
+        for m in members:
+            d = total[m] - mean
+            spread_sum += abs(d)
+            if one_duty and abs(d) > one_duty:
+                outliers += 1
+            t = targets.get(m)
+            if t is not None and t > 0 and abs(count[m] - t) > 1:
+                off += 1
+        wmean = sum(wk[m] for m in members) / len(members)
+        heavy += sum(1 for m in members if wk[m] >= 2 and wk[m] - wmean >= 1.5)
+
+    consecutive = 0
+    for days in wk_days.values():
+        weeks = sorted(set(days))
+        consecutive += sum(1 for a, b in zip(weeks, weeks[1:]) if (b - a).days == 7)
+
+    return Quality(
+        violations=len(violations(problem, solution)),
+        missing_performers=miss_p,
+        missing_reserves=miss_r,
+        balance_outliers=outliers,
+        count_off=off,
+        heavy_weekends=heavy,
+        consecutive_weekends=consecutive,
+        spread=round(spread_sum, 1),
+    )

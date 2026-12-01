@@ -51,13 +51,13 @@ def main(argv: list[str] | None = None) -> int:
 
     problem = models.load_problem(Path(a.problem).read_text(encoding="utf-8"))
     if a.cmd == "solve":
-        from .rolling import solve_rolling
+        from .best import solve_best
 
         if a.time_limit:
             problem.settings.time_limit_seconds = a.time_limit
         if a.workers:
             problem.settings.workers = a.workers
-        sol = solve_rolling(problem, log=a.log)  # month by month; a single month is one model
+        sol = solve_best(problem, log=a.log)  # month by month, best of the run's attempts (2.94)
         Path(a.out).write_text(models.dumps(sol), encoding="utf-8")
         print(f"{sol.status} in {sol.wall_time_seconds}s, {len(sol.assignments)} assignments, {len(sol.unfilled)} unfilled")
         return 0 if sol.status in ("OPTIMAL", "FEASIBLE") else 2

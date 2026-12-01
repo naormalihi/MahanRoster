@@ -42,6 +42,10 @@ export interface ScheduleJob {
     months?: number;
     /** searching for a first solution of the month, or improving the balance of one already found */
     phase?: "searching" | "improving" | "polishing";
+    /** a full run's attempts (2.94): which one, of how many, and the best so far in words */
+    attempt?: number;
+    attempts?: number;
+    best?: string | null;
   };
   result_status: string | null;
   wall_time: number | null;

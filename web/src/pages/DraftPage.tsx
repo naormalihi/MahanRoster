@@ -1381,12 +1381,14 @@ function DraftBody(props: {
   onPublish: () => void;
   /** where the run card picks up "publish" from (null: nothing to publish) */
   exposePublish?: (f: (() => void) | null) => void;
+  /** the draft was loaded now (not the cached one from before the last run) */
+  fresh?: boolean;
 }) {
   const live = useLiveTick();
   const { ctx } = props;
   const navigate = useNavigate();
   const fair = useFairness(ctx, props.snapshot, props.cells, props.categories, props.tolerance);
-  const checks = useDraftChecks({ cycleId: ctx.cycle.id, assignments: ctx.assignments, slots: ctx.slots, tasks: ctx.tasks, ls: fair.ls });
+  const checks = useDraftChecks({ cycleId: ctx.cycle.id, assignments: ctx.assignments, slots: ctx.slots, tasks: ctx.tasks, ls: fair.ls, ready: props.fresh !== false });
   const [confirmPublish, setConfirmPublish] = useState(false);
   // "publish" lives in the run card: hand it over, asking first when a red check is open
   const { exposePublish, onPublish, published } = props;
@@ -1595,6 +1597,8 @@ export function DraftPage({ exposePublish }: { exposePublish?: (f: (() => void) 
   const [tolerance, setTolerance] = useState(20);
   const [publishing, setPublishing] = useState(false);
   const askPublish = useCallback(() => setPublishing(true), []);
+  // what is shown may be the cached draft from before the last run – the checks wait for this one (2.94)
+  const [fresh, setFresh] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   const [messaging, setMessaging] = useState(false);
@@ -1627,6 +1631,7 @@ export function DraftPage({ exposePublish }: { exposePublish?: (f: (() => void) 
       setSlots(sl);
       setAssignments(as);
       setSnapshot(sn);
+      setFresh(true);
       draftCache.set(cycleId, { slots: sl, assignments: as, snapshot: sn, cells: draftCache.get(cycleId)?.cells ?? null });
       await matrix;
     } catch (e) {
@@ -1704,6 +1709,7 @@ export function DraftPage({ exposePublish }: { exposePublish?: (f: (() => void) 
             published={locked}
             onPublish={askPublish}
             exposePublish={exposePublish}
+            fresh={fresh}
           />
         </>
       )}

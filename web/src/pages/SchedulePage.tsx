@@ -124,6 +124,7 @@ function ActiveJob({ job, typical, onChanged }: { job: ScheduleJob; typical: num
           </Typography>
           {job.status === "running" && job.params.slots ? (
             <Typography variant="body2" sx={{ fontWeight: 700 }} title="משבצות שאוישו עד עכשיו מתוך כל המשבצות">
+              {job.params.attempts && job.params.attempts > 1 ? `ניסיון ${job.params.attempt ?? 1} מתוך ${job.params.attempts} · ` : ""}
               {`\u2066${job.params.staffed ?? 0}/${job.params.slots}\u2069`} שובצו
               {job.params.months && job.params.months > 1 ? ` · חודש ${Math.min((job.params.month ?? 0) + 1, job.params.months)} מתוך ${job.params.months}` : ""}
               <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block", fontWeight: 400 }}>
@@ -132,6 +133,7 @@ function ActiveJob({ job, typical, onChanged }: { job: ScheduleJob; typical: num
                   : job.params.phase === "improving"
                     ? "נמצא שיבוץ – המנוע משפר את האיזון בין העובדים"
                     : "המנוע מחפש שיבוץ"}
+                {job.params.best ? ` · הטוב עד עכשיו: ${job.params.best}` : ""}
               </Typography>
             </Typography>
           ) : null}
