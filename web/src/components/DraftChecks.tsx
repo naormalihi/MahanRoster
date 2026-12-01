@@ -22,6 +22,8 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import ChevronIcon from "@mui/icons-material/ChevronLeft";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { slotName, type SlotRow } from "../lib/baseSchedule";
@@ -39,6 +41,7 @@ import {
   type InvalidAssignment,
 } from "../lib/draftChecks";
 import { useLiveTick } from "../lib/live";
+import { shortGroupName } from "../lib/fairness";
 import { reasonText } from "../lib/potential";
 import { poolName } from "../lib/schedule";
 
@@ -89,37 +92,70 @@ export function useDraftChecks(p: {
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
-function Tile(p: { tone: Tone; title: string; value: string; sub?: string; onClick?: () => void }) {
+/** One check: a status dot, the name, the result; opens its list when there is one. */
+function Row(p: { tone: Tone; title: string; value: string; onClick?: () => void }) {
+  const color = p.tone === "default" ? "text.disabled" : `${p.tone}.main`;
   return (
-    <Paper
-      variant="outlined"
+    <Box
       component={p.onClick ? "button" : "div"}
+      type={p.onClick ? "button" : undefined}
       onClick={p.onClick}
       sx={{
-        all: p.onClick ? "unset" : undefined,
+        all: "unset",
         boxSizing: "border-box",
-        flex: "1 0 140px",
-        p: 1.25,
-        borderRadius: 2,
-        border: 1,
-        borderColor: p.tone === "default" ? "divider" : `${p.tone}.main`,
-        bgcolor: "background.paper",
+        display: "flex",
+        alignItems: "center",
+        gap: 1,
+        px: 1,
+        py: 1,
+        borderRadius: 1.5,
         cursor: p.onClick ? "pointer" : "default",
-        textAlign: "start",
         "&:hover": p.onClick ? { bgcolor: "action.hover" } : undefined,
         "&:focus-visible": { outline: 2, outlineColor: "primary.main" },
       }}
     >
-      <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+      <Box sx={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, bgcolor: color }} />
+      <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500 }}>
         {p.title}
       </Typography>
-      <Typography sx={{ fontWeight: 700, color: p.tone === "default" ? "text.primary" : `${p.tone}.main` }}>{p.value}</Typography>
-      {p.sub && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-          {p.sub}
+      <Typography noWrap variant="body2" sx={{ flexShrink: 0, fontWeight: p.tone === "success" ? 400 : 600, color: p.tone === "success" ? "text.secondary" : color }}>
+        {p.value}
+      </Typography>
+      <ChevronIcon sx={{ fontSize: 18, flexShrink: 0, color: "text.disabled", visibility: p.onClick ? "visible" : "hidden" }} />
+    </Box>
+  );
+}
+
+/** A fairness group: its short name, and the full list of duty categories on a tap. */
+function GroupCell(p: { full: string; soldiers: number }) {
+  const [open, setOpen] = useState(false);
+  const short = shortGroupName(p.full);
+  const more = short !== p.full;
+  const cats = p.full.split(" · ").slice(1).join(" · ").split(" + ");
+  return (
+    <>
+      <Box
+        component={more ? "button" : "div"}
+        type={more ? "button" : undefined}
+        onClick={more ? () => setOpen(!open) : undefined}
+        sx={{ all: "unset", cursor: more ? "pointer" : "default", display: "flex", alignItems: "center", gap: 0.25 }}
+      >
+        <Typography variant="body2" sx={{ fontWeight: 500 }}>
+          {short}
         </Typography>
+        {more && <ExpandMoreIcon sx={{ fontSize: 18, color: "text.secondary", transform: open ? "rotate(180deg)" : "none", transition: "transform .15s" }} />}
+      </Box>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+        {p.soldiers} עובדים
+      </Typography>
+      {open && (
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mt: 0.75 }}>
+          {cats.map((c) => (
+            <Chip key={c} size="small" variant="outlined" label={c} />
+          ))}
+        </Box>
       )}
-    </Paper>
+    </>
   );
 }
 
@@ -136,7 +172,6 @@ export function DraftChecksBoard(p: {
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
   const task = (k: { task_type_id: string; special_name?: string | null }) => slotName(k, (id) => p.tasks.get(id)?.name);
   const slotById = useMemo(() => new Map(p.slots.map((k) => [k.id, k])), [p.slots]);
-  const largest = [...c.counts].sort((a, b) => b.soldiers - a.soldiers)[0];
 
   const who = (id: string) => (
     <Box
@@ -171,47 +206,51 @@ export function DraftChecksBoard(p: {
       ? `${c.rest.short.length} במנוחה קצרה`
       : "✓ אין";
   const wkCount = c.heavy + c.weekends.consecutive.length;
+  const red = c.rest.adjacent.length + (c.invalid?.length ?? 0);
+  const amber = [c.rest.short.length, c.countOff, c.closeSoldiers, wkCount].filter(Boolean).length;
+  const summary: { tone: Tone; text: string } = red
+    ? { tone: "error", text: `${red} לתיקון` }
+    : amber
+      ? { tone: "warning", text: `${amber} ${amber === 1 ? "לבדיקה" : "לבדיקה"}` }
+      : { tone: "success", text: "✓ הכול תקין" };
 
   return (
     <>
-      <Typography variant="subtitle2" color="text.secondary">
-        בדיקות הטיוטה
-      </Typography>
-      <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", alignItems: "stretch" }}>
-        <Tile
-          tone={restTone}
-          title="משימות צמודות"
-          value={restValue}
-          sub={c.rest.adjacent.length && c.rest.short.length ? `ועוד ${c.rest.short.length} במנוחה קצרה` : "עתודה נספרת כאילו הופעלה"}
-          onClick={c.rest.adjacent.length || c.rest.short.length ? () => setOpen("rest") : undefined}
-        />
-        <Tile
-          tone={c.invalid === null ? "default" : c.invalid.length ? "error" : "success"}
-          title="שיבוצים שכבר לא חוקיים"
-          value={c.invalid === null ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
-          sub="פטור, היעדרות או חסימה שנוספו אחרי הריצה"
-          onClick={c.invalid?.length ? () => setOpen("invalid") : undefined}
-        />
-        <Tile
-          tone={c.countOff ? "warning" : "success"}
-          title="משימות לעובד"
-          value={c.countOff ? `${c.countOff} חורגים מהיעד` : "✓ בטווח היעד"}
-          sub={largest ? `${poolName(p.groupNames, largest.pool)}: מינ׳ ${largest.min} · ממוצע ${largest.mean} · מקס׳ ${largest.max}` : undefined}
-          onClick={c.counts.length ? () => setOpen("count") : undefined}
-        />
-        <Tile
-          tone={c.closeSoldiers ? "warning" : "success"}
-          title={`משימות צפופות (פחות מ-${CLOSE_DAYS} ימים)`}
-          value={c.closeSoldiers ? `${c.closeSoldiers} עובדים` : "✓ אין"}
-          onClick={c.close.length ? () => setOpen("close") : undefined}
-        />
-        <Tile
-          tone={wkCount ? "warning" : "success"}
-          title="סופי שבוע"
-          value={wkCount ? [c.heavy ? `${c.heavy} מעל הממוצע` : "", c.weekends.consecutive.length ? `${c.weekends.consecutive.length} רצופים` : ""].filter(Boolean).join(" · ") : "✓ מאוזן"}
-          onClick={() => setOpen("weekend")}
-        />
-      </Stack>
+      <Paper variant="outlined" sx={{ p: 1 }}>
+        <Stack direction="row" sx={{ alignItems: "baseline", px: 1, pt: 0.5, pb: 0.25 }}>
+          <Typography sx={{ fontWeight: 700, fontSize: 14, flex: 1 }}>בדיקות הטיוטה</Typography>
+          <Typography variant="caption" sx={{ color: summary.tone === "success" ? "text.secondary" : `${summary.tone}.main`, fontWeight: 600 }}>
+            {summary.text}
+          </Typography>
+        </Stack>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, columnGap: 2 }}>
+          <Row tone={restTone} title="משימות צמודות" value={restValue} onClick={c.rest.adjacent.length || c.rest.short.length ? () => setOpen("rest") : undefined} />
+          <Row
+            tone={c.invalid === null ? "default" : c.invalid.length ? "error" : "success"}
+            title="שיבוצים שכבר לא חוקיים"
+            value={c.invalid === null ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
+            onClick={c.invalid?.length ? () => setOpen("invalid") : undefined}
+          />
+          <Row
+            tone={c.countOff ? "warning" : "success"}
+            title="משימות לעובד"
+            value={c.countOff ? `${c.countOff} חורגים מהיעד` : "✓ בטווח"}
+            onClick={c.counts.length ? () => setOpen("count") : undefined}
+          />
+          <Row
+            tone={c.closeSoldiers ? "warning" : "success"}
+            title={`צפופות (פחות מ-${CLOSE_DAYS} ימים)`}
+            value={c.closeSoldiers ? `${c.closeSoldiers} עובדים` : "✓ אין"}
+            onClick={c.close.length ? () => setOpen("close") : undefined}
+          />
+          <Row
+            tone={wkCount ? "warning" : "success"}
+            title="סופי שבוע"
+            value={wkCount ? [c.heavy ? `${c.heavy} מעל הממוצע` : "", c.weekends.consecutive.length ? `${c.weekends.consecutive.length} רצופים` : ""].filter(Boolean).join(" · ") : "✓ מאוזן"}
+            onClick={() => setOpen("weekend")}
+          />
+        </Box>
+      </Paper>
 
       <Dialog open={open !== null} onClose={() => setOpen(null)} fullWidth maxWidth="sm" fullScreen={fullScreen}>
         {open === "rest" && (
@@ -278,10 +317,7 @@ export function DraftChecksBoard(p: {
                   {c.counts.map((s) => (
                     <TableRow key={s.pool}>
                       <TableCell>
-                        {poolName(p.groupNames, s.pool)}
-                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                          {s.soldiers} עובדים
-                        </Typography>
+                        <GroupCell full={poolName(p.groupNames, s.pool)} soldiers={s.soldiers} />
                       </TableCell>
                       <TableCell align="center">{s.min}</TableCell>
                       <TableCell align="center">{s.mean}</TableCell>
@@ -336,7 +372,9 @@ export function DraftChecksBoard(p: {
                 <TableBody>
                   {c.weekends.stats.map((s) => (
                     <TableRow key={s.pool}>
-                      <TableCell>{poolName(p.groupNames, s.pool)}</TableCell>
+                      <TableCell>
+                        <GroupCell full={poolName(p.groupNames, s.pool)} soldiers={s.soldiers} />
+                      </TableCell>
                       <TableCell align="center">{s.mean}</TableCell>
                       <TableCell align="center">{s.max}</TableCell>
                     </TableRow>
@@ -346,7 +384,7 @@ export function DraftChecksBoard(p: {
               {c.heavy > 0 && (
                 <>
                   <Typography variant="subtitle2" sx={{ mt: 2 }}>
-                    מעל הממוצע בקבוצה ביותר מסופ"ש אחד
+                    מעל ממוצע הקבוצה בסופ"ש וחצי ויותר
                   </Typography>
                   {c.weekends.stats.flatMap((s) =>
                     s.heavy.map((h) => (
