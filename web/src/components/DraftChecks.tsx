@@ -34,7 +34,6 @@ import {
   closePairs,
   countStats,
   dutiesBySoldier,
-  restPairs,
   weekendChecks,
   type Duty,
   type DutyPair,
@@ -45,10 +44,8 @@ import { shortGroupName } from "../lib/fairness";
 import { reasonText } from "../lib/potential";
 import { poolName } from "../lib/schedule";
 
-export const CLOSE_DAYS = 3;
-
 type Tone = "error" | "warning" | "success" | "default";
-type Open = "rest" | "count" | "close" | "weekend" | "invalid" | null;
+type Open = "gap" | "count" | "weekend" | "invalid" | null;
 
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
 const day = (iso: string) => dm.format(new Date(iso)).replace("/", ".");
@@ -64,8 +61,12 @@ export function useDraftChecks(p: {
   const { api } = useAuth();
   const by = useMemo(() => dutiesBySoldier(p.assignments, p.slots), [p.assignments, p.slots]);
   const restOf = useMemo(() => (t: string) => p.tasks.get(t)?.min_rest_hours ?? 0, [p.tasks]);
-  const rest = useMemo(() => restPairs(by, restOf), [by, restOf]);
-  const close = useMemo(() => closePairs(by, restOf, CLOSE_DAYS), [by, restOf]);
+  // the unit's minimum gap between two duties (2.92)
+  const [minGapDays, setMinGapDays] = useState(7);
+  useEffect(() => {
+    api!.scoringSettings().then((s) => setMinGapDays(s.min_gap_days), () => undefined);
+  }, [api]);
+  const close = useMemo(() => closePairs(by, restOf, minGapDays), [by, restOf, minGapDays]);
   const counts = useMemo(() => countStats(p.ls), [p.ls]);
   const weekends = useMemo(() => weekendChecks(p.ls, by), [p.ls, by]);
   const [invalid, setInvalid] = useState<InvalidAssignment[] | null>(null);
@@ -84,11 +85,10 @@ export function useDraftChecks(p: {
     };
   }, [api, p.cycleId, p.assignments, live]);
   const countOff = counts.reduce((n, c) => n + c.off.length, 0);
-  const closeSoldiers = new Set(close.map((c) => c.soldier_id)).size;
   const heavy = weekends.stats.reduce((n, s) => n + s.heavy.length, 0);
   /** what must be fixed before publishing (red) */
-  const blocking = rest.adjacent.length + (invalid?.length ?? 0);
-  return { rest, close, closeSoldiers, counts, countOff, weekends, heavy, invalid, blocking };
+  const blocking = close.length + (invalid?.length ?? 0);
+  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, blocking };
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
@@ -199,15 +199,10 @@ export function DraftChecksBoard(p: {
   );
   const hours = (h: number) => (h >= 48 ? `${Math.round((h / 24) * 10) / 10} ימים` : `${Math.round(h)} שעות`);
 
-  const restTone: Tone = c.rest.adjacent.length ? "error" : c.rest.short.length ? "warning" : "success";
-  const restValue = c.rest.adjacent.length
-    ? `${c.rest.adjacent.length} ${c.rest.adjacent.length === 1 ? "זוג" : "זוגות"}`
-    : c.rest.short.length
-      ? `${c.rest.short.length} במנוחה קצרה`
-      : "✓ אין";
+  const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
-  const red = c.rest.adjacent.length + (c.invalid?.length ?? 0);
-  const amber = [c.rest.short.length, c.countOff, c.closeSoldiers, wkCount].filter(Boolean).length;
+  const red = c.close.length + (c.invalid?.length ?? 0);
+  const amber = [c.countOff, wkCount].filter(Boolean).length;
   const summary: { tone: Tone; text: string } = red
     ? { tone: "error", text: `${red} לתיקון` }
     : amber
@@ -224,7 +219,12 @@ export function DraftChecksBoard(p: {
           </Typography>
         </Stack>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, columnGap: 2 }}>
-          <Row tone={restTone} title="משימות צמודות" value={restValue} onClick={c.rest.adjacent.length || c.rest.short.length ? () => setOpen("rest") : undefined} />
+          <Row
+            tone={c.close.length ? "error" : "success"}
+            title={gapTitle}
+            value={c.close.length ? `${c.close.length} ${c.close.length === 1 ? "זוג" : "זוגות"}` : "✓ נשמר"}
+            onClick={c.close.length ? () => setOpen("gap") : undefined}
+          />
           <Row
             tone={c.invalid === null ? "default" : c.invalid.length ? "error" : "success"}
             title="שיבוצים שכבר לא חוקיים"
@@ -238,12 +238,6 @@ export function DraftChecksBoard(p: {
             onClick={c.counts.length ? () => setOpen("count") : undefined}
           />
           <Row
-            tone={c.closeSoldiers ? "warning" : "success"}
-            title={`צפופות (פחות מ-${CLOSE_DAYS} ימים)`}
-            value={c.closeSoldiers ? `${c.closeSoldiers} עובדים` : "✓ אין"}
-            onClick={c.close.length ? () => setOpen("close") : undefined}
-          />
-          <Row
             tone={wkCount ? "warning" : "success"}
             title="סופי שבוע"
             value={wkCount ? [c.heavy ? `${c.heavy} מעל הממוצע` : "", c.weekends.consecutive.length ? `${c.weekends.consecutive.length} רצופים` : ""].filter(Boolean).join(" · ") : "✓ מאוזן"}
@@ -253,20 +247,17 @@ export function DraftChecksBoard(p: {
       </Paper>
 
       <Dialog open={open !== null} onClose={() => setOpen(null)} fullWidth maxWidth="sm" fullScreen={fullScreen}>
-        {open === "rest" && (
+        {open === "gap" && (
           <>
-            <DialogTitle>משימות צמודות</DialogTitle>
+            <DialogTitle>{gapTitle}</DialogTitle>
             <DialogContent dividers>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                משימה שמתחילה כשהקודמת נגמרת – אסור, גם כשאחת מהן עתודה (אם תופעל, העובד יעשה שתיים ברצף).
+                {c.minGapDays
+                  ? `בין סוף משימה לתחילת הבאה של אותו עובד – לפחות ${c.minGapDays} ימים. `
+                  : "משימה לא מתחילה כשהקודמת של אותו עובד נגמרת. "}
+                עתודה נספרת כמשימה: אם תופעל, המרווח חייב להישמר.
               </Typography>
-              {c.rest.adjacent.map((x, i) => pairRow(x, i, x.gapHours < 0 ? "חופפות" : "צמודות – בלי הפסקה"))}
-              {c.rest.short.length > 0 && (
-                <Typography variant="subtitle2" sx={{ mt: 2 }}>
-                  מנוחה קצרה מהקטלוג
-                </Typography>
-              )}
-              {c.rest.short.map((x, i) => pairRow(x, 1000 + i, `${hours(x.gapHours)} בין המשימות; בקטלוג ${x.restHours} שעות`))}
+              {c.close.map((x, i) => pairRow(x, i, x.gapHours <= 0 ? (x.gapHours < 0 ? "חופפות" : "צמודות – בלי הפסקה") : `${hours(x.gapHours)} בין המשימות; נדרש ${hours(x.needHours)}`))}
             </DialogContent>
           </>
         )}
@@ -346,17 +337,6 @@ export function DraftChecksBoard(p: {
             </DialogContent>
           </>
         )}
-        {open === "close" && (
-          <>
-            <DialogTitle>משימות צפופות</DialogTitle>
-            <DialogContent dividers>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                שתי משימות של אותו עובד בהפרש של פחות מ-{CLOSE_DAYS} ימים (מסוף אחת לתחילת הבאה). חוקי, אבל כדאי לבדוק.
-              </Typography>
-              {c.close.map((x, i) => pairRow(x, i, `${hours(x.gapHours)} בין המשימות`))}
-            </DialogContent>
-          </>
-        )}
         {open === "weekend" && (
           <>
             <DialogTitle>סופי שבוע</DialogTitle>
@@ -432,7 +412,7 @@ export function PublishChecksDialog(p: { checks: DraftChecks; onCancel: () => vo
       <DialogTitle>יש בטיוטה שיבוצים בעייתיים</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={1}>
-          {c.rest.adjacent.length > 0 && <Typography>• {c.rest.adjacent.length} זוגות של משימות צמודות</Typography>}
+          {c.close.length > 0 && <Typography>• {c.close.length} זוגות של משימות קרובות מדי</Typography>}
           {(c.invalid?.length ?? 0) > 0 && <Typography>• {c.invalid!.length} שיבוצים שכבר לא חוקיים</Typography>}
           <Typography variant="body2" color="text.secondary">
             אחרי הפרסום כל תיקון הוא שינוי ידני שהעובדים מקבלים עליו הודעה. לפרסם בכל זאת?

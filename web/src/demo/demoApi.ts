@@ -173,7 +173,7 @@ export class DemoApi implements Api {
   private boardPeople = new Map<string, SlotPerson[]>();
   private extra = new Map<string, Extra>();
   private tasks: TaskType[] = DEMO_TASKS.map((t) => ({ ...t }));
-  private scoring: ScoringSettings = { night_window: "22:00-06:00", weekend_weekdays: [5, 6], surprise_multiplier: 1.3, surprise_notice_hours: 72, exemption_deadline_days: 40, fairness_tolerance_pct: 20, grace_days: 90, briefing_reminder_hours: 24, ack_reminder_hours: 48, ack_escalation_hours: 24, range_validity_months: 6, range_warning_days: 14, range_notice_days: 30 };
+  private scoring: ScoringSettings = { night_window: "22:00-06:00", weekend_weekdays: [5, 6], surprise_multiplier: 1.3, surprise_notice_hours: 72, exemption_deadline_days: 40, fairness_tolerance_pct: 20, grace_days: 90, min_gap_days: 7, briefing_reminder_hours: 24, ack_reminder_hours: 48, ack_escalation_hours: 24, range_validity_months: 6, range_warning_days: 14, range_notice_days: 30 };
   // the unit's additions: weekend +3; eves of the big holidays +6, the other holiday days +3
   private multipliers: ScoreMultiplier[] = [
     { id: "m_we", name: "סוף שבוע", value: 3, day_types: [], holidays: [], holiday_kinds: [], weekdays: [5, 6], time_window: null, date_from: null, date_to: null, skip_shabbat_types: true, is_active: true },

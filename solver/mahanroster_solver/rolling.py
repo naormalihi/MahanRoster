@@ -25,7 +25,7 @@ from collections import defaultdict
 from dataclasses import replace
 from datetime import timedelta
 
-from .models import BACK_TO_BACK, ROLE_PERFORMER, ROLE_RESERVE, Absence, rest_after, CreditOut, FixedAssignment, Problem, Solution
+from .models import ROLE_PERFORMER, ROLE_RESERVE, Absence, rest_after, CreditOut, FixedAssignment, Problem, Solution
 from .scoring import weekend_units
 from .solver import SCALE, build_assignments, count_penalty, counted, cycle_goals, need_shares, pool_stats, prepare, solve, type_shares
 from .verify import violations
@@ -67,7 +67,8 @@ def _month_start(sub: Problem, start: list[FixedAssignment]):
     mine = [f for f in start if f.slot_id in ids]
     prep = prepare(sub)
     slots = {k.id: k for k in sub.slots}
-    rest = {t.id: rest_after(t.min_rest_hours) for t in sub.task_types}
+    gap = rest_after(0, sub.settings.min_gap_days)
+    rest = {t.id: rest_after(t.min_rest_hours, sub.settings.min_gap_days) for t in sub.task_types}
     busy = defaultdict(list)  # duties of the months before (repaired ones too) and published ones
     for b in sub.busy:
         busy[b.soldier_id].append(b)
@@ -75,7 +76,7 @@ def _month_start(sub: Problem, start: list[FixedAssignment]):
     def free(f) -> bool:
         k = slots[f.slot_id]
         end = k.ends_at + rest[k.task_type_id]
-        return not any(b.starts_at < end and k.starts_at < b.ends_at + BACK_TO_BACK for b in busy[f.soldier_id])
+        return not any(b.starts_at < end and k.starts_at < b.ends_at + gap for b in busy[f.soldier_id])
 
     valid = [f for f in mine if f.soldier_id in prep.eligible.get(f.slot_id, ()) and free(f)]
     have = defaultdict(int)
@@ -185,7 +186,7 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
             elif a.role == ROLE_RESERVE:
                 res += 1
             state[a.soldier_id] = (score, wk, res)
-            rest = rest_after(tasks[k.task_type_id].min_rest_hours)
+            rest = rest_after(tasks[k.task_type_id].min_rest_hours, problem.settings.min_gap_days)
             carried.append(Absence(a.soldier_id, k.starts_at, k.ends_at + rest))
 
     if on_progress:
@@ -337,7 +338,7 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
                     add_wk[sid] += prep.wk_units[kid]
                 else:
                     add_res[sid] += 1
-                busy.append(Absence(sid, k.briefing_at or k.starts_at, k.ends_at + rest_after(tasks[k.task_type_id].min_rest_hours)))
+                busy.append(Absence(sid, k.briefing_at or k.starts_at, k.ends_at + rest_after(tasks[k.task_type_id].min_rest_hours, problem.settings.min_gap_days)))
         # duty count: the members' other duties are counted already; the own ones are dealt again
         # toward each one's target (his share = his target, the rest of it is already "before")
         other_n = defaultdict(int)
@@ -431,7 +432,7 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
     n_days = (problem.cycle_end - problem.cycle_start).days + 1
     soldiers = {s.id: s for s in problem.soldiers}
     slots = {k.id: k for k in problem.slots}
-    rest = {t.id: rest_after(t.min_rest_hours) for t in problem.task_types}
+    rest = {t.id: rest_after(t.min_rest_hours, problem.settings.min_gap_days) for t in problem.task_types}
     fixed = {(f.soldier_id, f.slot_id, f.role) for f in problem.fixed}
     cap = problem.settings.duty_cap_per_month
     chosen = list(chosen)
@@ -583,7 +584,7 @@ def diversify(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit
     soldiers = {s.id: s for s in problem.soldiers}
     slots = {k.id: k for k in problem.slots}
     tasks = {t.id: t for t in problem.task_types}
-    rest = {t.id: rest_after(t.min_rest_hours) for t in problem.task_types}
+    rest = {t.id: rest_after(t.min_rest_hours, problem.settings.min_gap_days) for t in problem.task_types}
     fixed = {(f.soldier_id, f.slot_id) for f in problem.fixed}
     cap = problem.settings.duty_cap_per_month
     eves = problem.eve_days()

@@ -60,7 +60,7 @@ def violations(problem: Problem, solution: Solution) -> list[str]:
         for (a, ra), (b, rb) in zip(items, items[1:]):
             if (sid, a.id, ra) in fixed and (sid, b.id, rb) in fixed:
                 continue  # two published facts: kept as they are
-            rest = rest_after(tasks[a.task_type_id].min_rest_hours)
+            rest = rest_after(tasks[a.task_type_id].min_rest_hours, problem.settings.min_gap_days)
             if b.starts_at < a.ends_at + rest:
                 out.append(f"{sid}: אין מנוחה מספקת בין {a.id} ל-{b.id}")
         cap = problem.settings.duty_cap_per_month

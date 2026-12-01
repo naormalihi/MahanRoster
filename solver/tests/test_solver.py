@@ -1,6 +1,7 @@
 """End-to-end solver tests. Skipped when OR-Tools is not installed."""
 
 from dataclasses import replace
+from collections import defaultdict
 from datetime import date, datetime
 
 import pytest
@@ -528,4 +529,30 @@ def test_never_back_to_back_even_without_rest():
     # the checker itself flags the pair
     from mahanroster_solver.models import AssignmentOut  # noqa: F401
     bad = replace(sol, assignments=[replace(a, soldier_id="A") for a in sol.assignments])
+    assert any("מנוחה" in v for v in violations(p, bad))
+
+
+def test_min_gap_between_duties_holds_for_reserves_and_across_months():
+    """2.92: with a minimum gap of 7 days, two duties (a reserve too) of one soldier are a week apart."""
+    from mahanroster_solver.rolling import solve_rolling
+
+    week = TaskType("wk", "אבטחה – שבוע", 7.0, min_rest_hours=0)
+    s = replace(FAST, min_gap_days=7)
+    p = problem(
+        [soldier("A", baseline_score=0), soldier("B", baseline_score=30), soldier("C", baseline_score=60)],
+        [
+            slot("w1", "wk", "2027-01-27T08:00", "2027-02-03T08:00", r=0),
+            slot("w2", "wk", "2027-02-06T08:00", "2027-02-13T08:00", r=1),
+        ],
+        tasks=(week,),
+        settings=s,
+    )
+    sol = solve_rolling(p)
+    by_slot = defaultdict(set)
+    for a in sol.assignments:
+        by_slot[a.slot_id].add(a.soldier_id)
+    assert not by_slot["w1"] & by_slot["w2"]
+    assert violations(p, sol) == []
+    # 3 days apart is not enough – the checker flags it
+    bad = replace(sol, assignments=[replace(a, soldier_id="A") if a.slot_id in ("w1", "w2") and a.role == "performer" else a for a in sol.assignments])
     assert any("מנוחה" in v for v in violations(p, bad))

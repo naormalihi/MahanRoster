@@ -40,41 +40,24 @@ export interface DutyPair {
   second: Duty;
   /** hours from the end of the first to the start of the second (≤ 0: back to back or overlapping) */
   gapHours: number;
-  /** the rest the catalog asks after the first */
-  restHours: number;
+  /** the least the rules allow: the catalog's rest after the first, and the unit's minimum gap */
+  needHours: number;
 }
 
 /**
- * Two duties of one soldier one right after the other: "adjacent" (the second starts when the
- * first ends, or before) or "short" (less rest than the catalog asks). Reserves count as performers.
+ * Two duties of one soldier closer than the rules allow (2.92): less than the unit's minimum gap
+ * between duties or the catalog's rest after the first – and never back to back. Reserves count
+ * as performers (if he is called, the gap must still hold).
  */
-export function restPairs(bySoldier: Map<string, Duty[]>, restOf: (taskTypeId: string) => number) {
-  const adjacent: DutyPair[] = [];
-  const short: DutyPair[] = [];
-  for (const [soldier_id, list] of bySoldier) {
-    for (let i = 1; i < list.length; i++) {
-      const first = list[i - 1];
-      const second = list[i];
-      const gapHours = (Date.parse(second.k.starts_at) - Date.parse(first.k.ends_at)) / HOUR;
-      const restHours = restOf(first.k.task_type_id);
-      const p = { soldier_id, first, second, gapHours, restHours };
-      if (gapHours <= 0) adjacent.push(p);
-      else if (gapHours < restHours) short.push(p);
-    }
-  }
-  return { adjacent, short };
-}
-
-/** Two duties of one soldier closer than `days` (end to start) – legal, but bunched. */
-export function closePairs(bySoldier: Map<string, Duty[]>, restOf: (taskTypeId: string) => number, days = 3): DutyPair[] {
+export function closePairs(bySoldier: Map<string, Duty[]>, restOf: (taskTypeId: string) => number, minGapDays: number): DutyPair[] {
   const out: DutyPair[] = [];
   for (const [soldier_id, list] of bySoldier) {
     for (let i = 1; i < list.length; i++) {
       const first = list[i - 1];
       const second = list[i];
       const gapHours = (Date.parse(second.k.starts_at) - Date.parse(first.k.ends_at)) / HOUR;
-      const restHours = restOf(first.k.task_type_id);
-      if (gapHours > 0 && gapHours >= restHours && gapHours < days * 24) out.push({ soldier_id, first, second, gapHours, restHours });
+      const needHours = Math.max(restOf(first.k.task_type_id), minGapDays * 24);
+      if (gapHours <= 0 || gapHours < needHours) out.push({ soldier_id, first, second, gapHours, needHours });
     }
   }
   return out;

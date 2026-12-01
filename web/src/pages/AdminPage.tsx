@@ -1534,6 +1534,20 @@ function ScoringTab() {
           </Box>
           <Box>
             <Typography variant="subtitle2" gutterBottom>
+              מרווח בין משימות
+            </Typography>
+            <TextField
+              type="number"
+              label="ימים לפחות בין משימות של עובד"
+              value={s.min_gap_days}
+              onChange={(e) => setS({ ...s, min_gap_days: Math.round(Number(e.target.value)) })}
+              slotProps={{ htmlInput: { min: 0, max: 60, step: 1 } }}
+              helperText={'מסוף משימה עד תחילת המשימה הבאה של אותו עובד. עתודה נספרת כמשימה. המנוע שומר על זה תמיד; בעריכה ידנית משימה קרובה יותר מסומנת "מנוחה". 0 = רק המנוחה שבקטלוג. חל מהשיבוץ הבא.'}
+              sx={{ maxWidth: 320 }}
+            />
+          </Box>
+          <Box>
+            <Typography variant="subtitle2" gutterBottom>
               עובד חדש ביחידה
             </Typography>
             <TextField
