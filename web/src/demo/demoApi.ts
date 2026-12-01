@@ -1,5 +1,5 @@
 import type { UnitKpis } from "../lib/dashboard";
-import { maxDaysError } from "../lib/requestList";
+import { maxDaysError, needsApproval } from "../lib/requestList";
 import type { MyProfile, StaffFixRequest } from "../lib/profile";
 import { validUntil, type MyRange, type PlannedRange, type PlannedRangeInput } from "../lib/range";
 import type { Inversion } from "../lib/fairness";
@@ -138,6 +138,7 @@ const ABSENCE_TYPES = ["חופשה", "קורס", "יציאה לחו\"ל", "מח�
   requires_reason: name === "אחר" || name === "מבחן",
   max_days: name === "אחר" ? 7 : name === "מבחן" ? 1 : null,
   max_per_cycle: name === "מבחן" ? 6 : null,
+  approval_over_max: name === "אחר",
 }));
 /** the database's rule (2.76): a reason on every block, and on an absence of a type that says nothing */
 const needReason = (reason: string | null | undefined, msg: string) => {
@@ -997,6 +998,12 @@ export class DemoApi implements Api {
         reason: ABSENCE_TYPES.find((t) => t.id === a.absence_type_id)?.requires_reason ? needReason(a.reason, 'בהיעדרות מסוג "אחר" צריך לכתוב נימוק') : a.reason?.trim() || null,
         received_via: a.received_via });
     }
+  }
+
+  async decideAbsence(id: string, approve: boolean, reason?: string) {
+    await delay();
+    if (!approve && !reason?.trim()) throw new Error("כתוב למה ההיעדרות נדחתה");
+    Object.assign(this.absenceList.find((x) => x.id === id)!, approve ? { status: "active" } : { status: "rejected", decision_reason: reason!.trim() });
   }
 
   async cancelAbsence(id: string, reason: string) {
@@ -1890,9 +1897,10 @@ export class DemoApi implements Api {
         .filter((b) => b.soldier_id === me && b.status === "active")
         .map((b) => ({ id: b.id, day: b.day, reason: b.reason ?? null, mine: b.received_via === "system", open: this.demoOpen(b.day) })),
       absences: this.absenceList
-        .filter((a) => a.soldier_id === me && a.status === "active")
+        .filter((a) => a.soldier_id === me && a.status !== "cancelled")
         .map((a) => ({ id: a.id, type: abName.get(a.absence_type_id) ?? "", reason: a.reason ?? null, starts_at: a.starts_at, ends_at: a.ends_at,
-          mine: a.received_via === "system", open: this.demoOpen(a.starts_at.slice(0, 10)) })),
+          mine: a.received_via === "system", open: this.demoOpen(a.starts_at.slice(0, 10)),
+          status: a.status as "active" | "pending" | "rejected", decision_reason: a.decision_reason ?? null })),
     };
   }
 
@@ -1942,6 +1950,7 @@ export class DemoApi implements Api {
       // what אילוצים › פטורים shows for that cycle, by status
       exemptions_approved: inK.filter((e) => e.status === "approved").length,
       exemptions_pending: inK.filter((e) => e.status === "pending").length,
+      absences_pending: this.absenceList.filter((a) => a.status === "pending").length,
       exemptions_urgent: inK.filter((e) => e.status === "pending" && e.is_urgent).length,
       exemptions_by_soldiers: inK.filter((e) => e.status === "pending" && e.source === "soldier").length,
       callups_reserve: 0, callups_special: 0, manual_changes: 0, swaps: 0,
@@ -2074,7 +2083,7 @@ export class DemoApi implements Api {
     if (!this.demoOpen(from)) throw new Error("איסוף האילוצים למחזור הזה נסגר. לשינוי פנה לאחראי השיבוצים");
     const end = new Date(Date.parse(to) + 86_400_000).toISOString().slice(0, 10);
     this.absenceList.push({ id: `ab${Date.now()}`, soldier_id: this.mySoldier()!, absence_type_id: typeId, starts_at: `${from}T00:00:00+02:00`,
-      ends_at: `${end}T00:00:00+02:00`, status: "active", cancel_reason: null, reason: why, received_via: "system" });
+      ends_at: `${end}T00:00:00+02:00`, status: needsApproval(from, to, tp) ? "pending" : "active", cancel_reason: null, reason: why, received_via: "system" });
   }
 
   async cancelMyAbsence(id: string) {

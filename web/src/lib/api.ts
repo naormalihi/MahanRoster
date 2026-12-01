@@ -1,6 +1,11 @@
 import type { UnitKpis } from "./dashboard";
 import type { NaatBoard, NaatInput } from "./naat";
-import type { FrameRotaInput, FrameRotasAdmin, FrameRotaStatus, MyFrameRota } from "./frameRota";
+import type {
+  FrameRotaInput,
+  FrameRotasAdmin,
+  FrameRotaStatus,
+  MyFrameRota,
+} from "./frameRota";
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
@@ -18,7 +23,16 @@ import type { ScoringRules } from "./scoringRules";
  * (in-memory fictitious unit, for previews and screenshots without a backend).
  */
 
-import type { CalendarDay, DayTypeRef, Population, ScoreMultiplier, ScoreMultiplierInput, ScoringSettings, TaskType, TaskTypeInput } from "./catalog";
+import type {
+  CalendarDay,
+  DayTypeRef,
+  Population,
+  ScoreMultiplier,
+  ScoreMultiplierInput,
+  ScoringSettings,
+  TaskType,
+  TaskTypeInput,
+} from "./catalog";
 import type {
   Absence,
   AbsenceInput,
@@ -36,16 +50,45 @@ import type {
 } from "./cycles";
 import type { AppNotification } from "./notifications";
 import type { UnitDashboard } from "./dashboard";
-import type { InputOptions, MyDuty, MyRequests, MyScore, SoldierAccount, UnackedDuty } from "./me";
-import type { Alias, NewSlot, RankRef, SlotDraft, SlotRow } from "./baseSchedule";
+import type {
+  InputOptions,
+  MyDuty,
+  MyRequests,
+  MyScore,
+  SoldierAccount,
+  UnackedDuty,
+} from "./me";
+import type {
+  Alias,
+  NewSlot,
+  RankRef,
+  SlotDraft,
+  SlotRow,
+} from "./baseSchedule";
 import type { AppUser, CreatableRole } from "./users";
 import type { Candidate, DraftAssignment, Role as DraftRole } from "./draft";
 import type { ScheduleJob } from "./schedule";
-import type { DailyAvailability, PotentialCell, SnapshotSoldier } from "./potential";
+import type {
+  DailyAvailability,
+  PotentialCell,
+  SnapshotSoldier,
+} from "./potential";
 import type { ExistingSoldier, RosterPlan } from "./roster";
-import type { LoadRoleRef, SoldierDetail, SoldierLoadRole, SoldierPatch } from "./soldiers";
+import type {
+  LoadRoleRef,
+  SoldierDetail,
+  SoldierLoadRole,
+  SoldierPatch,
+} from "./soldiers";
 
-export type Role = "coordinator" | "deputy" | "viewer" | "gaf_commander" | "gaf_rep" | "unit_commander" | "soldier";
+export type Role =
+  | "coordinator"
+  | "deputy"
+  | "viewer"
+  | "gaf_commander"
+  | "gaf_rep"
+  | "unit_commander"
+  | "soldier";
 
 export interface Me {
   userId: string;
@@ -72,17 +115,26 @@ export interface Me {
   } | null;
 }
 
-export const isStaff = (me: Me | null) => !!me && (me.roles.includes("coordinator") || me.roles.includes("deputy"));
+export const isStaff = (me: Me | null) =>
+  !!me && (me.roles.includes("coordinator") || me.roles.includes("deputy"));
 /** Gaf commanders: read-only access to the whole unit. */
-export const isCommander = (me: Me | null) => !!me && (me.roles.includes("gaf_commander") || me.roles.includes("unit_commander"));
+export const isCommander = (me: Me | null) =>
+  !!me &&
+  (me.roles.includes("gaf_commander") || me.roles.includes("unit_commander"));
 /** The unit commander (version 2.0, stage 2.6): reads everything, and has the dashboard as his home. */
-export const isUnitCommander = (me: Me | null) => !!me && me.roles.includes("unit_commander");
+export const isUnitCommander = (me: Me | null) =>
+  !!me && me.roles.includes("unit_commander");
 /** A gaf commander who is not staff or the unit commander: "נתוני המסגרת" is his home (2.71). */
-export const isFrameCommander = (me: Me | null) => !!me && me.roles.includes("gaf_commander") && !isStaff(me) && !isUnitCommander(me);
+export const isFrameCommander = (me: Me | null) =>
+  !!me &&
+  me.roles.includes("gaf_commander") &&
+  !isStaff(me) &&
+  !isUnitCommander(me);
 /** Sees the planning screens (staff edit, commanders only read). */
 export const canRead = (me: Me | null) => isStaff(me) || isCommander(me);
 /** A soldier with his own account (version 2.1): his duties and the published board. */
-export const isSoldier = (me: Me | null) => !!me && me.roles.includes("soldier");
+export const isSoldier = (me: Me | null) =>
+  !!me && me.roles.includes("soldier");
 
 export interface MfaState {
   /** signed in with password only, and a TOTP factor exists */
@@ -143,7 +195,17 @@ export interface SlotPerson {
   is_surprise?: boolean; // put on it less than the notice hours before it starts (הקפצה)
 }
 export interface SlotPeople {
-  slot: { id: string; cycle_id: string; starts_at: string; ends_at: string; task_name: string; published: boolean; fixed_points?: number | null; special_name?: string | null; note?: string | null };
+  slot: {
+    id: string;
+    cycle_id: string;
+    starts_at: string;
+    ends_at: string;
+    task_name: string;
+    published: boolean;
+    fixed_points?: number | null;
+    special_name?: string | null;
+    note?: string | null;
+  };
   people: SlotPerson[];
 }
 
@@ -215,7 +277,12 @@ export interface Api {
   feedbackNewCount(): Promise<number>;
   /** "מסמך האפיון" – staff and commanders (gaf and unit); null in the demo */
   specDocument(): Promise<SpecDocument | null>;
-  updateFeedback(id: string, status: FeedbackStatus, note: string | null, reply: string | null): Promise<void>;
+  updateFeedback(
+    id: string,
+    status: FeedbackStatus,
+    note: string | null,
+    reply: string | null,
+  ): Promise<void>;
   setMyRequestAlerts(on: boolean): Promise<void>;
   /** נתוני היחידה: the managers' tiles */
   /** mine: a gaf commander's own people ("נתוני המסגרת") */
@@ -227,7 +294,9 @@ export interface Api {
   /** "למי לפנות": up to two of אחראי השיבוצים / מ"מ and the commander of my gaf, as אחראי השיבוצים chose */
   myContacts(): Promise<MyContact[]>;
   soldierContactsList(): Promise<ContactEntry[]>;
-  setSoldierContacts(list: { user_id: string; display_name: string; phone: string | null }[]): Promise<void>;
+  setSoldierContacts(
+    list: { user_id: string; display_name: string; phone: string | null }[],
+  ): Promise<void>;
   unitKeyCheck(): Promise<string | null>;
   /** one soldier by hand (the employee number already hashed); an existing one is reported, not duplicated */
   addSoldier(row: AddSoldierRow): Promise<AddSoldierResult>;
@@ -235,16 +304,28 @@ export interface Api {
   /** inactive from a day; his live duties from it are dropped (slots to fill). Returns how many. */
   removeFromUnit(soldierId: string, fromDay: string): Promise<number>;
   /** "הוצאה מהיחידה" for several employees; an inactive one is skipped */
-  removeFromUnitMany(soldierIds: string[], fromDay: string): Promise<{ removed: number; duties_dropped: number }>;
+  removeFromUnitMany(
+    soldierIds: string[],
+    fromDay: string,
+  ): Promise<{ removed: number; duties_dropped: number }>;
   /** "מחיקה לצמיתות": one with duties on a published board is kept (blocked) */
-  deleteSoldiers(soldierIds: string[]): Promise<{ deleted: number; accounts: number; blocked: { id: string; name: string }[] }>;
+  deleteSoldiers(
+    soldierIds: string[],
+  ): Promise<{
+    deleted: number;
+    accounts: number;
+    blocked: { id: string; name: string }[];
+  }>;
   futureDuties(soldierId: string, fromDay: string): Promise<number>;
   setUnitKeyCheck(value: string): Promise<void>;
   /** "מסגרות לטעינה": the frameworks chosen at the last personnel load (null = never chosen) */
   rosterFrameworks(): Promise<FrameworkSelection | null>;
   setRosterFrameworks(sel: FrameworkSelection): Promise<void>;
   /** A forgotten unit key: moves the approved soldiers to keys made with the new one, and stores its fingerprint. */
-  rekeySoldiers(pairs: { id: string; key: string }[], check: string): Promise<number>;
+  rekeySoldiers(
+    pairs: { id: string; key: string }[],
+    check: string,
+  ): Promise<number>;
   /** The people of a published duty with their assignment ids (staff). */
   slotPeople(slotId: string): Promise<SlotPeople | null>;
   /** Undoes a reserve activation while the duty has not started. */
@@ -259,11 +340,17 @@ export interface Api {
   soldierDetails(): Promise<SoldierDetail[]>;
   updateSoldiers(ids: string[], patch: SoldierPatch): Promise<void>;
   loadRoles(): Promise<LoadRoleRef[]>;
-  saveLoadRole(id: string | null, role: { name: string; factor: number }): Promise<void>;
+  saveLoadRole(
+    id: string | null,
+    role: { name: string; factor: number },
+  ): Promise<void>;
   /** Only a role no soldier has. */
   deleteLoadRole(id: string): Promise<void>;
   /** Replace the soldier's load-role periods with the given list. */
-  setSoldierLoadRoles(soldierId: string, roles: Omit<SoldierLoadRole, "name" | "factor">[]): Promise<void>;
+  setSoldierLoadRoles(
+    soldierId: string,
+    roles: Omit<SoldierLoadRole, "name" | "factor">[],
+  ): Promise<void>;
   /** The frameworks whose employees a gaf commander updates (phone, range, relief roles, join codes). */
   myCommandedGafs(): Promise<string[]>;
   /** Whether the tour opens by itself now (first three sign-ins, not dismissed); counts the opening. */
@@ -272,12 +359,23 @@ export interface Api {
   tourDismiss(): Promise<void>;
   /** Hand corrections of the score (staff): all, or one employee's. */
   scoreCorrections(soldierId?: string): Promise<ScoreCorrection[]>;
-  addScoreCorrection(soldierId: string, cycleId: string, points: number, reason: string): Promise<void>;
+  addScoreCorrection(
+    soldierId: string,
+    cycleId: string,
+    points: number,
+    reason: string,
+  ): Promise<void>;
   deleteScoreCorrection(id: string): Promise<void>;
   /** Phone and/or range date – staff, or a gaf commander for his own people. A field left out stays. */
-  updateSoldiersAdmin(ids: string[], patch: { phone?: string | null; range_valid_until?: string | null }): Promise<void>;
+  updateSoldiersAdmin(
+    ids: string[],
+    patch: { phone?: string | null; range_valid_until?: string | null },
+  ): Promise<void>;
   /** Relief roles – staff, or a gaf commander for his own people (אחראי השיבוצים is told). */
-  setSoldierLoadRolesAdmin(soldierId: string, roles: Omit<SoldierLoadRole, "name" | "factor">[]): Promise<void>;
+  setSoldierLoadRolesAdmin(
+    soldierId: string,
+    roles: Omit<SoldierLoadRole, "name" | "factor">[],
+  ): Promise<void>;
   // settings screen
   taskTypes(): Promise<TaskType[]>;
   /** Create (id null) or update a duty type. */
@@ -291,7 +389,10 @@ export interface Api {
   scoringSettings(): Promise<ScoringSettings>;
   saveScoringSettings(s: ScoringSettings): Promise<void>;
   scoreMultipliers(): Promise<ScoreMultiplier[]>;
-  saveScoreMultiplier(id: string | null, m: ScoreMultiplierInput): Promise<void>;
+  saveScoreMultiplier(
+    id: string | null,
+    m: ScoreMultiplierInput,
+  ): Promise<void>;
   deleteScoreMultiplier(id: string): Promise<void>;
   dayTypes(): Promise<DayTypeRef[]>;
   /** A new calendar day type (e.g. "כוננות מוגברת"); returns its code. */
@@ -335,7 +436,11 @@ export interface Api {
   saveFrameRota(r: FrameRotaInput): Promise<string>;
   deleteFrameRota(id: string): Promise<void>;
   /** gafId null: back to the order */
-  overrideFrameRota(rotaId: string, month: string, gafId: string | null): Promise<void>;
+  overrideFrameRota(
+    rotaId: string,
+    month: string,
+    gafId: string | null,
+  ): Promise<void>;
   myFrameRotas(): Promise<MyFrameRota[]>;
   /** "לוח האחראים": everyone reads; אחראי השיבוצים and מפקד היחידה replace the list */
   naatBoard(): Promise<NaatBoard>;
@@ -352,6 +457,8 @@ export interface Api {
   absences(fromIso: string, toIso: string): Promise<Absence[]>;
   addAbsences(rows: AbsenceInput[]): Promise<void>;
   cancelAbsence(id: string, reason: string): Promise<void>;
+  /** A pending absence (over the cap, 2.91): approve, or reject with a reason. */
+  decideAbsence(id: string, approve: boolean, reason?: string): Promise<void>;
   dateBlocks(fromIso: string, toIso: string): Promise<DateBlock[]>;
   addDateBlocks(rows: DateBlockInput[], cycleId: string | null): Promise<void>;
   cancelDateBlock(id: string): Promise<void>;
@@ -364,13 +471,27 @@ export interface Api {
   /** draft checks (2.90): assignments the rules no longer allow, with the reasons */
   draftInvalid(cycleId: string): Promise<InvalidAssignment[]>;
   /** why a cell is a fraction: the missing days, cause by cause */
-  potentialCellWhy(cycleId: string, soldierId: string, taskTypeId: string): Promise<PotentialWhy[]>;
+  potentialCellWhy(
+    cycleId: string,
+    soldierId: string,
+    taskTypeId: string,
+  ): Promise<PotentialWhy[]>;
   potentialDaily(cycleId: string): Promise<DailyAvailability[]>;
   snapshotSoldiers(cycleId: string): Promise<SnapshotSoldier[]>;
   /** The last duty on a holiday (or its eve) per soldier since a date, in published cycles. */
   recentHolidayDuties(sinceIso: string): Promise<HolidayDuty[]>;
-  setPotentialOverride(cycleId: string, soldierId: string, categoryId: string, value: number, reason: string): Promise<void>;
-  clearPotentialOverride(cycleId: string, soldierId: string, categoryId: string): Promise<void>;
+  setPotentialOverride(
+    cycleId: string,
+    soldierId: string,
+    categoryId: string,
+    value: number,
+    reason: string,
+  ): Promise<void>;
+  clearPotentialOverride(
+    cycleId: string,
+    soldierId: string,
+    categoryId: string,
+  ): Promise<void>;
   // base schedule
   rankRefs(): Promise<RankRef[]>;
   taskTypeAliases(): Promise<Alias[]>;
@@ -378,51 +499,92 @@ export interface Api {
   deleteTaskTypeAlias(alias: string): Promise<void>;
   cycleSlots(cycleId: string): Promise<SlotRow[]>;
   /** Insert the slots; with replace, first delete the cycle's slots that have no real assignments. */
-  importSlots(cycleId: string, slots: SlotDraft[], replace: boolean, fileName: string): Promise<{ inserted: number; deleted: number }>;
+  importSlots(
+    cycleId: string,
+    slots: SlotDraft[],
+    replace: boolean,
+    fileName: string,
+  ): Promise<{ inserted: number; deleted: number }>;
   deleteSlots(ids: string[]): Promise<void>;
   // scheduling runs
   scheduleJobs(cycleId: string): Promise<ScheduleJob[]>;
   /** "stability" keeps every published assignment and fills the rest (e.g. duties added after publishing). */
   /** "update" starts from the current draft: keeps it where it holds, repairs the rest, balances. */
-  requestSchedule(cycleId: string, kind?: "full" | "stability" | "update"): Promise<string>;
+  requestSchedule(
+    cycleId: string,
+    kind?: "full" | "stability" | "update",
+  ): Promise<string>;
   /** A duty added by hand to a cycle (after publishing: then filled by a stability run). */
   addSlot(cycleId: string, slot: NewSlot): Promise<void>;
   /** The duty's note (≤ 300); on a published board its holders are told. Staff. */
   setSlotNote(slotId: string, note: string | null): Promise<void>;
   /** Renames a special call-up or changes its points (before it starts); re-scores who is on it. */
-  updateSpecialSlot(slotId: string, name: string, points: number): Promise<void>;
+  updateSpecialSlot(
+    slotId: string,
+    name: string,
+    points: number,
+  ): Promise<void>;
   /** Approve the engine's draft for duties added after publishing; the cycle stays published. */
   publishAdditions(cycleId: string): Promise<number>;
   /**
    * The reserve takes over a published duty: from its start (the performer is dropped) or from
    * day unit fromUnit of a multi-day duty (each keeps the points of their days).
    */
-  activateReserve(reserveId: string, fromUnit: number, performerId: string | null, note: string | null): Promise<void>;
+  activateReserve(
+    reserveId: string,
+    fromUnit: number,
+    performerId: string | null,
+    note: string | null,
+  ): Promise<void>;
   redispatchSchedule(jobId: string): Promise<string>;
   cancelScheduleJob(jobId: string): Promise<void>;
   dispatchConfigured(): Promise<boolean>;
-  dispatchResponse(jobId: string): Promise<{ status_code: number | null; error: string | null; body: string | null } | null>;
+  dispatchResponse(
+    jobId: string,
+  ): Promise<{
+    status_code: number | null;
+    error: string | null;
+    body: string | null;
+  } | null>;
   // draft editor
   draftAssignments(cycleId: string): Promise<DraftAssignment[]>;
   slotCandidates(slotId: string): Promise<Candidate[]>;
   /** a qualifying duty (ממלכ"ת יום): who has priority for it – empty for any other duty */
   qualifyingPriority(slotId: string): Promise<string[]>;
-  manualAssign(slotId: string, role: DraftRole, soldierId: string, replaceId: string | null, reason: string): Promise<string>;
+  manualAssign(
+    slotId: string,
+    role: DraftRole,
+    soldierId: string,
+    replaceId: string | null,
+    reason: string,
+  ): Promise<string>;
   /** Staffs a waiting duty of a published cycle straight onto the board (reason when a rule is broken). */
-  assignPublished(slotId: string, role: DraftRole, soldierId: string, reason: string | null): Promise<string>;
+  assignPublished(
+    slotId: string,
+    role: DraftRole,
+    soldierId: string,
+    reason: string | null,
+  ): Promise<string>;
   removeAssignment(assignmentId: string, reason: string): Promise<void>;
   publishCycle(cycleId: string): Promise<number>;
   /** Back to draft; only before the cycle starts, by the coordinator. */
   unpublishCycle(cycleId: string): Promise<number>;
   // version 2.1 – soldier accounts
   /** One-time join codes for the soldiers (active, no account yet); each code is returned once. */
-  createSoldierInvites(soldierIds: string[], days: number): Promise<{ soldier_id: string; code: string }[]>;
+  createSoldierInvites(
+    soldierIds: string[],
+    days: number,
+  ): Promise<{ soldier_id: string; code: string }[]>;
   /** the newest codes of these soldiers were handed out (WhatsApp, print) */
   markInvitesSent(soldierIds: string[]): Promise<void>;
   revokeSoldierInvites(soldierIds: string[]): Promise<number>;
   soldierAccounts(): Promise<SoldierAccount[]>;
   /** The join screen, before signing in: returns the username. */
-  redeemInvite(code: string, username: string, password: string): Promise<string>;
+  redeemInvite(
+    code: string,
+    username: string,
+    password: string,
+  ): Promise<string>;
   myDuties(): Promise<MyDuty[]>;
   myScores(): Promise<MyScore[]>;
   /** "ראיתי" on duties of mine; returns how many were marked */
@@ -432,13 +594,24 @@ export interface Api {
   /** duties of the coming hours not acknowledged yet (a gaf commander: his gaf) */
   unackedDuties(hours?: number): Promise<UnackedDuty[]>;
   /** the WhatsApp message about one duty (assignment) or all his coming duties in a cycle; a fresh join code if he has no account */
-  dutyMessage(q: { soldierId?: string; assignmentId?: string; cycleId?: string }): Promise<DutyMessage>;
+  dutyMessage(q: {
+    soldierId?: string;
+    assignmentId?: string;
+    cycleId?: string;
+  }): Promise<DutyMessage>;
   /** after publishing: soldiers with duties in the cycle and no account */
   noAccountDuties(cycleId: string): Promise<NoAccountRow[]>;
   /** swaps between soldiers: whom I can give a duty of mine to, or trade it with */
   swapOptions(assignmentId: string): Promise<SwapOptions>;
-  requestSwap(assignmentId: string, targetSoldierId: string, counterAssignmentId?: string | null): Promise<string>;
-  answerSwap(requestId: string, accept: boolean): Promise<{ status: string; reason?: string }>;
+  requestSwap(
+    assignmentId: string,
+    targetSoldierId: string,
+    counterAssignmentId?: string | null,
+  ): Promise<string>;
+  answerSwap(
+    requestId: string,
+    accept: boolean,
+  ): Promise<{ status: string; reason?: string }>;
   cancelSwap(requestId: string): Promise<void>;
   mySwaps(): Promise<MySwap[]>;
   /** for אחראי השיבוצים and commanders: the swaps of the last weeks */
@@ -448,14 +621,27 @@ export interface Api {
   // stage 2.2 – the soldier's own constraints
   myInputOptions(): Promise<InputOptions>;
   myRequests(): Promise<MyRequests>;
-  submitExemption(typeId: string, from: string, to: string, taskTypeIds?: string[]): Promise<void>;
+  submitExemption(
+    typeId: string,
+    from: string,
+    to: string,
+    taskTypeIds?: string[],
+  ): Promise<void>;
   /** הפרטים שלי (null: not an employee) */
   myProfile(): Promise<MyProfile | null>;
   /** "לא נכון?" – to staff */
-  requestProfileFix(field: string, current: string | null, text: string): Promise<void>;
+  requestProfileFix(
+    field: string,
+    current: string | null,
+    text: string,
+  ): Promise<void>;
   /** staff: open fix requests (all, or one employee's) */
   profileFixes(soldierId?: string): Promise<StaffFixRequest[]>;
-  handleProfileFix(id: string, status: "fixed" | "dismissed", reply: string): Promise<void>;
+  handleProfileFix(
+    id: string,
+    status: "fixed" | "dismissed",
+    reply: string,
+  ): Promise<void>;
   /** מטווח: the employee's validity and the next planned range (null: not an employee) */
   myRange(): Promise<MyRange | null>;
   /** the date of the last range; returns the new validity */
@@ -467,7 +653,12 @@ export interface Api {
   withdrawMyExemption(id: string): Promise<void>;
   addMyDateBlock(day: string, reason: string): Promise<void>;
   cancelMyDateBlock(id: string): Promise<void>;
-  addMyAbsence(typeId: string, from: string, to: string, reason?: string): Promise<void>;
+  addMyAbsence(
+    typeId: string,
+    from: string,
+    to: string,
+    reason?: string,
+  ): Promise<void>;
   cancelMyAbsence(id: string): Promise<void>;
   // stage 2.6 – the unit commander's dashboard
   unitDashboard(mine?: boolean): Promise<UnitDashboard>;
@@ -476,12 +667,21 @@ export interface Api {
   markNotificationsRead(ids: string[] | null): Promise<void>;
   ackNotification(id: string): Promise<void>;
   vapidPublicKey(): Promise<string | null>;
-  savePushSubscription(s: { endpoint: string; p256dh: string; auth: string }): Promise<void>;
+  savePushSubscription(s: {
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }): Promise<void>;
   deletePushSubscription(endpoint: string): Promise<void>;
 
   listUsers(): Promise<AppUser[]>;
   /** A gaf-commander account with a temporary password, linked to a soldier record. */
-  createUser(username: string, password: string, soldierId: string | null, role?: CreatableRole): Promise<string>;
+  createUser(
+    username: string,
+    password: string,
+    soldierId: string | null,
+    role?: CreatableRole,
+  ): Promise<string>;
   resetUserPassword(userId: string, password: string): Promise<void>;
   /** removes a user's two-step login and signs him out; he sets it up again on his next sign-in */
   resetUserMfa(userId: string): Promise<void>;
@@ -511,8 +711,10 @@ export const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
 export function passwordProblems(pw: string, username: string): string | null {
   if (pw.length < 10) return "לפחות 10 תווים";
-  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "צריכה לכלול אותיות וספרות";
-  if (pw.toLowerCase().includes(username.toLowerCase())) return "אסור שתכיל את שם המשתמש";
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw))
+    return "צריכה לכלול אותיות וספרות";
+  if (pw.toLowerCase().includes(username.toLowerCase()))
+    return "אסור שתכיל את שם המשתמש";
   return null;
 }
 
@@ -527,9 +729,14 @@ export async function getApi(): Promise<Api> {
   } else {
     // A production build without its settings must fail loudly, not fall back to fake data.
     if (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY)
-      throw new Error("ההגדרות VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY חסרות בבנייה");
+      throw new Error(
+        "ההגדרות VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY חסרות בבנייה",
+      );
     const { SupabaseApi } = await import("./supabaseApi");
-    instance = new SupabaseApi(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY);
+    instance = new SupabaseApi(
+      env.VITE_SUPABASE_URL,
+      env.VITE_SUPABASE_ANON_KEY,
+    );
   }
   return instance;
 }

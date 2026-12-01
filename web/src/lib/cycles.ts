@@ -19,25 +19,68 @@ export type CycleStatus =
   | "closed";
 
 export const STAGES: { status: CycleStatus; label: string; hint: string }[] = [
-  { status: "draft", label: "הקמת המחזור", hint: "המחזור נוצר. קובעים תאריכים ומועד סגירת אילוצים." },
-  { status: "loading", label: "טעינת כוח אדם", hint: "טוענים את קובץ כוח האדם העדכני ובודקים את רשימת העובדים." },
-  { status: "collecting", label: "אילוצים: איסוף", hint: "מזינים פטורים, היעדרויות וחסימות שהגיעו מהמסגרות, עד מועד הסגירה." },
-  { status: "approving", label: "אילוצים: אישור פטורים", hint: "בודקים אסמכתאות ומאשרים או דוחים כל פטור." },
-  { status: "potential", label: "פוטנציאל", hint: "מפיקים את מטריצת הפוטנציאל ושולחים לבסיס." },
-  { status: "slots", label: "טעינת לוח משימות", hint: "טוענים את קובץ המשימות שהגיע מהבסיס." },
-  { status: "scheduling", label: "שיבוץ: הרצה", hint: "מריצים את מנוע השיבוץ." },
-  { status: "review", label: "שיבוץ: טיוטה", hint: "בודקים את הטיוטה, מתקנים ידנית, אוספים הערות מהמסגרות ומפרסמים." },
-  { status: "published", label: "תפעול", hint: "הלוח פורסם. מכאן: משימות חדשות, הקפצות והפעלת עתודות." },
+  {
+    status: "draft",
+    label: "הקמת המחזור",
+    hint: "המחזור נוצר. קובעים תאריכים ומועד סגירת אילוצים.",
+  },
+  {
+    status: "loading",
+    label: "טעינת כוח אדם",
+    hint: "טוענים את קובץ כוח האדם העדכני ובודקים את רשימת העובדים.",
+  },
+  {
+    status: "collecting",
+    label: "אילוצים: איסוף",
+    hint: "מזינים פטורים, היעדרויות וחסימות שהגיעו מהמסגרות, עד מועד הסגירה.",
+  },
+  {
+    status: "approving",
+    label: "אילוצים: אישור פטורים",
+    hint: "בודקים אסמכתאות ומאשרים או דוחים כל פטור.",
+  },
+  {
+    status: "potential",
+    label: "פוטנציאל",
+    hint: "מפיקים את מטריצת הפוטנציאל ושולחים לבסיס.",
+  },
+  {
+    status: "slots",
+    label: "טעינת לוח משימות",
+    hint: "טוענים את קובץ המשימות שהגיע מהבסיס.",
+  },
+  {
+    status: "scheduling",
+    label: "שיבוץ: הרצה",
+    hint: "מריצים את מנוע השיבוץ.",
+  },
+  {
+    status: "review",
+    label: "שיבוץ: טיוטה",
+    hint: "בודקים את הטיוטה, מתקנים ידנית, אוספים הערות מהמסגרות ומפרסמים.",
+  },
+  {
+    status: "published",
+    label: "תפעול",
+    hint: "הלוח פורסם. מכאן: משימות חדשות, הקפצות והפעלת עתודות.",
+  },
   { status: "closed", label: "סגור", hint: "המחזור הסתיים." },
 ];
 
-export const stageIndex = (s: CycleStatus) => STAGES.findIndex((x) => x.status === s);
+export const stageIndex = (s: CycleStatus) =>
+  STAGES.findIndex((x) => x.status === s);
 /** The screen each stage is worked on – every step of the stepper opens it. */
-export const STAGE_SCREEN: Record<CycleStatus, { staff: string; reader: string }> = {
+export const STAGE_SCREEN: Record<
+  CycleStatus,
+  { staff: string; reader: string }
+> = {
   draft: { staff: "/cycles", reader: "/cycle" },
   loading: { staff: "/soldiers/import", reader: "/soldiers" },
   collecting: { staff: "/cycle/constraints", reader: "/cycle/constraints" },
-  approving: { staff: "/cycle/constraints?tab=exemptions&status=pending", reader: "/cycle/constraints?tab=exemptions" },
+  approving: {
+    staff: "/cycle/constraints?tab=exemptions&status=pending",
+    reader: "/cycle/constraints?tab=exemptions",
+  },
   potential: { staff: "/cycle/potential", reader: "/cycle/potential" },
   slots: { staff: "/cycle/slots", reader: "/cycle/slots" },
   scheduling: { staff: "/cycle/schedule", reader: "/cycle/schedule" },
@@ -63,12 +106,18 @@ export interface Cycle {
 
 /** A cycle may go to the archive once it is published (or closed) and over. */
 export const canArchive = (c: Cycle, today: string) =>
-  !c.archived_at && (c.status === "published" || c.status === "closed") && c.end_date < today;
+  !c.archived_at &&
+  (c.status === "published" || c.status === "closed") &&
+  c.end_date < today;
 
 /** It goes by itself a year after it ends. */
-export const autoArchiveDay = (c: Pick<Cycle, "end_date">) => addDaysIso(addMonthsIso(c.end_date, 12), 1);
+export const autoArchiveDay = (c: Pick<Cycle, "end_date">) =>
+  addDaysIso(addMonthsIso(c.end_date, 12), 1);
 
-export type CycleInput = Pick<Cycle, "name" | "start_date" | "end_date" | "exemption_deadline">;
+export type CycleInput = Pick<
+  Cycle,
+  "name" | "start_date" | "end_date" | "exemption_deadline"
+>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const isoDate = (y: number, m: number, d: number) => {
@@ -84,45 +133,91 @@ export const addMonthsIso = (iso: string, n: number) => {
   return isoDate(y, m + n, d);
 };
 
-const HEB_MONTH = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
+const HEB_MONTH = [
+  "ינואר",
+  "פברואר",
+  "מרץ",
+  "אפריל",
+  "מאי",
+  "יוני",
+  "יולי",
+  "אוגוסט",
+  "ספטמבר",
+  "אוקטובר",
+  "נובמבר",
+  "דצמבר",
+];
 
 /** Next cycle: starts the day after the last one ends (or the first of next month), six months long. */
-export function suggestCycle(existing: Pick<Cycle, "end_date">[], today: string, months = 6, deadlineDays = 40): CycleInput {
-  const last = existing.map((c) => c.end_date).sort().at(-1);
+export function suggestCycle(
+  existing: Pick<Cycle, "end_date">[],
+  today: string,
+  months = 6,
+  deadlineDays = 40,
+): CycleInput {
+  const last = existing
+    .map((c) => c.end_date)
+    .sort()
+    .at(-1);
   const [ty, tm] = today.split("-").map(Number);
-  const start = last && last >= today ? addDaysIso(last, 1) : isoDate(ty, tm + 1, 1);
+  const start =
+    last && last >= today ? addDaysIso(last, 1) : isoDate(ty, tm + 1, 1);
   const end = addDaysIso(addMonthsIso(start, months), -1);
   const [sy, sm] = start.split("-").map(Number);
   const [ey, em] = end.split("-").map(Number);
-  const name = sy === ey ? `${HEB_MONTH[sm - 1]}–${HEB_MONTH[em - 1]} ${sy}` : `${HEB_MONTH[sm - 1]} ${sy} – ${HEB_MONTH[em - 1]} ${ey}`;
-  return { name, start_date: start, end_date: end, exemption_deadline: endOfDay(addDaysIso(start, -deadlineDays)) };
+  const name =
+    sy === ey
+      ? `${HEB_MONTH[sm - 1]}–${HEB_MONTH[em - 1]} ${sy}`
+      : `${HEB_MONTH[sm - 1]} ${sy} – ${HEB_MONTH[em - 1]} ${ey}`;
+  return {
+    name,
+    start_date: start,
+    end_date: end,
+    exemption_deadline: endOfDay(addDaysIso(start, -deadlineDays)),
+  };
 }
 
-export function cycleProblems(c: CycleInput, others: Cycle[], selfId?: string): string[] {
+export function cycleProblems(
+  c: CycleInput,
+  others: Cycle[],
+  selfId?: string,
+): string[] {
   const p: string[] = [];
   if (!c.name.trim()) p.push("חסר שם");
   if (!c.start_date || !c.end_date) p.push("חסרים תאריכים");
-  else if (c.end_date <= c.start_date) p.push("תאריך הסיום חייב להיות אחרי תאריך ההתחלה");
+  else if (c.end_date <= c.start_date)
+    p.push("תאריך הסיום חייב להיות אחרי תאריך ההתחלה");
   else {
-    const clash = others.find((o) => o.id !== selfId && o.start_date <= c.end_date && o.end_date >= c.start_date);
+    const clash = others.find(
+      (o) =>
+        o.id !== selfId &&
+        o.start_date <= c.end_date &&
+        o.end_date >= c.start_date,
+    );
     if (clash) p.push(`חופף למחזור "${clash.name}"`);
   }
   return p;
 }
 
 /** The cycle running on a day, else the next one to start, else the latest. */
-export function currentCycle<T extends Pick<Cycle, "start_date" | "end_date" | "status">>(cycles: T[], today: string): T | null {
+export function currentCycle<
+  T extends Pick<Cycle, "start_date" | "end_date" | "status">,
+>(cycles: T[], today: string): T | null {
   const open = cycles.filter((c) => c.status !== "closed");
   return (
     open.find((c) => c.start_date <= today && c.end_date >= today) ??
-    open.filter((c) => c.start_date > today).sort((a, b) => a.start_date.localeCompare(b.start_date))[0] ??
+    open
+      .filter((c) => c.start_date > today)
+      .sort((a, b) => a.start_date.localeCompare(b.start_date))[0] ??
     [...cycles].sort((a, b) => b.start_date.localeCompare(a.start_date))[0] ??
     null
   );
 }
 
 /** The cycle being prepared (not yet published), earliest first; else the current one. */
-export function planningCycle<T extends Pick<Cycle, "start_date" | "end_date" | "status">>(cycles: T[], today: string): T | null {
+export function planningCycle<
+  T extends Pick<Cycle, "start_date" | "end_date" | "status">,
+>(cycles: T[], today: string): T | null {
   const preparing = cycles
     .filter((c) => stageIndex(c.status) < stageIndex("published"))
     .sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
@@ -135,7 +230,10 @@ export function planningCycle<T extends Pick<Cycle, "start_date" | "end_date" | 
 
 /** UTC offset of the unit's time zone at a given instant, e.g. "+03:00". */
 function offsetAt(instant: Date): string {
-  const part = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "longOffset" })
+  const part = new Intl.DateTimeFormat("en-US", {
+    timeZone: TZ,
+    timeZoneName: "longOffset",
+  })
     .formatToParts(instant)
     .find((p) => p.type === "timeZoneName")!.value; // "GMT+03:00" or "GMT"
   return part === "GMT" ? "+00:00" : part.slice(3);
@@ -161,8 +259,10 @@ export function localMidnight(day: string): string {
 // Constraints
 // ---------------------------------------------------------------------------
 
-export type RequestStatus = "pending" | "approved" | "rejected" | "expired" | "cancelled";
-export type ReceivedVia = "in_person" | "phone" | "message" | "excel" | "system";
+export type RequestStatus =
+  "pending" | "approved" | "rejected" | "expired" | "cancelled";
+export type ReceivedVia =
+  "in_person" | "phone" | "message" | "excel" | "system";
 
 export const STATUS_LABEL: Record<RequestStatus, string> = {
   pending: "ממתין",
@@ -216,8 +316,11 @@ export interface Exemption {
 
 /** A פטור חלקי saved before 2.60 without its duties – it excludes every duty. */
 export function missingDutyList(e: Exemption, types: ExemptionType[]): boolean {
-  return (e.status === "pending" || e.status === "approved") && !e.excluded_task_type_ids?.length &&
-    !!types.find((t) => t.id === e.exemption_type_id)?.requires_duty_list;
+  return (
+    (e.status === "pending" || e.status === "approved") &&
+    !e.excluded_task_type_ids?.length &&
+    !!types.find((t) => t.id === e.exemption_type_id)?.requires_duty_list
+  );
 }
 
 export type ExemptionInput = Pick<
@@ -258,8 +361,16 @@ export function exemptionProblems(e: ExemptionInput): string[] {
   if (!e.exemption_type_id) p.push("בחר סוג פטור");
   if (!e.start_date || !e.end_date) p.push("חסרים תאריכים");
   else if (e.end_date < e.start_date) p.push("תאריך הסיום לפני תאריך ההתחלה");
-  if (e.restricted_hours && !/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(e.restricted_hours)) p.push("חלון שעות בתבנית 22:00-06:00");
-  if (e.kind === "partial" && !e.excluded_task_type_ids?.length && !e.restricted_hours)
+  if (
+    e.restricted_hours &&
+    !/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(e.restricted_hours)
+  )
+    p.push("חלון שעות בתבנית 22:00-06:00");
+  if (
+    e.kind === "partial" &&
+    !e.excluded_task_type_ids?.length &&
+    !e.restricted_hours
+  )
     p.push("בפטור חלקי צריך לבחור משימות או חלון שעות");
   return p;
 }
@@ -273,6 +384,8 @@ export interface AbsenceType {
   max_days?: number | null;
   /** how many of it an employee may have in a half-year ("מבחן" – 6, 2.84); null: no cap */
   max_per_cycle?: number | null;
+  /** longer than max_days is allowed with אחראי השיבוצים' approval ("אחר", 2.91) */
+  approval_over_max?: boolean;
 }
 
 export interface Absence {
@@ -281,8 +394,10 @@ export interface Absence {
   absence_type_id: string;
   starts_at: string;
   ends_at: string;
-  status: "active" | "cancelled";
+  /** pending: over the type's cap, waits for אחראי השיבוצים – the schedule ignores it (2.91) */
+  status: "active" | "pending" | "rejected" | "cancelled";
   cancel_reason: string | null;
+  decision_reason?: string | null;
   /** the employee's reason – required when the type requires it (2.76) */
   reason?: string | null;
   received_via: ReceivedVia | null;
@@ -304,8 +419,16 @@ export const absenceSpan = (a: Pick<AbsenceInput, "from" | "to">) => ({
 });
 
 /** The inclusive local days an absence covers (its end is the next midnight). */
-export function absenceDays(a: Pick<Absence, "starts_at" | "ends_at">): { from: string; to: string } {
-  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+export function absenceDays(a: Pick<Absence, "starts_at" | "ends_at">): {
+  from: string;
+  to: string;
+} {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
   const from = fmt.format(new Date(a.starts_at));
   const to = fmt.format(new Date(Date.parse(a.ends_at) - 1));
   return { from, to };
@@ -337,7 +460,12 @@ export function blockQuotaProblems(
 ): Map<number, string> {
   const count = new Map<string, number>();
   const key = (s: string, d: string) => `${s}|${d.slice(0, 7)}`;
-  for (const b of existing) if (b.status === "active") count.set(key(b.soldier_id, b.day), (count.get(key(b.soldier_id, b.day)) ?? 0) + 1);
+  for (const b of existing)
+    if (b.status === "active")
+      count.set(
+        key(b.soldier_id, b.day),
+        (count.get(key(b.soldier_id, b.day)) ?? 0) + 1,
+      );
   const out = new Map<number, string>();
   incoming.forEach((b, i) => {
     const k = key(b.soldier_id, b.day);
@@ -347,7 +475,6 @@ export function blockQuotaProblems(
   });
   return out;
 }
-
 
 // ----- automatic stages: the stage follows what was done (see migration 39) -----
 
@@ -365,15 +492,28 @@ export interface StageFacts {
   job: "queued" | "running" | "done" | "failed" | null; // the last run
 }
 
-const EARLY: CycleStatus[] = ["draft", "loading", "collecting", "approving", "potential", "slots"];
+const EARLY: CycleStatus[] = [
+  "draft",
+  "loading",
+  "collecting",
+  "approving",
+  "potential",
+  "slots",
+];
 const ddmm = (iso: string) => iso.slice(5, 10).split("-").reverse().join("/");
 
 /** The stage a cycle is in by its facts – the same rule as app.cycle_auto_status. */
-export function autoStatus(c: Cycle, f: StageFacts, now: Date, today: string): CycleStatus {
+export function autoStatus(
+  c: Cycle,
+  f: StageFacts,
+  now: Date,
+  today: string,
+): CycleStatus {
   if (c.status === "published" && c.end_date < today) return "closed";
   if (!EARLY.includes(c.status)) return c.status;
   if (!f.rosterAt) return "loading";
-  if (!c.exemption_deadline || Date.parse(c.exemption_deadline) > now.getTime()) return "collecting";
+  if (!c.exemption_deadline || Date.parse(c.exemption_deadline) > now.getTime())
+    return "collecting";
   if (f.pending > 0) return "approving";
   if (!c.potential_computed_at) return "potential";
   return "slots";
@@ -381,32 +521,79 @@ export function autoStatus(c: Cycle, f: StageFacts, now: Date, today: string): C
 
 /** Each stage with its state and a short note – the same as public.cycle_stages. */
 export function stageStates(c: Cycle, f: StageFacts, now: Date): StageState[] {
-  const closedAt = c.exemption_deadline ? Date.parse(c.exemption_deadline) : null;
+  const closedAt = c.exemption_deadline
+    ? Date.parse(c.exemption_deadline)
+    : null;
   const deadlinePassed = closedAt !== null && closedAt <= now.getTime();
   const out = c.status === "published" || c.status === "closed";
   return [
     { stage: "draft", tone: "done", note: "" },
-    { stage: "loading", tone: f.rosterAt ? "done" : "todo", note: f.rosterAt ? `נטען ${ddmm(f.rosterAt)}` : "צריך לטעון קובץ כוח אדם עדכני" },
+    {
+      stage: "loading",
+      tone: f.rosterAt ? "done" : "todo",
+      note: f.rosterAt
+        ? `נטען ${ddmm(f.rosterAt)}`
+        : "צריך לטעון קובץ כוח אדם עדכני",
+    },
     {
       stage: "collecting",
       tone: closedAt === null ? "warn" : deadlinePassed ? "done" : "todo",
-      note: closedAt === null ? "לא נקבע מועד סגירה" : `${deadlinePassed ? "נסגר" : "פתוח עד"} ${ddmm(deadlineDay(c.exemption_deadline!))}`,
+      note:
+        closedAt === null
+          ? "לא נקבע מועד סגירה"
+          : `${deadlinePassed ? "נסגר" : "פתוח עד"} ${ddmm(deadlineDay(c.exemption_deadline!))}`,
     },
-    { stage: "approving", tone: f.pending > 0 ? "warn" : deadlinePassed ? "done" : "todo", note: f.pending > 0 ? `${f.pending} ממתינים` : "אין ממתינים" },
+    {
+      stage: "approving",
+      tone: f.pending > 0 ? "warn" : deadlinePassed ? "done" : "todo",
+      note: f.pending > 0 ? `${f.pending} ממתינים` : "אין ממתינים",
+    },
     {
       stage: "potential",
       tone: c.potential_computed_at ? "done" : "todo",
-      note: c.potential_computed_at ? `חושב ${ddmm(c.potential_computed_at)}` : "לא חושב",
+      note: c.potential_computed_at
+        ? `חושב ${ddmm(c.potential_computed_at)}`
+        : "לא חושב",
     },
-    { stage: "slots", tone: f.slots > 0 ? "done" : "todo", note: f.slots > 0 ? `${f.slots} משימות` : "לא נקלט" },
+    {
+      stage: "slots",
+      tone: f.slots > 0 ? "done" : "todo",
+      note: f.slots > 0 ? `${f.slots} משימות` : "לא נקלט",
+    },
     {
       stage: "scheduling",
-      tone: f.job === "queued" || f.job === "running" ? "busy" : f.job === "done" ? "done" : f.job === "failed" ? "warn" : "todo",
-      note: f.job === "queued" || f.job === "running" ? "רץ" : f.job === "done" ? "הושלם" : f.job === "failed" ? "נכשל" : "לא הורץ",
+      tone:
+        f.job === "queued" || f.job === "running"
+          ? "busy"
+          : f.job === "done"
+            ? "done"
+            : f.job === "failed"
+              ? "warn"
+              : "todo",
+      note:
+        f.job === "queued" || f.job === "running"
+          ? "רץ"
+          : f.job === "done"
+            ? "הושלם"
+            : f.job === "failed"
+              ? "נכשל"
+              : "לא הורץ",
     },
-    { stage: "review", tone: out ? "done" : "todo", note: out ? "אושרה" : f.job === "done" ? "מחכה לבדיקה ולפרסום" : "" },
-    { stage: "published", tone: out ? "done" : "todo", note: c.published_at ? `פורסם ${ddmm(c.published_at)}` : "" },
-    { stage: "closed", tone: c.status === "closed" ? "done" : "todo", note: `אחרי ${ddmm(c.end_date)}` },
+    {
+      stage: "review",
+      tone: out ? "done" : "todo",
+      note: out ? "אושרה" : f.job === "done" ? "מחכה לבדיקה ולפרסום" : "",
+    },
+    {
+      stage: "published",
+      tone: out ? "done" : "todo",
+      note: c.published_at ? `פורסם ${ddmm(c.published_at)}` : "",
+    },
+    {
+      stage: "closed",
+      tone: c.status === "closed" ? "done" : "todo",
+      note: `אחרי ${ddmm(c.end_date)}`,
+    },
   ];
 }
 
@@ -414,12 +601,24 @@ export function stageStates(c: Cycle, f: StageFacts, now: Date): StageState[] {
  * How far into its dates a cycle is, for the bar on each cycle (2.74): the share of its days gone by
  * (0 before it starts, 1 once over) and a line in words. Days are yyyy-mm-dd, the end day included.
  */
-export function cycleProgress(start: string, end: string, today: string): { pct: number; text: string } {
-  const day = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
+export function cycleProgress(
+  start: string,
+  end: string,
+  today: string,
+): { pct: number; text: string } {
+  const day = (s: string) =>
+    Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
   const total = day(end) - day(start) + 1;
   const gone = day(today) - day(start);
-  if (gone < 0) return { pct: 0, text: -gone === 1 ? "מתחיל מחר" : `מתחיל בעוד ${-gone} ימים` };
+  if (gone < 0)
+    return {
+      pct: 0,
+      text: -gone === 1 ? "מתחיל מחר" : `מתחיל בעוד ${-gone} ימים`,
+    };
   if (gone >= total) return { pct: 1, text: "הסתיים" };
   const left = total - gone;
-  return { pct: gone / total, text: left === 1 ? "היום האחרון" : `עוד ${left} ימים` };
+  return {
+    pct: gone / total,
+    text: left === 1 ? "היום האחרון" : `עוד ${left} ימים`,
+  };
 }

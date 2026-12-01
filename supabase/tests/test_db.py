@@ -1940,8 +1940,8 @@ def test_soldier_enters_his_own_constraints_until_the_deadline(conn):
         c.execute("reset role")
         c.execute("insert into cycles (name, start_date, end_date, status) values ('רחוק', %s, %s, 'collecting')",
                   (far - timedelta(days=5), far + timedelta(days=60)))
-        c.execute("insert into absence_types (name, requires_reason, max_days) values ('אחר', true, 7) "
-                  "on conflict (name) do update set requires_reason = true, max_days = 7")
+        c.execute("insert into absence_types (name, requires_reason, max_days, approval_over_max) values ('אחר', true, 7, true) "
+                  "on conflict (name) do update set requires_reason = true, max_days = 7, approval_over_max = true")
         c.execute("insert into absence_types (name, requires_reason, max_days, max_per_cycle) values ('מבחן', true, 1, 6) "
                   "on conflict (name) do update set requires_reason = true, max_days = 1, max_per_cycle = 6")
         c.execute("set local role authenticated")
@@ -1955,10 +1955,14 @@ def test_soldier_enters_his_own_constraints_until_the_deadline(conn):
         other, = [t["id"] for t in opts["absence_types"] if t["name"] == "אחר" and t["requires_reason"]]
         with pytest.raises(psycopg.Error, match="אחר"), c.transaction():
             c.execute("select public.add_my_absence(%s, %s, %s)", (other, far + timedelta(days=50), far + timedelta(days=51)))
-        # "אחר" – up to a week (2.79): 8 days refused, 7 fine
+        # "אחר" – up to a week (2.79); longer waits for אחראי השיבוצים (2.91)
         assert [t["max_days"] for t in opts["absence_types"] if t["id"] == other] == [7]
-        with pytest.raises(psycopg.Error, match="עד 7 ימים"), c.transaction():
-            c.execute("select public.add_my_absence(%s, %s, %s, 'טיול')", (other, far + timedelta(days=40), far + timedelta(days=47)))
+        long_ = c.execute("select public.add_my_absence(%s, %s, %s, 'טיול')", (other, far + timedelta(days=40), far + timedelta(days=47))).fetchone()[0]
+        c.execute("reset role")
+        assert c.execute("select status from absences where id = %s", (long_,)).fetchone()[0] == "pending"
+        c.execute("set local role authenticated")
+        _claims(c, uid, "aal1")
+        c.execute("select public.cancel_my_absence(%s)", (long_,))
         week = c.execute("select public.add_my_absence(%s, %s, %s, 'טיול')", (other, far + timedelta(days=40), far + timedelta(days=46))).fetchone()[0]
         c.execute("select public.cancel_my_absence(%s)", (week,))
         # "מבחן" – one day each, up to 6 in the half-year (2.84)
@@ -3778,6 +3782,52 @@ def test_service_switch_replaces_the_earlier_score_with_the_new_groups_average(c
         assert conn.execute("select service_switch_at from soldiers where id = %s", (sol,)).fetchone()[0] is None
         assert conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
                             (cycle, sol)).fetchone()[0] >= 150
+        raise psycopg.Rollback()
+
+
+def test_long_other_absence_waits_for_approval(conn):
+    """2.91: an "אחר" absence over 7 days waits for אחראי השיבוצים; until then the schedule ignores it."""
+    uid, sid = _soldier_account(conn, "long.absence")
+    cycle = conn.cycle_id
+    start, = conn.execute("select start_date from cycles where id = %s", (cycle,)).fetchone()
+    with conn.transaction():
+        other = conn.execute("insert into absence_types (name, requires_reason, max_days, approval_over_max) values ('אחר', true, 7, true) "
+                             "on conflict (name) do update set requires_reason = true, max_days = 7, approval_over_max = true returning id").fetchone()[0]
+        span = "(%s::date + 2)::timestamp at time zone app.tz(), (%s::date + 12)::timestamp at time zone app.tz()"
+        aid = conn.execute(f"insert into absences (soldier_id, absence_type_id, starts_at, ends_at, reason, received_via) "
+                           f"values (%s, %s, {span}, 'טיול', 'system') returning id", (sid, other, start, start)).fetchone()[0]
+        assert conn.execute("select status from absences where id = %s", (aid,)).fetchone()[0] == "pending"
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        mine = lambda: len([a for a in conn.execute("select public.build_solver_input(%s)", (cycle,)).fetchone()[0]["absences"]
+                            if a["soldier_id"] == str(sid)])
+        before = mine()
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        kp = conn.execute("select public.unit_kpis(false)").fetchone()[0]
+        assert kp["absences_pending"] >= 1
+        # rejecting needs a reason
+        with pytest.raises(psycopg.Error, match="נדחתה"), conn.transaction():
+            conn.execute("update absences set status = 'rejected' where id = %s", (aid,))
+        conn.execute("update absences set status = 'active' where id = %s", (aid,))
+        row = conn.execute("select status, decided_by from absences where id = %s", (aid,)).fetchone()
+        assert row == ("active", COORD)
+        assert mine() == before + 1
+        # entered by the staff – approved as it is entered
+        bid = conn.execute(f"insert into absences (soldier_id, absence_type_id, starts_at, ends_at, reason, received_via) "
+                           f"values (%s, %s, {span.replace('+ 2', '+ 20').replace('+ 12', '+ 30')}, 'קורס חיצוני', 'message') returning id",
+                           (sid, other, start, start)).fetchone()[0]
+        assert conn.execute("select status, decided_by from absences where id = %s", (bid,)).fetchone() == ("active", COORD)
+        conn.execute("reset role")
+        notes = conn.execute("select payload->>'title' from notifications n join app_users u on u.id = n.recipient_user_id "
+                             "where u.soldier_id = %s and n.type = 'absence_decided'", (sid,)).fetchall()
+        assert notes == [("ההיעדרות אושרה",)]
+        # other types keep their hard cap
+        exam = conn.execute("insert into absence_types (name, requires_reason, max_days, max_per_cycle) values ('מבחן', true, 1, 6) "
+                            "on conflict (name) do update set max_days = 1, approval_over_max = false returning id").fetchone()
+        if exam:
+            with pytest.raises(psycopg.Error, match="עד 1 ימים"), conn.transaction():
+                conn.execute(f"insert into absences (soldier_id, absence_type_id, starts_at, ends_at, reason) values (%s, %s, {span}, 'x')",
+                             (sid, exam[0], start, start))
         raise psycopg.Rollback()
 
 
