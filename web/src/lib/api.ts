@@ -4,6 +4,7 @@ import type { FrameRotaInput, FrameRotasAdmin, FrameRotaStatus, MyFrameRota } fr
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
+import type { InvalidAssignment } from "./draftChecks";
 import type { PotentialWhy } from "./potential";
 import type { FeedbackDraft, FeedbackItem, FeedbackStatus } from "./feedback";
 import type { FrameworkSelection } from "./frameworks";
@@ -360,6 +361,8 @@ export interface Api {
   potentialMatrix(cycleId: string): Promise<PotentialCell[]>;
   /** duties given out of turn: a lower-scored soldier of the group was free and allowed */
   orderInversions(cycleId: string): Promise<Inversion[]>;
+  /** draft checks (2.90): assignments the rules no longer allow, with the reasons */
+  draftInvalid(cycleId: string): Promise<InvalidAssignment[]>;
   /** why a cell is a fraction: the missing days, cause by cause */
   potentialCellWhy(cycleId: string, soldierId: string, taskTypeId: string): Promise<PotentialWhy[]>;
   potentialDaily(cycleId: string): Promise<DailyAvailability[]>;

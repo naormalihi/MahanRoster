@@ -56,6 +56,7 @@ import { TZ, dayKey, dayLabel } from "../lib/dates";
 import { fairRows, oneDutyByCategory, shortGroupName, verdicts, type FairRow, type Inversion } from "../lib/fairness";
 import { SlotActionsDialog } from "../components/SlotActions";
 import { NoAccountDialog } from "../components/NoAccountDialog";
+import { DraftChecksBoard, PublishChecksDialog, useDraftChecks } from "../components/DraftChecks";
 import { isStaff } from "../lib/api";
 import {
   ROLE_LABEL,
@@ -1367,6 +1368,8 @@ function DraftBody(props: {
   const { ctx } = props;
   const navigate = useNavigate();
   const fair = useFairness(ctx, props.snapshot, props.cells, props.categories, props.tolerance);
+  const checks = useDraftChecks({ cycleId: ctx.cycle.id, assignments: ctx.assignments, slots: ctx.slots, tasks: ctx.tasks, ls: fair.ls });
+  const [confirmPublish, setConfirmPublish] = useState(false);
   const [view, setView] = useState<"board" | "soldiers">("board");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<BoardFilter>("");
@@ -1481,12 +1484,21 @@ function DraftBody(props: {
         )}
         {!props.published && (
           <Box sx={{ display: "flex", alignItems: "center", flex: "1 0 auto", justifyContent: "flex-end" }}>
-            <Button variant="contained" startIcon={<PublishIcon />} onClick={props.onPublish}>
+            <Button variant="contained" startIcon={<PublishIcon />} onClick={() => (checks.blocking ? setConfirmPublish(true) : props.onPublish())}>
               פרסום
             </Button>
           </Box>
         )}
       </Stack>
+
+      <DraftChecksBoard
+        checks={checks}
+        slots={ctx.slots}
+        tasks={ctx.tasks}
+        name={(id) => ctx.soldiers.get(id)?.full_name ?? "?"}
+        groupNames={fair.groupName}
+        onOpenSoldier={setSoldier}
+      />
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
         <Tabs value={view} onChange={(_, v) => setView(v)} sx={{ minHeight: 40, "& .MuiTab-root": { minHeight: 40 } }}>
@@ -1510,6 +1522,16 @@ function DraftBody(props: {
       )}
 
       {noAccountOpen && <NoAccountDialog cycleId={cycleIdForMsg} onClose={() => setNoAccountOpen(false)} />}
+      {confirmPublish && (
+        <PublishChecksDialog
+          checks={checks}
+          onCancel={() => setConfirmPublish(false)}
+          onPublish={() => {
+            setConfirmPublish(false);
+            props.onPublish();
+          }}
+        />
+      )}
       {idleOpen && (
         <IdleDialog
           fair={fair}

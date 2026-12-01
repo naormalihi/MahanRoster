@@ -3,6 +3,7 @@ import { maxDaysError } from "../lib/requestList";
 import type { MyProfile, StaffFixRequest } from "../lib/profile";
 import { validUntil, type MyRange, type PlannedRange, type PlannedRangeInput } from "../lib/range";
 import type { Inversion } from "../lib/fairness";
+import type { InvalidAssignment } from "../lib/draftChecks";
 import type { PotentialWhy } from "../lib/potential";
 import type { FeedbackDraft, FeedbackItem, FeedbackStatus } from "../lib/feedback";
 import type { FrameworkSelection } from "../lib/frameworks";
@@ -1076,6 +1077,12 @@ export class DemoApi implements Api {
     if (missing > vac)
       rows.push({ cause: "released", detail: `שחרור ${day(cell.cycle_days - (missing - vac) - 1).split("-").reverse().join(".")}`, from_day: day(cell.cycle_days - (missing - vac)), to_day: c.end_date, days: missing - vac });
     return rows;
+  }
+
+  // the demo keeps its draft valid
+  async draftInvalid(_cycleId: string): Promise<InvalidAssignment[]> {
+    await delay(200);
+    return [];
   }
 
   // one fictitious example, to show what it looks like
