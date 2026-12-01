@@ -24,7 +24,7 @@ import {
 } from "@mui/material";
 import ChevronIcon from "@mui/icons-material/ChevronLeft";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
 import { slotName, type SlotRow } from "../lib/baseSchedule";
 import type { TaskType } from "../lib/catalog";
@@ -44,7 +44,7 @@ import { shortGroupName } from "../lib/fairness";
 import { reasonText } from "../lib/potential";
 import { poolName } from "../lib/schedule";
 
-type Tone = "error" | "warning" | "success" | "default";
+export type Tone = "error" | "warning" | "success" | "secondary" | "default";
 type Open = "gap" | "count" | "weekend" | "invalid" | null;
 
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
@@ -93,7 +93,7 @@ export function useDraftChecks(p: {
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
 /** One check: a status dot, the name, the result; opens its list when there is one. */
-function Row(p: { tone: Tone; title: string; value: string; onClick?: () => void }) {
+export function CheckRow(p: { tone: Tone; title: string; value: string; onClick?: () => void }) {
   const color = p.tone === "default" ? "text.disabled" : `${p.tone}.main`;
   return (
     <Box
@@ -104,6 +104,7 @@ function Row(p: { tone: Tone; title: string; value: string; onClick?: () => void
         all: "unset",
         boxSizing: "border-box",
         display: "flex",
+        width: "100%",
         alignItems: "center",
         gap: 1,
         px: 1,
@@ -118,11 +119,28 @@ function Row(p: { tone: Tone; title: string; value: string; onClick?: () => void
       <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500 }}>
         {p.title}
       </Typography>
-      <Typography noWrap variant="body2" sx={{ flexShrink: 0, fontWeight: p.tone === "success" ? 400 : 600, color: p.tone === "success" ? "text.secondary" : color }}>
+      <Typography noWrap variant="body2" sx={{ flexShrink: 0, fontWeight: p.tone === "success" || p.tone === "default" ? 400 : 600, color: p.tone === "success" || p.tone === "default" ? "text.secondary" : color }}>
         {p.value}
       </Typography>
       <ChevronIcon sx={{ fontSize: 18, flexShrink: 0, color: "text.disabled", visibility: p.onClick ? "visible" : "hidden" }} />
     </Box>
+  );
+}
+
+/** A card of check rows with a title and a one-line summary – the draft's status and its checks look alike. */
+export function ChecksCard(p: { title: string; summary?: { tone: Tone; text: string }; children: ReactNode }) {
+  return (
+    <Paper variant="outlined" sx={{ p: 1, minWidth: 0 }}>
+      <Stack direction="row" sx={{ alignItems: "baseline", px: 1, pt: 0.5, pb: 0.25 }}>
+        <Typography sx={{ fontWeight: 700, fontSize: 14, flex: 1 }}>{p.title}</Typography>
+        {p.summary && (
+          <Typography variant="caption" sx={{ color: p.summary.tone === "success" || p.summary.tone === "default" ? "text.secondary" : `${p.summary.tone}.main`, fontWeight: 600 }}>
+            {p.summary.text}
+          </Typography>
+        )}
+      </Stack>
+      {p.children}
+    </Paper>
   );
 }
 
@@ -211,40 +229,34 @@ export function DraftChecksBoard(p: {
 
   return (
     <>
-      <Paper variant="outlined" sx={{ p: 1 }}>
-        <Stack direction="row" sx={{ alignItems: "baseline", px: 1, pt: 0.5, pb: 0.25 }}>
-          <Typography sx={{ fontWeight: 700, fontSize: 14, flex: 1 }}>בדיקות הטיוטה</Typography>
-          <Typography variant="caption" sx={{ color: summary.tone === "success" ? "text.secondary" : `${summary.tone}.main`, fontWeight: 600 }}>
-            {summary.text}
-          </Typography>
-        </Stack>
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, columnGap: 2 }}>
-          <Row
+      <ChecksCard title="בדיקות הטיוטה" summary={summary}>
+        <Box sx={{ display: "grid", gridTemplateColumns: "1fr" }}>
+          <CheckRow
             tone={c.close.length ? "error" : "success"}
             title={gapTitle}
             value={c.close.length ? `${c.close.length} ${c.close.length === 1 ? "זוג" : "זוגות"}` : "✓ נשמר"}
             onClick={c.close.length ? () => setOpen("gap") : undefined}
           />
-          <Row
+          <CheckRow
             tone={c.invalid === null ? "default" : c.invalid.length ? "error" : "success"}
             title="שיבוצים שכבר לא חוקיים"
             value={c.invalid === null ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
             onClick={c.invalid?.length ? () => setOpen("invalid") : undefined}
           />
-          <Row
+          <CheckRow
             tone={c.countOff ? "warning" : "success"}
             title="משימות לעובד"
             value={c.countOff ? `${c.countOff} חורגים מהיעד` : "✓ בטווח"}
             onClick={c.counts.length ? () => setOpen("count") : undefined}
           />
-          <Row
+          <CheckRow
             tone={wkCount ? "warning" : "success"}
             title="סופי שבוע"
             value={wkCount ? [c.heavy ? `${c.heavy} מעל הממוצע` : "", c.weekends.consecutive.length ? `${c.weekends.consecutive.length} רצופים` : ""].filter(Boolean).join(" · ") : "✓ מאוזן"}
             onClick={() => setOpen("weekend")}
           />
         </Box>
-      </Paper>
+      </ChecksCard>
 
       <Dialog open={open !== null} onClose={() => setOpen(null)} fullWidth maxWidth="sm" fullScreen={fullScreen}>
         {open === "gap" && (

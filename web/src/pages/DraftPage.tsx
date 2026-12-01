@@ -56,7 +56,7 @@ import { TZ, dayKey, dayLabel } from "../lib/dates";
 import { fairRows, oneDutyByCategory, shortGroupName, verdicts, type FairRow, type Inversion } from "../lib/fairness";
 import { SlotActionsDialog } from "../components/SlotActions";
 import { NoAccountDialog } from "../components/NoAccountDialog";
-import { DraftChecksBoard, PublishChecksDialog, useDraftChecks } from "../components/DraftChecks";
+import { CheckRow, ChecksCard, DraftChecksBoard, PublishChecksDialog, useDraftChecks } from "../components/DraftChecks";
 import { isStaff } from "../lib/api";
 import {
   ROLE_LABEL,
@@ -1395,110 +1395,96 @@ function DraftBody(props: {
   const gaps = props.missing + props.missingR;
   const row = soldier ? fair.rows.find((r) => r.soldier_id === soldier) : undefined;
 
-  const Tile = (p: { tone: "error" | "success" | "warning" | "secondary" | "default"; title: string; value: string; onClick?: () => void }) => (
-    <Paper
-      variant="outlined"
-      component={p.onClick ? "button" : "div"}
-      onClick={p.onClick}
-      sx={{
-        all: p.onClick ? "unset" : undefined,
-        boxSizing: "border-box",
-        flex: "1 0 120px",
-        p: 1.25,
-        borderRadius: 2,
-        border: 1,
-        borderColor: p.tone === "default" ? "divider" : `${p.tone}.main`,
-        bgcolor: "background.paper",
-        cursor: p.onClick ? "pointer" : "default",
-        textAlign: "start",
-        "&:hover": p.onClick ? { bgcolor: "action.hover" } : undefined,
-        "&:focus-visible": { outline: 2, outlineColor: "primary.main" },
-      }}
-    >
-      <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-        {p.title}
-      </Typography>
-      <Typography sx={{ fontWeight: 700, color: p.tone === "default" ? "text.primary" : `${p.tone}.main` }}>{p.value}</Typography>
-    </Paper>
-  );
+  // the draft's status, summed up like its checks
+  const status: { tone: "error" | "warning" | "success"; text: string } = gaps
+    ? { tone: "error", text: "חסרים" }
+    : fair.ready && (fair.problems || idleCount)
+      ? { tone: "warning", text: `${(fair.problems ? 1 : 0) + (idleCount ? 1 : 0)} לבדיקה` }
+      : { tone: "success", text: "✓ מוכנה" };
 
   return (
     <Stack spacing={2} sx={{ minWidth: 0 }}>
-      <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", alignItems: "stretch" }}>
-        <Tile
-          tone={gaps ? "error" : "success"}
-          title={gaps ? "חסרים" : "איוש"}
-          value={
-            gaps
-              ? [props.missing ? `${props.missing} מבצעים` : "", props.missingR ? `${props.missingR} עתודות` : ""].filter(Boolean).join(" · ")
-              : "✓ הכול מאויש"
-          }
-          onClick={
-            gaps
-              ? () => {
-                  if (props.published) return navigate("/cycle/operate");
-                  setView("board");
-                  setWho(null);
-                  setFilter("missing");
-                }
-              : undefined
-          }
-        />
-        <Tile
-          tone={!fair.ready ? "default" : fair.problems ? "warning" : "success"}
-          title="איזון"
-          value={!fair.ready ? "בודק…" : fair.problems ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}` : "✓ תקין"}
-          onClick={() => {
-            setView("soldiers");
-            setOnlyOut(fair.outliers > 0);
-          }}
-        />
-        {/* always there, so the tiles don't move when the check ends */}
-        <Tile
-          tone={!fair.ready ? "default" : idleCount ? "warning" : "success"}
-          title="בלי משימה במחזור"
-          value={!fair.ready ? "בודק…" : idleCount ? `${idleCount} עובדים` : "✓ אין"}
-          onClick={fair.ready && idleCount ? () => setIdleOpen(true) : undefined}
-        />
-        <Tile
-          tone={manual ? "secondary" : "default"}
-          title="שינויים ידניים"
-          value={String(manual)}
-          onClick={
-            manual
-              ? () => {
-                  setView("board");
-                  setWho(null);
-                  setFilter("manual");
-                }
-              : undefined
-          }
-        />
-        {noAccount && noAccount.total > 0 && (
-          <Tile
-            tone={noAccount.left ? "warning" : "success"}
-            title="בלי חשבון – וואטסאפ"
-            value={noAccount.left ? `${noAccount.left} לא נשלחו` : "✓ נשלח לכולם"}
-            onClick={() => setNoAccountOpen(true)}
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 1.5, alignItems: "start" }}>
+        <ChecksCard title="מצב הטיוטה" summary={status}>
+          <CheckRow
+            tone={gaps ? "error" : "success"}
+            title="איוש"
+            value={
+              gaps
+                ? [props.missing ? `חסרים ${props.missing} מבצעים` : "", props.missingR ? `${props.missingR} עתודות` : ""].filter(Boolean).join(" · ")
+                : "✓ הכול מאויש"
+            }
+            onClick={
+              gaps
+                ? () => {
+                    if (props.published) return navigate("/cycle/operate");
+                    setView("board");
+                    setWho(null);
+                    setFilter("missing");
+                  }
+                : undefined
+            }
           />
-        )}
-        {!props.published && (
-          <Box sx={{ display: "flex", alignItems: "center", flex: "1 0 auto", justifyContent: "flex-end" }}>
-            <Button variant="contained" startIcon={<PublishIcon />} onClick={() => (checks.blocking ? setConfirmPublish(true) : props.onPublish())}>
-              פרסום
-            </Button>
-          </Box>
-        )}
-      </Stack>
+          <CheckRow
+            tone={!fair.ready ? "default" : fair.problems ? "warning" : "success"}
+            title="איזון"
+            value={!fair.ready ? "בודק…" : fair.problems ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}` : "✓ תקין"}
+            onClick={() => {
+              setView("soldiers");
+              setOnlyOut(fair.outliers > 0);
+            }}
+          />
+          <CheckRow
+            tone={!fair.ready ? "default" : idleCount ? "warning" : "success"}
+            title="בלי משימה במחזור"
+            value={!fair.ready ? "בודק…" : idleCount ? `${idleCount} עובדים` : "✓ אין"}
+            onClick={fair.ready && idleCount ? () => setIdleOpen(true) : undefined}
+          />
+          <CheckRow
+            tone={manual ? "secondary" : "default"}
+            title="שינויים ידניים"
+            value={manual ? String(manual) : "אין"}
+            onClick={
+              manual
+                ? () => {
+                    setView("board");
+                    setWho(null);
+                    setFilter("manual");
+                  }
+                : undefined
+            }
+          />
+          {noAccount && noAccount.total > 0 && (
+            <CheckRow
+              tone={noAccount.left ? "warning" : "success"}
+              title="בלי חשבון – וואטסאפ"
+              value={noAccount.left ? `${noAccount.left} לא נשלחו` : "✓ נשלח לכולם"}
+              onClick={() => setNoAccountOpen(true)}
+            />
+          )}
+        </ChecksCard>
 
-      <DraftChecksBoard
-        checks={checks}
-        slots={ctx.slots}
-        tasks={ctx.tasks}
-        name={(id) => ctx.soldiers.get(id)?.full_name ?? "?"}
-        groupNames={fair.groupName}
-        onOpenSoldier={setSoldier}
-      />
+        <DraftChecksBoard
+          checks={checks}
+          slots={ctx.slots}
+          tasks={ctx.tasks}
+          name={(id) => ctx.soldiers.get(id)?.full_name ?? "?"}
+          groupNames={fair.groupName}
+          onOpenSoldier={setSoldier}
+        />
+      </Box>
+
+      {!props.published && (
+        <Button
+          variant="contained"
+          size="large"
+          startIcon={<PublishIcon />}
+          onClick={() => (checks.blocking ? setConfirmPublish(true) : props.onPublish())}
+          sx={{ alignSelf: { xs: "stretch", md: "flex-end" }, minWidth: { md: 220 } }}
+        >
+          פרסום
+        </Button>
+      )}
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
         <Tabs value={view} onChange={(_, v) => setView(v)} sx={{ minHeight: 40, "& .MuiTab-root": { minHeight: 40 } }}>
