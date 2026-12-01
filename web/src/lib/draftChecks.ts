@@ -131,9 +131,10 @@ function weekOf(iso: string): string {
 
 export interface WeekendStats {
   pool: string;
+  soldiers: number;
   mean: number;
   max: number;
-  /** more weekends than the group's average by more than one */
+  /** at least 1.5 weekends above the group's average (and 2 or more) */
   heavy: { soldier_id: string; weekends: number }[];
 }
 
@@ -149,10 +150,10 @@ export function weekendChecks(ls: SoldierLoad[], bySoldier: Map<string, Duty[]>)
     const mean = list.reduce((s, l) => s + l.weekends, 0) / list.length;
     const max = Math.max(...list.map((l) => l.weekends));
     const heavy = list
-      .filter((l) => l.weekends >= 2 && l.weekends > mean + 1)
+      .filter((l) => l.weekends >= 2 && l.weekends - mean >= 1.5)
       .map((l) => ({ soldier_id: l.soldier_id, weekends: l.weekends }))
       .sort((a, b) => b.weekends - a.weekends);
-    stats.push({ pool, mean: Math.round(mean * 10) / 10, max, heavy });
+    stats.push({ pool, soldiers: list.length, mean: Math.round(mean * 10) / 10, max, heavy });
   }
   const consecutive: { soldier_id: string; first: Duty; second: Duty }[] = [];
   for (const [soldier_id, list] of bySoldier) {
