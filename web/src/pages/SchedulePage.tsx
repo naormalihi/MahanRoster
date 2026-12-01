@@ -2,6 +2,8 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import InfoIcon from "@mui/icons-material/InfoOutlined";
+import PublishIcon from "@mui/icons-material/Publish";
 import {
   Alert,
   AlertTitle,
@@ -25,6 +27,7 @@ import {
   TableRow,
   Typography,
   IconButton,
+  Tooltip,
   Menu,
   MenuItem,
 } from "@mui/material";
@@ -52,7 +55,6 @@ import {
   mmss,
   topReasons,
   type ScheduleJob,
-  aboutMinutes,
   typicalRunSeconds,
   jobErrorText,
 } from "../lib/schedule";
@@ -301,7 +303,13 @@ function Result({ job, slots, tasks, pools, names }: { job: ScheduleJob; slots: 
  * ready (re-run and run details in the ⋮ menu), or – before any run, or after a failed one – the run
  * button with what it does. onDone fires when a run finishes, so the draft below reloads.
  */
-export function SchedulePage({ onDone }: { onDone?: () => void } = {}) {
+/** "3 דק׳" – for the two run buttons side by side on a phone */
+function shortMinutes(seconds: number): string {
+  const m = Math.round(seconds / 60);
+  return m < 1 ? "פחות מדקה" : `${m} דק׳`;
+}
+
+export function SchedulePage({ onDone, onPublish }: { onDone?: () => void; onPublish?: (() => void) | null } = {}) {
   const live = useLiveTick();
   const { api, me } = useAuth();
   const [cycles, setCycles] = useState<Cycle[] | null>(null);
@@ -487,18 +495,39 @@ export function SchedulePage({ onDone }: { onDone?: () => void } = {}) {
               )}
               {cycle.status !== "published" && cycle.status !== "closed" && !!slots?.length && (
                 <Stack spacing={1} sx={{ mt: 1.5 }}>
-                  <Button variant="contained" startIcon={<RefreshIcon />} onClick={() => void run("update")} fullWidth>
-                    עדכון שיבוץ · {aboutMinutes(typicalRunSeconds(jobs ?? [], "update") ?? 120)}
-                  </Button>
-                  <Typography variant="caption" color="text.secondary">
-                    יוצא מהטיוטה הנוכחית: מסיר רק שיבוצים שכבר לא חוקיים, משבץ את מה שחסר ומאזן מחדש. הפוטנציאל מחושב מחדש, ושינויים ידניים נשמרים.
-                  </Typography>
-                  <Button variant="outlined" onClick={() => setConfirm(true)} fullWidth>
-                    שיבוץ מלא מחדש · {aboutMinutes(typicalRunSeconds(jobs ?? [], "full") ?? 420)}
-                  </Button>
-                  <Typography variant="caption" color="text.secondary">
-                    מתחיל מאפס ומחליף את כל הטיוטה. מתאים אחרי שינוי גדול בלוח המשימות או בכוח האדם.
-                  </Typography>
+                  {onPublish && (
+                    <Button variant="contained" size="large" startIcon={<PublishIcon />} onClick={onPublish} fullWidth>
+                      פרסום
+                    </Button>
+                  )}
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                    <Button
+                      variant={onPublish ? "outlined" : "contained"}
+                      startIcon={<RefreshIcon />}
+                      onClick={() => void run("update")}
+                      sx={{ flex: 1, whiteSpace: "nowrap" }}
+                    >
+                      עדכון · {shortMinutes(typicalRunSeconds(jobs ?? [], "update") ?? 120)}
+                    </Button>
+                    <Button variant="outlined" onClick={() => setConfirm(true)} sx={{ flex: 1, whiteSpace: "nowrap" }}>
+                      מלא מחדש · {shortMinutes(typicalRunSeconds(jobs ?? [], "full") ?? 420)}
+                    </Button>
+                    <Tooltip
+                      enterTouchDelay={0}
+                      leaveTouchDelay={8000}
+                      title={
+                        <>
+                          <b>עדכון</b> – יוצא מהטיוטה הנוכחית: מסיר רק שיבוצים שכבר לא חוקיים, משבץ את מה שחסר ומאזן מחדש. שינויים ידניים נשמרים.
+                          <br />
+                          <b>מלא מחדש</b> – מתחיל מאפס ומחליף את כל הטיוטה. אחרי שינוי גדול בלוח המשימות או בכוח האדם.
+                        </>
+                      }
+                    >
+                      <IconButton size="small" aria-label="מה ההבדל">
+                        <InfoIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </Stack>
                 </Stack>
               )}
             </Paper>
