@@ -556,3 +556,57 @@ def test_min_gap_between_duties_holds_for_reserves_and_across_months():
     # 3 days apart is not enough – the checker flags it
     bad = replace(sol, assignments=[replace(a, soldier_id="A") if a.slot_id in ("w1", "w2") and a.role == "performer" else a for a in sol.assignments])
     assert any("מנוחה" in v for v in violations(p, bad))
+
+
+def test_best_of_attempts_and_never_worse_than_the_draft():
+    """2.94: a run keeps the best of its attempts by the draft checks' measures, and hands back the
+    draft as it is when the draft is better than anything it found."""
+    from mahanroster_solver.best import solve_best
+    from mahanroster_solver.models import FixedAssignment
+    from mahanroster_solver.quality import quality
+
+    guard = TaskType("g", "שמירה", 1.0, min_rest_hours=12)
+    sol_ids = [soldier(c, baseline_score=0) for c in "ABCD"]
+    slots = [slot(f"k{i}", "g", f"2027-01-{3 + 2 * i:02d}T08:00", f"2027-01-{3 + 2 * i:02d}T20:00", r=0) for i in range(8)]
+    p = problem(sol_ids, slots, tasks=(guard,), settings=replace(FAST, attempts=3, total_seconds=60))
+    seen = []
+    sol = solve_best(p, on_attempt=lambda i, n, b: seen.append((i, n)))
+    q = quality(p, sol)
+    assert q.violations == 0 and q.missing_performers == 0
+    assert seen and seen[0] == (1, 3)
+    if q.perfect():
+        assert len(seen) == 1  # a perfect first attempt ends the run
+
+
+
+def test_a_run_never_hands_back_worse_than_the_draft(monkeypatch):
+    """2.94: when every attempt is worse than the draft (here: the engine leaves a duty empty), the
+    draft comes back as it is, with a note; and the attempts stop at a perfect one."""
+    from mahanroster_solver import best
+    from mahanroster_solver.models import FixedAssignment
+
+    guard = TaskType("g", "שמירה", 1.0, min_rest_hours=12)
+    people = [soldier(c, baseline_score=0) for c in "ABCD"]
+    slots = [slot(f"k{i}", "g", f"2027-01-{3 + 2 * i:02d}T08:00", f"2027-01-{3 + 2 * i:02d}T20:00", r=0) for i in range(4)]
+    draft = [FixedAssignment(k.id, "ABCD"[i]) for i, k in enumerate(slots)]
+    p = problem(people, slots, tasks=(guard,), settings=replace(FAST, attempts=3, total_seconds=60))
+    p = replace(p, baseline=draft)
+    real = best.solve_rolling
+    calls = []
+
+    def worse(prob, **kw):
+        calls.append(prob.settings.random_seed)
+        sol = real(prob, **kw)
+        return replace(sol, assignments=[a for a in sol.assignments if a.slot_id != "k0"])  # one duty left empty
+
+    monkeypatch.setattr(best, "solve_rolling", worse)
+    out = best.solve_best(p)
+    assert len(calls) == 3 and len(set(calls)) == 3  # three attempts, each another seed
+    assert sorted((a.slot_id, a.soldier_id) for a in out.assignments) == sorted((f.slot_id, f.soldier_id) for f in draft)
+    assert any("הטיוטה נשמרה" in w for w in out.warnings)
+
+    # the real engine on the same problem: perfect at once, so one attempt only
+    monkeypatch.setattr(best, "solve_rolling", lambda prob, **kw: (calls.append(-1), real(prob, **kw))[1])
+    calls.clear()
+    out = best.solve_best(replace(p, baseline=[]))
+    assert calls == [-1] and not any("הטיוטה נשמרה" in w for w in out.warnings)

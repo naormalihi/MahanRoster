@@ -1548,6 +1548,33 @@ function ScoringTab() {
           </Box>
           <Box>
             <Typography variant="subtitle2" gutterBottom>
+              שיבוץ מלא – ניסיונות
+            </Typography>
+            <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", gap: 1.5 }}>
+              <TextField
+                type="number"
+                label="ניסיונות"
+                value={s.solver_attempts}
+                onChange={(e) => setS({ ...s, solver_attempts: Math.round(Number(e.target.value)) })}
+                slotProps={{ htmlInput: { min: 1, max: 5, step: 1 } }}
+                sx={{ width: 120 }}
+              />
+              <TextField
+                type="number"
+                label="זמן מרבי (דקות)"
+                value={Math.round(s.solver_total_seconds / 60)}
+                onChange={(e) => setS({ ...s, solver_total_seconds: Math.round(Number(e.target.value)) * 60 })}
+                slotProps={{ htmlInput: { min: 3, max: 25, step: 1 } }}
+                sx={{ width: 160 }}
+              />
+            </Stack>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+              המנוע מנסה כמה נקודות התחלה ושומר את הטוב ביותר לפי בדיקות הטיוטה; ניסיון נוסף מתחיל רק אם נשאר לו זמן, ועוצרים מוקדם על תוצאה מושלמת.
+              כל הרצה (גם עדכון) מחזירה את הטיוטה הקיימת אם היא טובה יותר.
+            </Typography>
+          </Box>
+          <Box>
+            <Typography variant="subtitle2" gutterBottom>
               עובד חדש ביחידה
             </Typography>
             <TextField

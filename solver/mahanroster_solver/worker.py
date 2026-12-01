@@ -17,7 +17,7 @@ import sys
 import traceback
 
 from . import models
-from .rolling import solve_rolling
+from .best import solve_best
 from .verify import violations
 
 log = logging.getLogger("mahanroster.worker")
@@ -46,6 +46,16 @@ def run_one(conn, job_id, payload) -> str:
     problem = models.load_problem(json.dumps(payload))
 
     last = [0.0]
+    # which attempt of the run (2.94): the bar spans all of them, the best so far in words
+    att = {"i": 1, "n": max(1, problem.settings.attempts), "best": None}
+
+    def attempt(i: int, n: int, best) -> None:
+        att.update(i=i, n=n, best=best.text() if best else None)
+        conn.execute(
+            """update schedule_jobs set params = params || jsonb_build_object('attempt', %s::int, 'attempts', %s::int, 'best', %s::text)
+               where id = %s""",
+            (i, n, att["best"], job_id),
+        )
 
     def progress(done: int, total: int, staffed: int = 0, slots: int = 0, phase: str = "searching") -> None:
         # 5–95 % while solving month by month, how many duties are staffed so far ("108/180"), and
@@ -60,11 +70,11 @@ def run_one(conn, job_id, payload) -> str:
                  params = params || jsonb_build_object('staffed', %s::int, 'slots', %s::int, 'month', %s::int,
                                                        'months', %s::int, 'phase', %s::text)
                where id = %s""",
-            (5 + int(90 * done / max(total, 1)), staffed, slots, done, total, phase, job_id),
+            (5 + int(90 * ((att["i"] - 1) + done / max(total, 1)) / att["n"]), staffed, slots, done, total, phase, job_id),
         )
 
     progress(0, 1, 0, len(problem.slots))
-    solution = solve_rolling(problem, on_progress=progress)
+    solution = solve_best(problem, on_progress=progress, on_attempt=attempt)
     bad = violations(problem, solution)
     if bad:
         # Never store a schedule that breaks a hard rule.

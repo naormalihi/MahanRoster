@@ -300,6 +300,10 @@ class Settings:
     time_limit_seconds: float = 60.0
     workers: int = 8
     random_seed: int = 0
+    # A run makes up to this many attempts (each from another starting point) and keeps the best by
+    # the draft checks' measures (2.94); a new attempt starts only while the total fits.
+    attempts: int = 1
+    total_seconds: Optional[float] = None
 
 
 @dataclass
@@ -323,6 +327,9 @@ class Problem:
     # An update run: the current draft to start from. Months where it all still holds are kept
     # as they are; the others are solved again from it; then the whole cycle is balanced.
     start: list[FixedAssignment] = field(default_factory=list)
+    # The draft the run would replace (the engine's part; manual ones are in fixed), for every kind
+    # of run: the result is never worse than it by the draft checks' measures (2.94).
+    baseline: list[FixedAssignment] = field(default_factory=list)
     # Periods a soldier is already committed outside this run (a duty from an earlier
     # window or an already-published duty), rest included. Treated like an absence.
     busy: list[Absence] = field(default_factory=list)
