@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 
 from typing import Optional
 
-from .models import SERVICE_MANDATORY, Problem, Settings, Slot, Soldier, TaskType
+from .models import BACK_TO_BACK, SERVICE_MANDATORY, Problem, Settings, Slot, Soldier, TaskType
 from .scoring import overlap_minutes, parse_window, window_intervals, window_overlap_minutes
 
 REASON_LABELS = {
@@ -233,7 +233,8 @@ class EligibilityIndex:
         from_ = min(slot.briefing_at, slot.starts_at) if slot.briefing_at else slot.starts_at
         if any(_overlaps(from_, slot.ends_at, a.starts_at, a.ends_at) for a in self.absences.get(soldier.id, ())):
             reasons.append("absence")
-        if any(_overlaps(slot.starts_at, slot.ends_at, a.starts_at, a.ends_at) for a in self.busy.get(soldier.id, ())):
+        # busy periods end with the duty's rest; one with none still may not be followed back to back
+        if any(_overlaps(slot.starts_at, slot.ends_at, a.starts_at, a.ends_at + BACK_TO_BACK) for a in self.busy.get(soldier.id, ())):
             reasons.append("busy")
         if (slot.id, soldier.id) in self.excluded:
             reasons.append("removed")
