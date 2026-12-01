@@ -4167,3 +4167,33 @@ def test_naat_board_everyone_reads_managers_edit(conn):
     finally:
         conn.execute("update soldiers set is_active = true where id = %s", (holder,))
         conn.execute("delete from naat_roles")
+
+
+def test_draft_invalid_lists_assignments_the_rules_no_longer_allow(conn):
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        task = conn.execute("select id from task_types where is_active and not is_weekend_type order by code limit 1").fetchone()[0]
+        slot = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                            "(%s, %s, date_trunc('day', now()) + interval '5 days 8 hours', date_trunc('day', now()) + interval '5 days 20 hours') returning id",
+                            (cycle, task)).fetchone()[0]
+        a = conn.execute("select c.soldier_id from app.slot_candidates_for(%s, null) c "
+                         "where cardinality(c.reasons) = 0 and c.conflicts = '[]'::jsonb order by 1 limit 1", (slot,)).fetchone()[0]
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, points, normalized_points) "
+                     "select %s, id, gaf_id, 'performer', 'assigned', 'solver', 2, 2 from soldiers where id = %s", (slot, a))
+
+        def invalid():
+            conn.execute("set local role authenticated")
+            _claims(conn, COORD)
+            rows = conn.execute("select soldier_id, reasons from public.draft_invalid(%s) where slot_id = %s", (cycle, slot)).fetchall()
+            conn.execute("reset role")
+            return rows
+
+        assert invalid() == []
+        # an absence entered after the run: the duty is listed, with the reason
+        conn.execute("insert into absences (soldier_id, absence_type_id, starts_at, ends_at, received_via, received_at) "
+                     "select %s, id, date_trunc('day', now()) + interval '4 days', date_trunc('day', now()) + interval '7 days', 'message', now() "
+                     "from absence_types order by name limit 1", (a,))
+        rows = invalid()
+        assert rows and rows[0][0] == a and "absence" in rows[0][1]
+        raise psycopg.Rollback()

@@ -4,6 +4,7 @@ import type { FrameRotaInput, FrameRotasAdmin, FrameRotaStatus, MyFrameRota } fr
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
+import type { InvalidAssignment } from "./draftChecks";
 import type { PotentialWhy } from "./potential";
 import type { FeedbackDraft, FeedbackItem, FeedbackStatus } from "./feedback";
 import type { FrameworkSelection } from "./frameworks";
@@ -847,6 +848,10 @@ export class SupabaseApi implements Api {
 
   async orderInversions(cycleId: string): Promise<Inversion[]> {
     return check(await this.sb.rpc("order_inversions", { p_cycle: cycleId })) as Inversion[];
+  }
+
+  async draftInvalid(cycleId: string): Promise<InvalidAssignment[]> {
+    return check(await this.sb.rpc("draft_invalid", { p_cycle: cycleId })) as InvalidAssignment[];
   }
 
   async potentialMatrix(cycleId: string): Promise<PotentialCell[]> {
