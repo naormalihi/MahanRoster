@@ -41,7 +41,7 @@ import {
   Menu,
 } from "@mui/material";
 import { SoldierFactors } from "../components/SoldierFactors";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
@@ -658,6 +658,31 @@ function LoadTab({
   const top = Math.max(1, ...inPool.map((r) => Math.max(r.expected, r.ref + r.limit)));
   const profiles = fair.hasCells ? byProfile(inPool, (id) => [...(openNames.get(id) ?? [])]) : [];
   const notCompared = inPool.filter((r) => !r.compared).length;
+  // min / mean / max of the compared ones: the cumulative score and this cycle's duties (2.95)
+  const cmp = inPool.filter((r) => r.compared);
+  const stat = (f: (r: (typeof inPool)[number]) => number) => {
+    if (!cmp.length) return null;
+    const vals = cmp.map(f);
+    const lo = Math.min(...vals);
+    const hi = Math.max(...vals);
+    return {
+      lo,
+      hi,
+      mean: vals.reduce((a, b) => a + b, 0) / vals.length,
+      loIds: cmp.filter((r) => f(r) === lo).map((r) => r.soldier_id),
+      hiIds: cmp.filter((r) => f(r) === hi).map((r) => r.soldier_id),
+    };
+  };
+  const scoreStat = stat((r) => Math.round(r.expected * 10) / 10);
+  const dutyStat = stat((r) => r.duties);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** a min/max: one employee – his window; several – the list, sorted to them */
+  const showWho = (ids: string[], by: "most" | "fewest" | "score") => {
+    if (ids.length === 1) return onOpen(ids[0]);
+    setOnlyOut(false);
+    setSort(by);
+    setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
   // a signed number keeps its sign on the left inside Hebrew text
   const sign = (n: number) => `\u2066${n > 0 ? "+" : ""}${n.toFixed(1)}\u2069`;
 
@@ -796,6 +821,71 @@ function LoadTab({
                   </>
                 )}
               </Typography>
+              {scoreStat && dutyStat && (
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "56px repeat(3, minmax(0, 1fr))",
+                    alignItems: "center",
+                    rowGap: 0.25,
+                    my: 1,
+                    py: 0.75,
+                    borderTop: 1,
+                    borderBottom: 1,
+                    borderColor: "divider",
+                  }}
+                >
+                  <span />
+                  {["מינ׳", "ממוצע", "מקס׳"].map((h) => (
+                    <Typography key={h} variant="caption" color="text.secondary" sx={{ textAlign: "center" }}>
+                      {h}
+                    </Typography>
+                  ))}
+                  {(
+                    [
+                      ["ניקוד", scoreStat, (n: number) => n.toFixed(1), "score", "score"],
+                      ["משימות", dutyStat, (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1)), "fewest", "most"],
+                    ] as const
+                  ).map(([label, st, fmt, loSort, hiSort]) => (
+                    <Fragment key={label}>
+                      <Typography variant="body2" color="text.secondary">
+                        {label}
+                      </Typography>
+                      {(
+                        [
+                          [st.lo, st.loIds, loSort],
+                          [st.mean, null, null],
+                          [st.hi, st.hiIds, hiSort],
+                        ] as const
+                      ).map(([val, ids, by], i) => (
+                        <Box
+                          key={i}
+                          component={ids ? "button" : "div"}
+                          type={ids ? "button" : undefined}
+                          onClick={ids && by ? () => showWho([...ids], by) : undefined}
+                          sx={{
+                            all: "unset",
+                            boxSizing: "border-box",
+                            textAlign: "center",
+                            borderRadius: 1,
+                            px: 0.5,
+                            py: 0.25,
+                            minWidth: 0,
+                            cursor: ids ? "pointer" : "default",
+                            "&:hover": ids ? { bgcolor: "action.hover" } : undefined,
+                            "&:focus-visible": { outline: 2, outlineColor: "primary.main" },
+                          }}
+                        >
+                          <Typography sx={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>{fmt(val)}</Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+                            {ids ? (ids.length === 1 ? name(ids[0]) : `${ids.length} עובדים`) : "\u00a0"}
+                          </Typography>
+                        </Box>
+                      ))}
+                    </Fragment>
+                  ))}
+                </Box>
+              )}
               <Button size="small" sx={{ px: 0, minWidth: 0 }} onClick={() => setBreakdown((b) => !b)} endIcon={<ExpandMoreIcon sx={{ transform: breakdown ? "rotate(180deg)" : undefined }} />}>
                 פירוט לפי קטגוריות{notCompared ? ` · ${notCompared} לא נבדקו` : ""}
               </Button>
@@ -856,7 +946,7 @@ function LoadTab({
             </Stack>
           </Collapse>
 
-          <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: "1fr 1fr auto", alignItems: "center", mb: 1 }}>
+          <Box ref={listRef} sx={{ display: "grid", gap: 1, gridTemplateColumns: "1fr 1fr auto", alignItems: "center", mb: 1, scrollMarginTop: 88 }}>
             <TextField size="small" select label="מסגרת" value={gaf} onChange={(e) => setGaf(e.target.value)}>
               <MenuItem value="">כל המסגרות</MenuItem>
               {gafim.map((g) => (
