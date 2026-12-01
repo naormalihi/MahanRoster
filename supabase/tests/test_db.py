@@ -258,6 +258,9 @@ def test_round_trip_through_the_engine(conn):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             cur.execute("select public.request_schedule(%s)", (cycle,))
 
+    # the synthetic unit is dense (8 eligible a duty): a week between duties can't staff it all, and
+    # this test is about the round trip – the gap has its own tests
+    conn.execute("update settings set value = '0' where key = 'min_gap_days'")
     # 1. snapshot + input, as אחראי השיבוצים
     conn.execute("begin")
     conn.execute("set local role authenticated")
@@ -342,6 +345,7 @@ def test_worker_processes_a_queued_job(conn):
 
     cycle = conn.cycle_id
     conn.execute("update settings set value = '20' where key = 'solver_time_limit_seconds'")
+    conn.execute("update settings set value = '0' where key = 'min_gap_days'")  # as in the round trip that published this cycle
     job = conn.execute("select public.request_schedule(%s, 'stability')", (cycle,)).fetchone()[0]
     claimed = worker.claim(conn)
     assert claimed[0] == job
@@ -2394,7 +2398,8 @@ def test_swaps_handover_and_mutual_without_approval(conn):
             return conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
                                 "(%s, %s, now() + make_interval(hours => %s), now() + make_interval(hours => %s + 4)) returning id",
                                 (cycle, tid, hours, hours)).fetchone()[0]
-        k1, k2, k_late = slot(48), slot(240), slot(10)
+        # a week and more apart: the minimum gap between duties (2.92) holds for every swap here
+        k1, k2, k_late = slot(240), slot(480), slot(10)
         ok = lambda k: {r[0] for r in conn.execute(
             "select soldier_id from app.slot_candidates_for(%s) where cardinality(reasons) = 0 and jsonb_array_length(conflicts) = 0", (k,)).fetchall()}
         taken = {r[0] for r in conn.execute("select soldier_id from app_users where soldier_id is not null").fetchall()}
@@ -2436,7 +2441,7 @@ def test_swaps_handover_and_mutual_without_approval(conn):
         assert conn.execute("select public.answer_swap(%s, true)", (req,)).fetchone()[0]["status"] == "approved"
         conn.execute("reset role")
         rows = conn.execute("select soldier_id, status::text, source::text, is_surprise from assignments where slot_id = %s order by created_at", (k1,)).fetchall()
-        assert rows == [(a_sid, "swapped_out", "manual", False), (b_sid, "assigned", "swap", False)]  # 48 hours ahead, yet no call-up
+        assert rows == [(a_sid, "swapped_out", "manual", False), (b_sid, "assigned", "swap", False)]  # no call-up for a swap
         types = dict(conn.execute("select u.soldier_id, array_agg(n.type order by n.created_at) from notifications n "
                                   "join app_users u on u.id = n.recipient_user_id where u.soldier_id in (%s, %s) group by 1", (a_sid, b_sid)).fetchall())
         assert types[b_sid] == ["swap_request"]  # no "added" on top of the swap
@@ -4246,4 +4251,31 @@ def test_draft_invalid_lists_assignments_the_rules_no_longer_allow(conn):
                      "from absence_types order by name limit 1", (a,))
         rows = invalid()
         assert rows and rows[0][0] == a and "absence" in rows[0][1]
+        raise psycopg.Rollback()
+
+
+def test_min_gap_between_duties(conn):
+    # 2.92: a week by default between two duties of one employee – sent to the engine, and a closer
+    # duty is a conflict in the manual-edit candidates
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        assert conn.execute("select value from settings where key = 'min_gap_days'").fetchone()[0] in (0, 7)  # 7 as installed; 0 after the engine tests
+        conn.execute("update settings set value = '7' where key = 'min_gap_days'")
+        doc = conn.execute("select public.build_solver_input(%s)", (cycle,)).fetchone()[0]
+        assert doc["settings"]["min_gap_days"] == 7 and "night_window" in doc["settings"]
+        task = conn.execute("select id from task_types where is_active and not is_weekend_type order by code limit 1").fetchone()[0]
+        mk = lambda d: conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                                    "(%s, %s, date_trunc('day', now()) + make_interval(days => %s, hours => 8), date_trunc('day', now()) + make_interval(days => %s, hours => 20)) returning id",
+                                    (cycle, task, d, d)).fetchone()[0]
+        k1, k_near, k_far = mk(5), mk(9), mk(13)
+        sid = conn.execute("select c.soldier_id from app.slot_candidates_for(%s, null) c where cardinality(c.reasons) = 0 and c.conflicts = '[]'::jsonb "
+                           "and c.soldier_id in (select soldier_id from app.slot_candidates_for(%s, null) where conflicts = '[]'::jsonb) order by 1 limit 1", (k1, k_far)).fetchone()[0]
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, points, normalized_points) "
+                     "select %s, id, gaf_id, 'reserve', 'draft', 'solver', 0, 0 from soldiers where id = %s", (k1, sid))
+        conflicts = lambda k: conn.execute("select conflicts from app.slot_candidates_for(%s, %s)", (k, sid)).fetchone()[0]
+        assert [c["slot_id"] for c in conflicts(k_near)] == [str(k1)]  # 3.5 days after a reserve
+        assert conflicts(k_far) == []  # 7.5 days after
+        conn.execute("update settings set value = '0' where key = 'min_gap_days'")
+        assert conflicts(k_near) == []
         raise psycopg.Rollback()

@@ -878,6 +878,7 @@ export class SupabaseApi implements Api {
           ? 20
           : Number(v.fairness_tolerance_pct),
       grace_days: v.grace_days == null ? 90 : Number(v.grace_days),
+      min_gap_days: v.min_gap_days == null ? 7 : Number(v.min_gap_days),
       briefing_reminder_hours:
         v.briefing_reminder_hours == null
           ? 24

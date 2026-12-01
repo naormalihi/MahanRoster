@@ -329,9 +329,9 @@ def _thresholds(base: dict[str, int], bound: dict[str, int], pool_load: float, s
     return range(start, hi + step, step)
 
 
-def _rest_minutes(min_rest_hours: int) -> int:
+def _rest_minutes(min_rest_hours: int, min_gap_days: int = 0) -> int:
     """Rest after a duty in whole minutes – never 0, so duties are never back to back."""
-    return int(rest_after(min_rest_hours).total_seconds() // 60)
+    return int(rest_after(min_rest_hours, min_gap_days).total_seconds() // 60)
 
 
 def _minutes(t: datetime, origin: datetime) -> int:
@@ -457,7 +457,7 @@ def solve(
 
     def window(kid: str) -> tuple[int, int]:
         k = slots[kid]
-        return _minutes(k.starts_at, origin), _minutes(k.ends_at, origin) + _rest_minutes(tasks[k.task_type_id].min_rest_hours)
+        return _minutes(k.starts_at, origin), _minutes(k.ends_at, origin) + _rest_minutes(tasks[k.task_type_id].min_rest_hours, problem.settings.min_gap_days)
 
     def overlaps(a: str, b: str) -> bool:
         (s1, e1), (s2, e2) = window(a), window(b)
@@ -495,7 +495,7 @@ def solve(
                 m.Add(y == 0)  # nothing new on top of those facts
                 continue
             start = _minutes(k.starts_at, origin)
-            end = _minutes(k.ends_at, origin) + _rest_minutes(tasks[k.task_type_id].min_rest_hours)
+            end = _minutes(k.ends_at, origin) + _rest_minutes(tasks[k.task_type_id].min_rest_hours, problem.settings.min_gap_days)
             intervals.append(m.NewOptionalIntervalVar(start, end - start, end, y, f"i_{sid}_{kid}"))
         if len(intervals) > 1:
             if "overlap" not in relax:

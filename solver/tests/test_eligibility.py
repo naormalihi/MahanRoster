@@ -211,3 +211,19 @@ def test_second_role_only_military_duties_from_the_date_signed():
     # signed after the duty – not yet
     later = soldier("B", second_role_from=date(2100, 1, 1))
     assert "second_role" not in reasons(later, slot("k", "towers", *MON), tasks=tasks)
+
+
+def test_min_gap_against_busy_time_both_ways():
+    # 2.92: a duty of another cycle (published) – the minimum gap holds before it and after it
+    from mahanroster_solver.models import Settings
+
+    s = soldier("A")
+    busy = [Absence("A", dt("2027-01-10T08:00"), dt("2027-01-11T08:00"))]
+    k_before = slot("b", "guard", "2027-01-06T08:00", "2027-01-07T08:00")
+    k_after = slot("a", "guard", "2027-01-13T08:00", "2027-01-14T08:00")
+    k_far = slot("f", "guard", "2027-01-19T08:00", "2027-01-20T08:00")
+    st = Settings(min_gap_days=7)
+    assert "busy" in reasons(s, k_before, busy=busy, settings=st)
+    assert "busy" in reasons(s, k_after, busy=busy, settings=st)
+    assert "busy" not in reasons(s, k_far, busy=busy, settings=st)
+    assert "busy" not in reasons(s, k_after, busy=busy)  # no gap set: only the duty's own rest

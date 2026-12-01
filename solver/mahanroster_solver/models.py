@@ -29,9 +29,11 @@ ROLE_RESERVE = "reserve"
 BACK_TO_BACK = timedelta(minutes=1)
 
 
-def rest_after(min_rest_hours: int) -> timedelta:
-    """The time after a duty in which the same soldier may not start another one."""
-    return max(timedelta(hours=min_rest_hours), BACK_TO_BACK)
+def rest_after(min_rest_hours: int, min_gap_days: int = 0) -> timedelta:
+    """The time after a duty in which the same soldier may not start another one: the duty's rest,
+    and at least the unit's minimum gap between two duties (2.92: a week by default). A reserve
+    counts like a duty – if he is called, the gap must still hold."""
+    return max(timedelta(hours=min_rest_hours), timedelta(days=min_gap_days), BACK_TO_BACK)
 
 
 @dataclass
@@ -291,6 +293,8 @@ class Settings:
     night_window: str = "22:00-06:00"
     weekend_weekdays: list[int] = field(default_factory=lambda: [4, 5])  # Fri, Sat
     grace_days: int = 30
+    # the least time between the end of one duty of a soldier and the start of his next (2.92)
+    min_gap_days: int = 0
     duty_cap_per_month: Optional[int] = None
     weights: Weights = field(default_factory=Weights)
     time_limit_seconds: float = 60.0

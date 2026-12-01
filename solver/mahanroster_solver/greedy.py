@@ -70,7 +70,7 @@ def greedy(problem: Problem, prep) -> list[tuple[str, str, str]]:
 
     for k in sorted(problem.slots, key=lambda k: k.starts_at):
         a = k.starts_at
-        b = k.ends_at + rest_after(tasks[k.task_type_id].min_rest_hours)
+        b = k.ends_at + rest_after(tasks[k.task_type_id].min_rest_hours, problem.settings.min_gap_days)
         month = (k.starts_at.year, k.starts_at.month)
         elig = prep.eligible[k.id]
         performers: list[str] = []

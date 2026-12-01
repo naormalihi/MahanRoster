@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loads, type DraftAssignment } from "../draft";
-import { closePairs, countStats, dutiesBySoldier, restPairs, weekendChecks, type CheckSlot } from "../draftChecks";
+import { closePairs, countStats, dutiesBySoldier, weekendChecks, type CheckSlot } from "../draftChecks";
 
 const a = (id: string, slot_id: string, soldier_id: string, role: "performer" | "reserve" = "performer", o: Partial<DraftAssignment> = {}): DraftAssignment => ({
   id, slot_id, soldier_id, role, status: "draft", source: "solver", points: 1, normalized_points: 1, weekend_units: 0, explanation: null, manual_reason: null, ...o,
@@ -22,14 +22,20 @@ describe("draft checks", () => {
     slots,
   );
 
-  it("back to back (a reserve too, as if activated) and short rest", () => {
-    const { adjacent, short } = restPairs(by, rest);
-    expect(adjacent.map((p) => [p.soldier_id, p.first.k.id, p.second.k.id])).toEqual([["A", "w1", "w2"]]);
-    expect(short.map((p) => [p.soldier_id, p.first.k.id, p.second.k.id, p.gapHours])).toEqual([["B", "g1", "g2", 6]]);
+  it("closer than the rules allow – back to back (a reserve too, as if activated) and short rest", () => {
+    // no minimum gap: only the back-to-back pair and the short rest
+    expect(closePairs(by, rest, 0).map((p) => [p.soldier_id, p.first.k.id, p.second.k.id, p.gapHours])).toEqual([
+      ["A", "w1", "w2", 0],
+      ["B", "g1", "g2", 6],
+    ]);
   });
 
-  it("bunched: closer than 3 days, rest kept", () => {
-    expect(closePairs(by, rest).map((p) => [p.soldier_id, p.first.k.id, p.second.k.id])).toEqual([["B", "g2", "g3"]]);
+  it("a minimum gap of a week (2.92): any two duties less than 7 days apart", () => {
+    expect(closePairs(by, rest, 7).map((p) => [p.soldier_id, p.first.k.id, p.second.k.id, p.needHours])).toEqual([
+      ["A", "w1", "w2", 168],
+      ["B", "g1", "g2", 168],
+      ["B", "g2", "g3", 168],
+    ]);
   });
 
   it("duty counts per group: min, mean, max and who is off his target", () => {
