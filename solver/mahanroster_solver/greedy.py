@@ -13,7 +13,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from .eligibility import base_nights, is_holiday_slot, max_base_nights, nights_by_week
-from .models import ROLE_PERFORMER, ROLE_RESERVE, SERVICE_MANDATORY, Problem
+from .models import ROLE_PERFORMER, ROLE_RESERVE, SERVICE_MANDATORY, Problem, rest_after
 
 LOOKBACK = timedelta(days=14)  # longer than any duty plus its rest
 
@@ -70,7 +70,7 @@ def greedy(problem: Problem, prep) -> list[tuple[str, str, str]]:
 
     for k in sorted(problem.slots, key=lambda k: k.starts_at):
         a = k.starts_at
-        b = k.ends_at + timedelta(hours=tasks[k.task_type_id].min_rest_hours)
+        b = k.ends_at + rest_after(tasks[k.task_type_id].min_rest_hours)
         month = (k.starts_at.year, k.starts_at.month)
         elig = prep.eligible[k.id]
         performers: list[str] = []

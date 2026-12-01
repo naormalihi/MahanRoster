@@ -504,3 +504,28 @@ def test_duties_are_spread_out():
         return sum(1 for g in gaps if g <= 1)
 
     assert closest(True) < closest(False)
+
+
+def test_never_back_to_back_even_without_rest():
+    """2.89.3: a week-long duty with no rest in the catalog still may not be followed straight away
+    by another one of the same soldier – also across months and in the independent check."""
+    from mahanroster_solver.rolling import solve_rolling
+
+    week = TaskType("wk", "אבטחה – שבוע", 7.0, min_rest_hours=0)
+    p = problem(
+        [soldier("A", baseline_score=0), soldier("B", baseline_score=30)],
+        [
+            slot("w1", "wk", "2027-01-27T08:00", "2027-02-03T08:00", r=0),
+            slot("w2", "wk", "2027-02-03T08:00", "2027-02-10T08:00", r=0),
+        ],
+        tasks=(week,),
+        settings=FAST,
+    )
+    sol = solve_rolling(p)
+    who = {a.slot_id: a.soldier_id for a in sol.assignments}
+    assert who["w1"] != who["w2"]
+    assert violations(p, sol) == []
+    # the checker itself flags the pair
+    from mahanroster_solver.models import AssignmentOut  # noqa: F401
+    bad = replace(sol, assignments=[replace(a, soldier_id="A") for a in sol.assignments])
+    assert any("מנוחה" in v for v in violations(p, bad))

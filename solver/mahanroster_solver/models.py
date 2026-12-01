@@ -14,13 +14,24 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any, Optional, get_args, get_origin, get_type_hints
 
 SERVICE_MANDATORY = "mandatory"
 SERVICE_CAREER = "career"
 ROLE_PERFORMER = "performer"
 ROLE_RESERVE = "reserve"
+
+
+# A duty may never start the moment another one of the same soldier ends (2.89.3): even a duty with no
+# rest in the catalog keeps this gap, so two duties are never back to back (e.g. two week-long
+# guard duties, one handing over to the next).
+BACK_TO_BACK = timedelta(minutes=1)
+
+
+def rest_after(min_rest_hours: int) -> timedelta:
+    """The time after a duty in which the same soldier may not start another one."""
+    return max(timedelta(hours=min_rest_hours), BACK_TO_BACK)
 
 
 @dataclass
