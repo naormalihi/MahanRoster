@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.94.1",
+    date: "2026-12-01",
+    items: ["אישור שיבוץ מלא מחדש: הנוסח מתאר את מה שקורה מאז 2.94 – כמה ניסיונות, והטיוטה הנוכחית נשארת אם היא טובה יותר"],
+  },
+  {
     version: "2.94.0",
     date: "2026-12-01",
     items: [

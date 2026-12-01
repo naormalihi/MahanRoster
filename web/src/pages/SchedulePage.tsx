@@ -629,9 +629,13 @@ export function SchedulePage({ onDone, onPublish }: { onDone?: () => void; onPub
         <DialogTitle>{last?.status === "done" ? "שיבוץ מלא מחדש" : "הרצת שיבוץ"}</DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2">
-            {last?.status === "done" && "המנוע יתחיל מאפס ויחליף את כל הטיוטה. לשינויים קטנים עדיף \"עדכון שיבוץ\", שיוצא מהטיוטה הנוכחית. "}
-            המנוע ישבץ את {slots?.length ?? 0} המשבצות של {cycle?.name}. הטיוטה הקודמת של המנוע תוחלף; שיבוצים ידניים ומשבצות שכבר פורסמו לא ישתנו.
+            המנוע ישבץ את {slots?.length ?? 0} המשבצות של {cycle?.name} מאפס, בכמה ניסיונות, וישמור את הטוב ביותר.
+            {last?.status === "done" && " אם הטיוטה הנוכחית טובה יותר לפי בדיקות הטיוטה – היא נשארת כמו שהיא."}
+            {" "}שיבוצים ידניים ומשבצות שכבר פורסמו לא ישתנו.
             {!cycle?.potential_computed_at && " הדרגות והאוכלוסיות יינעלו עכשיו למחזור."}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            לשינוי קטן מספיק "עדכון" – הוא יוצא מהטיוטה הנוכחית ומהיר יותר.
           </Typography>
         </DialogContent>
         <DialogActions>
