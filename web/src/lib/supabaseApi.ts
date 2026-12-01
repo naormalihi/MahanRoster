@@ -1,6 +1,11 @@
 import type { UnitKpis } from "./dashboard";
 import type { NaatBoard, NaatInput } from "./naat";
-import type { FrameRotaInput, FrameRotasAdmin, FrameRotaStatus, MyFrameRota } from "./frameRota";
+import type {
+  FrameRotaInput,
+  FrameRotasAdmin,
+  FrameRotaStatus,
+  MyFrameRota,
+} from "./frameRota";
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
@@ -16,11 +21,42 @@ import type { MySwap, SwapLogRow, SwapOptions } from "./swaps";
 import type { ScoringRules } from "./scoringRules";
 import type { AppNotification } from "./notifications";
 import type { UnitDashboard } from "./dashboard";
-import type { InputOptions, MyDuty, MyRequests, MyScore, SoldierAccount, UnackedDuty } from "./me";
+import type {
+  InputOptions,
+  MyDuty,
+  MyRequests,
+  MyScore,
+  SoldierAccount,
+  UnackedDuty,
+} from "./me";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Api, ApplyResult, BoardRow, HolidayDuty, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SpecDocument } from "./api";
+import type {
+  Api,
+  ApplyResult,
+  BoardRow,
+  HolidayDuty,
+  Me,
+  MfaState,
+  NamedRef,
+  NoAccountRow,
+  RankItem,
+  Role,
+  ScoreCorrection,
+  SlotPeople,
+  SpecDocument,
+} from "./api";
 import { usernameToEmail } from "./api";
-import { SCORING_KEYS, type CalendarDay, type DayTypeRef, type Population, type ScoreMultiplier, type ScoreMultiplierInput, type ScoringSettings, type TaskType, type TaskTypeInput } from "./catalog";
+import {
+  SCORING_KEYS,
+  type CalendarDay,
+  type DayTypeRef,
+  type Population,
+  type ScoreMultiplier,
+  type ScoreMultiplierInput,
+  type ScoringSettings,
+  type TaskType,
+  type TaskTypeInput,
+} from "./catalog";
 import {
   absenceSpan,
   localMidnight,
@@ -39,22 +75,42 @@ import {
   type ExemptionType,
   type StageState,
 } from "./cycles";
-import type { Alias, NewSlot, RankRef, SlotDraft, SlotRow } from "./baseSchedule";
+import type {
+  Alias,
+  NewSlot,
+  RankRef,
+  SlotDraft,
+  SlotRow,
+} from "./baseSchedule";
 import type { AppUser, CreatableRole } from "./users";
 import type { Candidate, DraftAssignment, Role as DraftRole } from "./draft";
 import type { ScheduleJob } from "./schedule";
-import type { DailyAvailability, PotentialCell, SnapshotSoldier } from "./potential";
+import type {
+  DailyAvailability,
+  PotentialCell,
+  SnapshotSoldier,
+} from "./potential";
 import type { ExistingSoldier, RosterPlan, SoldierRecord } from "./roster";
-import type { LoadRoleRef, SoldierDetail, SoldierLoadRole, SoldierPatch } from "./soldiers";
+import type {
+  LoadRoleRef,
+  SoldierDetail,
+  SoldierLoadRole,
+  SoldierPatch,
+} from "./soldiers";
 import { setSignInNotice } from "./signInNotice";
 
 /** The server's "permission denied" (a reader reaching a staff action), in words. */
-export const READ_ONLY_TEXT = 'צפייה בלבד – הפעולה הזו שמורה לאחראי השיבוצים.';
-const errorText = (m: string) => (/permission denied/i.test(m) ? READ_ONLY_TEXT : m);
+export const READ_ONLY_TEXT = "צפייה בלבד – הפעולה הזו שמורה לאחראי השיבוצים.";
+const errorText = (m: string) =>
+  /permission denied/i.test(m) ? READ_ONLY_TEXT : m;
 
-function check<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
+function check<T>(res: {
+  data: T;
+  error: { message: string } | null;
+}): NonNullable<T> {
   if (res.error) throw new Error(errorText(res.error.message));
-  if (res.data === null || res.data === undefined) throw new Error("no data returned");
+  if (res.data === null || res.data === undefined)
+    throw new Error("no data returned");
   return res.data as NonNullable<T>;
 }
 
@@ -75,7 +131,10 @@ function maybe<T>(res: { data: T; error: { message: string } | null }): T {
  */
 export const PAGE_SIZE = 1000;
 export async function allPages<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -90,14 +149,22 @@ export class SupabaseApi implements Api {
   private sb: SupabaseClient;
 
   constructor(url: string, anonKey: string) {
-    this.sb = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+    this.sb = createClient(url, anonKey, {
+      auth: { persistSession: true, autoRefreshToken: true },
+    });
   }
 
   private touched = false;
 
   async signIn(username: string, password: string) {
-    const { error } = await this.sb.auth.signInWithPassword({ email: usernameToEmail(username), password });
-    if (error) throw new Error(error.status === 400 ? "שם משתמש או סיסמה שגויים" : error.message);
+    const { error } = await this.sb.auth.signInWithPassword({
+      email: usernameToEmail(username),
+      password,
+    });
+    if (error)
+      throw new Error(
+        error.status === 400 ? "שם משתמש או סיסמה שגויים" : error.message,
+      );
     const blocked = await this.accessBlocked();
     if (blocked) {
       await this.sb.auth.signOut();
@@ -110,7 +177,8 @@ export class SupabaseApi implements Api {
   private async accessBlocked(): Promise<string | null> {
     const { data, error } = await this.sb.rpc("my_access");
     if (error) return null; // the database answers for itself anyway
-    if (data === "released") return "השירות שלך הסתיים, ולכן אין אפשרות להתחבר. אם זו טעות – פנה לאחראי השיבוצים.";
+    if (data === "released")
+      return "השירות שלך הסתיים, ולכן אין אפשרות להתחבר. אם זו טעות – פנה לאחראי השיבוצים.";
     if (data === "locked") return "החשבון נעול. לפתיחה – פנה לאחראי השיבוצים.";
     return null;
   }
@@ -128,9 +196,18 @@ export class SupabaseApi implements Api {
     // "active users" on the dashboard: opening the app counts, once a load – not only a password sign-in
     if (!this.touched) {
       this.touched = true;
-      void this.sb.rpc("touch_last_login").then(() => undefined, () => undefined);
+      void this.sb.rpc("touch_last_login").then(
+        () => undefined,
+        () => undefined,
+      );
     }
-    const user = maybe(await this.sb.from("app_users").select("username, must_change_password, ui_theme, request_alerts").eq("id", uid).maybeSingle());
+    const user = maybe(
+      await this.sb
+        .from("app_users")
+        .select("username, must_change_password, ui_theme, request_alerts")
+        .eq("id", uid)
+        .maybeSingle(),
+    );
     if (!user) return null;
     // a session opened before his service ended: out, with the reason on the sign-in screen
     const blocked = await this.accessBlocked();
@@ -141,17 +218,37 @@ export class SupabaseApi implements Api {
       return null;
     }
     const now = Date.now();
-    const roles = check(await this.sb.from("user_roles").select("role, valid_from, valid_to").eq("user_id", uid)) as {
+    const roles = check(
+      await this.sb
+        .from("user_roles")
+        .select("role, valid_from, valid_to")
+        .eq("user_id", uid),
+    ) as {
       role: Role;
       valid_from: string | null;
       valid_to: string | null;
     }[];
     const active = roles
-      .filter((r) => (!r.valid_from || Date.parse(r.valid_from) <= now) && (!r.valid_to || Date.parse(r.valid_to) > now))
+      .filter(
+        (r) =>
+          (!r.valid_from || Date.parse(r.valid_from) <= now) &&
+          (!r.valid_to || Date.parse(r.valid_to) > now),
+      )
       .map((r) => r.role);
-    const base = { userId: uid, username: user.username, roles: active, mustChangePassword: user.must_change_password, uiTheme: user.ui_theme, requestAlerts: user.request_alerts ?? true };
+    const base = {
+      userId: uid,
+      username: user.username,
+      roles: active,
+      mustChangePassword: user.must_change_password,
+      uiTheme: user.ui_theme,
+      requestAlerts: user.request_alerts ?? true,
+    };
     // viewing the app as one employee (staff, or a gaf commander for his people): his screens only
-    if (active.some((r) => r === "coordinator" || r === "deputy" || r === "gaf_commander")) {
+    if (
+      active.some(
+        (r) => r === "coordinator" || r === "deputy" || r === "gaf_commander",
+      )
+    ) {
       const v = maybe(await this.sb.rpc("view_as_current")) as {
         soldier_id: string;
         name: string;
@@ -165,7 +262,9 @@ export class SupabaseApi implements Api {
       if (v)
         return {
           ...base,
-          roles: (v.commander ? ["soldier", "gaf_commander"] : ["soldier"]) as Role[],
+          roles: (v.commander
+            ? ["soldier", "gaf_commander"]
+            : ["soldier"]) as Role[],
           viewAs: {
             soldierId: v.soldier_id,
             name: v.name,
@@ -193,18 +292,36 @@ export class SupabaseApi implements Api {
   async mfaEnroll() {
     // Drop half-finished enrolments first, so a reload does not pile them up.
     const factors = check(await this.sb.auth.mfa.listFactors());
-    for (const f of factors.all.filter((f) => f.status === "unverified")) await this.sb.auth.mfa.unenroll({ factorId: f.id });
-    const data = check(await this.sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "MahanRoster" }));
-    return { factorId: data.id, qrSvg: data.totp.qr_code, secret: data.totp.secret };
+    for (const f of factors.all.filter((f) => f.status === "unverified"))
+      await this.sb.auth.mfa.unenroll({ factorId: f.id });
+    const data = check(
+      await this.sb.auth.mfa.enroll({
+        factorType: "totp",
+        friendlyName: "MahanRoster",
+      }),
+    );
+    return {
+      factorId: data.id,
+      qrSvg: data.totp.qr_code,
+      secret: data.totp.secret,
+    };
   }
 
   async mfaVerify(factorId: string, code: string) {
-    const { error } = await this.sb.auth.mfa.challengeAndVerify({ factorId, code });
+    const { error } = await this.sb.auth.mfa.challengeAndVerify({
+      factorId,
+      code,
+    });
     if (error) throw new Error("הקוד שגוי או שפג תוקפו");
   }
 
   async renameMe(username: string, password: string | null) {
-    run(await this.sb.rpc("rename_me", { p_username: username, p_password: password }));
+    run(
+      await this.sb.rpc("rename_me", {
+        p_username: username,
+        p_password: password,
+      }),
+    );
   }
 
   async unitKpis(mine = false): Promise<UnitKpis> {
@@ -212,7 +329,11 @@ export class SupabaseApi implements Api {
   }
 
   async dashboardIds(key: string, mine = false): Promise<string[]> {
-    return (check(await this.sb.rpc("dashboard_ids", { p_key: key, p_mine: mine })) as string[]) ?? [];
+    return (
+      (check(
+        await this.sb.rpc("dashboard_ids", { p_key: key, p_mine: mine }),
+      ) as string[]) ?? []
+    );
   }
 
   async sendTestNotification() {
@@ -227,14 +348,27 @@ export class SupabaseApi implements Api {
 
   async nextPublished(fromIso: string) {
     const row = maybe(
-      await this.sb.from("published_board").select("starts_at").gte("starts_at", fromIso).order("starts_at").limit(1).maybeSingle(),
+      await this.sb
+        .from("published_board")
+        .select("starts_at")
+        .gte("starts_at", fromIso)
+        .order("starts_at")
+        .limit(1)
+        .maybeSingle(),
     ) as { starts_at: string } | null;
     return row?.starts_at ?? null;
   }
 
   async board(fromIso: string, toIso: string): Promise<BoardRow[]> {
     return allPages<BoardRow>((from, to) =>
-      this.sb.from("published_board").select("*").gte("starts_at", fromIso).lt("starts_at", toIso).order("starts_at").order("slot_id").range(from, to),
+      this.sb
+        .from("published_board")
+        .select("*")
+        .gte("starts_at", fromIso)
+        .lt("starts_at", toIso)
+        .order("starts_at")
+        .order("slot_id")
+        .range(from, to),
     );
   }
 
@@ -245,29 +379,63 @@ export class SupabaseApi implements Api {
         .select(
           "id, soldier_key, full_name, service_type, gender, enlistment_date, release_date, career_start_date, unit_join_date, range_valid_until, range_self_updated_at, parent_status, home_nightly, tash_level, phone, is_active, gaf:org_units!soldiers_gaf_id_fkey(name), rank:ranks!soldiers_computed_rank_id_fkey(name)",
         ),
-    ) as unknown as (Omit<ExistingSoldier, "gaf_name" | "rank_name"> & { gaf: { name: string }; rank: { name: string } | null })[];
-    const full = rows.map(({ gaf, rank, ...s }) => ({ ...s, tash_level: s.tash_level ?? 0, gaf_name: gaf.name, rank_name: rank?.name ?? "" }));
+    ) as unknown as (Omit<ExistingSoldier, "gaf_name" | "rank_name"> & {
+      gaf: { name: string };
+      rank: { name: string } | null;
+    })[];
+    const full = rows.map(({ gaf, rank, ...s }) => ({
+      ...s,
+      tash_level: s.tash_level ?? 0,
+      gaf_name: gaf.name,
+      rank_name: rank?.name ?? "",
+    }));
     // a gaf commander reads the details of his own gaf only; everyone else comes by name
     // (draft, board, potential), with no personal details
     const seen = new Set(full.map((s) => s.id));
     const dir = check(await this.sb.rpc("soldier_directory")) as {
-      id: string; full_name: string; service_type: string; gender: string; is_active: boolean; gaf_name: string | null; rank_name: string | null;
+      id: string;
+      full_name: string;
+      service_type: string;
+      gender: string;
+      is_active: boolean;
+      gaf_name: string | null;
+      rank_name: string | null;
     }[];
     const others = dir
       .filter((d) => !seen.has(d.id))
       .map(
         (d) =>
           ({
-            id: d.id, soldier_key: "", full_name: d.full_name, service_type: d.service_type, gender: d.gender, is_active: d.is_active,
-            gaf_name: d.gaf_name ?? "", rank_name: d.rank_name ?? "", enlistment_date: null, release_date: null,
-            career_start_date: null, range_valid_until: null, parent_status: false, home_nightly: false, tash_level: 0, phone: null,
+            id: d.id,
+            soldier_key: "",
+            full_name: d.full_name,
+            service_type: d.service_type,
+            gender: d.gender,
+            is_active: d.is_active,
+            gaf_name: d.gaf_name ?? "",
+            rank_name: d.rank_name ?? "",
+            enlistment_date: null,
+            release_date: null,
+            career_start_date: null,
+            range_valid_until: null,
+            parent_status: false,
+            home_nightly: false,
+            tash_level: 0,
+            phone: null,
           }) as unknown as ExistingSoldier,
       );
     return [...full, ...others];
   }
 
   async gafim(): Promise<NamedRef[]> {
-    return check(await this.sb.from("org_units").select("id, name").eq("kind", "gaf").is("active_to", null).order("name"));
+    return check(
+      await this.sb
+        .from("org_units")
+        .select("id, name")
+        .eq("kind", "gaf")
+        .is("active_to", null)
+        .order("name"),
+    );
   }
 
   async setMyTheme(choice: "auto" | "light" | "dark"): Promise<void> {
@@ -286,20 +454,29 @@ export class SupabaseApi implements Api {
     return check(await this.sb.rpc("soldier_contacts_list")) as ContactEntry[];
   }
 
-  async setSoldierContacts(list: { user_id: string; display_name: string; phone: string | null }[]) {
+  async setSoldierContacts(
+    list: { user_id: string; display_name: string; phone: string | null }[],
+  ) {
     run(await this.sb.rpc("set_soldier_contacts", { p: list }));
   }
 
   async submitFeedback(d: FeedbackDraft): Promise<void> {
     check(
       await this.sb.rpc("submit_feedback", {
-        p_kind: d.kind, p_body: d.body, p_anonymous: d.anonymous, p_screen: d.screen, p_version: d.version, p_device: d.device,
+        p_kind: d.kind,
+        p_body: d.body,
+        p_anonymous: d.anonymous,
+        p_screen: d.screen,
+        p_version: d.version,
+        p_device: d.device,
       }),
     );
   }
 
   async feedbackList(): Promise<FeedbackItem[]> {
-    return check(await this.sb.rpc("feedback_list", { p_status: null })) as FeedbackItem[];
+    return check(
+      await this.sb.rpc("feedback_list", { p_status: null }),
+    ) as FeedbackItem[];
   }
 
   async feedbackNewCount(): Promise<number> {
@@ -307,47 +484,105 @@ export class SupabaseApi implements Api {
   }
 
   async specDocument(): Promise<SpecDocument | null> {
-    return (check(await this.sb.rpc("spec_document")) as SpecDocument | null) ?? null;
+    return (
+      (check(await this.sb.rpc("spec_document")) as SpecDocument | null) ?? null
+    );
   }
 
-  async updateFeedback(id: string, status: FeedbackStatus, note: string | null, reply: string | null): Promise<void> {
-    run(await this.sb.rpc("update_feedback", { p_id: id, p_status: status, p_note: note, p_reply: reply }));
+  async updateFeedback(
+    id: string,
+    status: FeedbackStatus,
+    note: string | null,
+    reply: string | null,
+  ): Promise<void> {
+    run(
+      await this.sb.rpc("update_feedback", {
+        p_id: id,
+        p_status: status,
+        p_note: note,
+        p_reply: reply,
+      }),
+    );
   }
 
   async ranks(): Promise<RankItem[]> {
-    return check(await this.sb.from("ranks").select("id, name, aliases, in_duties").order("sort_order"));
+    return check(
+      await this.sb
+        .from("ranks")
+        .select("id, name, aliases, in_duties")
+        .order("sort_order"),
+    );
   }
 
   async unitKeyCheck() {
-    const row = maybe(await this.sb.from("settings").select("value").eq("key", "unit_key_check").maybeSingle());
+    const row = maybe(
+      await this.sb
+        .from("settings")
+        .select("value")
+        .eq("key", "unit_key_check")
+        .maybeSingle(),
+    );
     return (row?.value as string | null) ?? null;
   }
 
   async setUnitKeyCheck(value: string) {
-    maybe(await this.sb.from("settings").upsert({ key: "unit_key_check", value }));
+    maybe(
+      await this.sb.from("settings").upsert({ key: "unit_key_check", value }),
+    );
   }
 
   async rosterFrameworks(): Promise<FrameworkSelection | null> {
-    const row = maybe(await this.sb.from("settings").select("value").eq("key", "roster_frameworks").maybeSingle());
+    const row = maybe(
+      await this.sb
+        .from("settings")
+        .select("value")
+        .eq("key", "roster_frameworks")
+        .maybeSingle(),
+    );
     return (row?.value as FrameworkSelection | null) ?? null;
   }
 
   async setRosterFrameworks(sel: FrameworkSelection) {
-    maybe(await this.sb.from("settings").upsert({ key: "roster_frameworks", value: sel }));
+    maybe(
+      await this.sb
+        .from("settings")
+        .upsert({ key: "roster_frameworks", value: sel }),
+    );
   }
 
-  async rekeySoldiers(pairs: { id: string; key: string }[], fingerprint: string): Promise<number> {
-    return check(await this.sb.rpc("rekey_soldiers", { p_pairs: pairs, p_check: fingerprint })) as number;
+  async rekeySoldiers(
+    pairs: { id: string; key: string }[],
+    fingerprint: string,
+  ): Promise<number> {
+    return check(
+      await this.sb.rpc("rekey_soldiers", {
+        p_pairs: pairs,
+        p_check: fingerprint,
+      }),
+    ) as number;
   }
 
   async applyRoster(plan: RosterPlan): Promise<ApplyResult> {
     let gafimCreated = 0;
     if (plan.unknownGafim.length) {
-      const unit = maybe(await this.sb.from("org_units").select("id").eq("kind", "unit").limit(1).maybeSingle());
+      const unit = maybe(
+        await this.sb
+          .from("org_units")
+          .select("id")
+          .eq("kind", "unit")
+          .limit(1)
+          .maybeSingle(),
+      );
       maybe(
         await this.sb
           .from("org_units")
-          .insert(plan.unknownGafim.map((name) => ({ kind: "gaf", name, parent_id: unit?.id ?? null }))),
+          .insert(
+            plan.unknownGafim.map((name) => ({
+              kind: "gaf",
+              name,
+              parent_id: unit?.id ?? null,
+            })),
+          ),
       );
       gafimCreated = plan.unknownGafim.length;
     }
@@ -377,17 +612,33 @@ export class SupabaseApi implements Api {
       maybe(
         await this.sb
           .from("soldiers")
-          .insert(plan.added.map((r) => ({ ...toRow(r), home_nightly: r.home_nightly ?? false, tash_level: r.tash_level || null }))),
+          .insert(
+            plan.added.map((r) => ({
+              ...toRow(r),
+              home_nightly: r.home_nightly ?? false,
+              tash_level: r.tash_level || null,
+            })),
+          ),
       );
     for (const u of plan.updated) {
       const row = toRow(u.after);
       // keep values the file left empty
-      const patch: Record<string, unknown> = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null && v !== undefined));
+      const patch: Record<string, unknown> = Object.fromEntries(
+        Object.entries(row).filter(([, v]) => v !== null && v !== undefined),
+      );
       if (u.after.tash_level === 0) patch.tash_level = null; // the file says: no הת"ש
       maybe(await this.sb.from("soldiers").update(patch).eq("id", u.id));
     }
     if (plan.removed.length)
-      maybe(await this.sb.from("soldiers").update({ is_active: false }).in("id", plan.removed.map((s) => s.id)));
+      maybe(
+        await this.sb
+          .from("soldiers")
+          .update({ is_active: false })
+          .in(
+            "id",
+            plan.removed.map((s) => s.id),
+          ),
+      );
     maybe(
       await this.sb.from("roster_imports").insert({
         kind: "roster",
@@ -400,14 +651,24 @@ export class SupabaseApi implements Api {
         },
       }),
     );
-    return { added: plan.added.length, updated: plan.updated.length, deactivated: plan.removed.length, gafimCreated };
+    return {
+      added: plan.added.length,
+      updated: plan.updated.length,
+      deactivated: plan.removed.length,
+      gafimCreated,
+    };
   }
 
   async soldierDetails(): Promise<SoldierDetail[]> {
     type Row = Omit<SoldierDetail, "gaf_name" | "rank_name" | "load_roles"> & {
       gaf: { name: string };
       rank: { name: string } | null;
-      soldier_load_roles: { load_role_id: string; valid_from: string; valid_to: string | null; load_roles: { name: string; factor: number } }[];
+      soldier_load_roles: {
+        load_role_id: string;
+        valid_from: string;
+        valid_to: string | null;
+        load_roles: { name: string; factor: number };
+      }[];
     };
     const rows = check(
       await this.sb
@@ -441,7 +702,10 @@ export class SupabaseApi implements Api {
     maybe(await this.sb.from("soldiers").update(patch).in("id", ids));
   }
 
-  async saveLoadRole(id: string | null, role: { name: string; factor: number }) {
+  async saveLoadRole(
+    id: string | null,
+    role: { name: string; factor: number },
+  ) {
     const row = { name: role.name.trim(), factor: role.factor };
     if (id) maybe(await this.sb.from("load_roles").update(row).eq("id", id));
     else maybe(await this.sb.from("load_roles").insert(row));
@@ -452,23 +716,54 @@ export class SupabaseApi implements Api {
   }
 
   async loadRoles(): Promise<LoadRoleRef[]> {
-    const rows = check(await this.sb.from("load_roles").select("id, name, factor").order("factor"));
+    const rows = check(
+      await this.sb
+        .from("load_roles")
+        .select("id, name, factor")
+        .order("factor"),
+    );
     return rows.map((r) => ({ ...r, factor: Number(r.factor) }));
   }
 
-  async setSoldierLoadRoles(soldierId: string, roles: Omit<SoldierLoadRole, "name" | "factor">[]) {
-    maybe(await this.sb.from("soldier_load_roles").delete().eq("soldier_id", soldierId));
+  async setSoldierLoadRoles(
+    soldierId: string,
+    roles: Omit<SoldierLoadRole, "name" | "factor">[],
+  ) {
+    maybe(
+      await this.sb
+        .from("soldier_load_roles")
+        .delete()
+        .eq("soldier_id", soldierId),
+    );
     if (roles.length)
-      maybe(await this.sb.from("soldier_load_roles").insert(roles.map((r) => ({ ...r, soldier_id: soldierId }))));
+      maybe(
+        await this.sb
+          .from("soldier_load_roles")
+          .insert(roles.map((r) => ({ ...r, soldier_id: soldierId }))),
+      );
   }
 
   async scoreCorrections(soldierId?: string) {
-    const rows = (check(await this.sb.rpc("score_corrections", { p_soldier: soldierId ?? null })) ?? []) as ScoreCorrection[];
+    const rows = (check(
+      await this.sb.rpc("score_corrections", { p_soldier: soldierId ?? null }),
+    ) ?? []) as ScoreCorrection[];
     return rows.map((r) => ({ ...r, points: Number(r.points) }));
   }
 
-  async addScoreCorrection(soldierId: string, cycleId: string, points: number, reason: string) {
-    run(await this.sb.rpc("add_score_correction", { p_soldier: soldierId, p_cycle: cycleId, p_points: points, p_reason: reason }));
+  async addScoreCorrection(
+    soldierId: string,
+    cycleId: string,
+    points: number,
+    reason: string,
+  ) {
+    run(
+      await this.sb.rpc("add_score_correction", {
+        p_soldier: soldierId,
+        p_cycle: cycleId,
+        p_points: points,
+        p_reason: reason,
+      }),
+    );
   }
 
   async deleteScoreCorrection(id: string) {
@@ -484,10 +779,15 @@ export class SupabaseApi implements Api {
   }
 
   async myCommandedGafs() {
-    return ((check(await this.sb.rpc("my_commanded_gafs")) as string[] | null) ?? []).map(String);
+    return (
+      (check(await this.sb.rpc("my_commanded_gafs")) as string[] | null) ?? []
+    ).map(String);
   }
 
-  async updateSoldiersAdmin(ids: string[], patch: { phone?: string | null; range_valid_until?: string | null }) {
+  async updateSoldiersAdmin(
+    ids: string[],
+    patch: { phone?: string | null; range_valid_until?: string | null },
+  ) {
     if (!ids.length) return;
     run(
       await this.sb.rpc("update_soldiers_admin", {
@@ -500,12 +800,22 @@ export class SupabaseApi implements Api {
     );
   }
 
-  async setSoldierLoadRolesAdmin(soldierId: string, roles: Omit<SoldierLoadRole, "name" | "factor">[]) {
-    run(await this.sb.rpc("set_soldier_load_roles_admin", { p_soldier: soldierId, p_roles: roles }));
+  async setSoldierLoadRolesAdmin(
+    soldierId: string,
+    roles: Omit<SoldierLoadRole, "name" | "factor">[],
+  ) {
+    run(
+      await this.sb.rpc("set_soldier_load_roles_admin", {
+        p_soldier: soldierId,
+        p_roles: roles,
+      }),
+    );
   }
 
   async taskTypes(): Promise<TaskType[]> {
-    const rows = check(await this.sb.from("task_types").select("*").order("name")) as TaskType[];
+    const rows = check(
+      await this.sb.from("task_types").select("*").order("name"),
+    ) as TaskType[];
     const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
     return rows.map((r) => ({
       ...r,
@@ -525,47 +835,81 @@ export class SupabaseApi implements Api {
   }
 
   async dutyCategories(): Promise<NamedRef[]> {
-    return check(await this.sb.from("duty_categories").select("id, name").order("name"));
+    return check(
+      await this.sb.from("duty_categories").select("id, name").order("name"),
+    );
   }
 
   async saveDutyCategory(name: string, id?: string) {
-    if (id) maybe(await this.sb.from("duty_categories").update({ name }).eq("id", id));
+    if (id)
+      maybe(
+        await this.sb.from("duty_categories").update({ name }).eq("id", id),
+      );
     else maybe(await this.sb.from("duty_categories").insert({ name }));
   }
 
   async populations(): Promise<Population[]> {
-    return check(await this.sb.from("populations").select("code, name").order("priority"));
+    return check(
+      await this.sb.from("populations").select("code, name").order("priority"),
+    );
   }
 
   async scoringSettings(): Promise<ScoringSettings> {
-    const rows = check(await this.sb.from("settings").select("key, value").in("key", [...SCORING_KEYS])) as { key: string; value: unknown }[];
+    const rows = check(
+      await this.sb
+        .from("settings")
+        .select("key, value")
+        .in("key", [...SCORING_KEYS]),
+    ) as { key: string; value: unknown }[];
     const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
     return {
       night_window: String(v.night_window),
       weekend_weekdays: (v.weekend_weekdays as number[]) ?? [],
-      surprise_multiplier: v.surprise_multiplier == null ? 1.5 : Number(v.surprise_multiplier),
-      surprise_notice_hours: v.surprise_notice_hours == null ? 72 : Number(v.surprise_notice_hours),
-      exemption_deadline_days: v.exemption_deadline_days == null ? 40 : Number(v.exemption_deadline_days),
-      fairness_tolerance_pct: v.fairness_tolerance_pct == null ? 20 : Number(v.fairness_tolerance_pct),
+      surprise_multiplier:
+        v.surprise_multiplier == null ? 1.5 : Number(v.surprise_multiplier),
+      surprise_notice_hours:
+        v.surprise_notice_hours == null ? 72 : Number(v.surprise_notice_hours),
+      exemption_deadline_days:
+        v.exemption_deadline_days == null
+          ? 40
+          : Number(v.exemption_deadline_days),
+      fairness_tolerance_pct:
+        v.fairness_tolerance_pct == null
+          ? 20
+          : Number(v.fairness_tolerance_pct),
       grace_days: v.grace_days == null ? 90 : Number(v.grace_days),
-      briefing_reminder_hours: v.briefing_reminder_hours == null ? 24 : Number(v.briefing_reminder_hours),
-      ack_reminder_hours: v.ack_reminder_hours == null ? 48 : Number(v.ack_reminder_hours),
-      ack_escalation_hours: v.ack_escalation_hours == null ? 24 : Number(v.ack_escalation_hours),
-      range_validity_months: v.range_validity_months == null ? 6 : Number(v.range_validity_months),
-      range_warning_days: v.range_warning_days == null ? 14 : Number(v.range_warning_days),
-      range_notice_days: v.range_notice_days == null ? 30 : Number(v.range_notice_days),
+      briefing_reminder_hours:
+        v.briefing_reminder_hours == null
+          ? 24
+          : Number(v.briefing_reminder_hours),
+      ack_reminder_hours:
+        v.ack_reminder_hours == null ? 48 : Number(v.ack_reminder_hours),
+      ack_escalation_hours:
+        v.ack_escalation_hours == null ? 24 : Number(v.ack_escalation_hours),
+      range_validity_months:
+        v.range_validity_months == null ? 6 : Number(v.range_validity_months),
+      range_warning_days:
+        v.range_warning_days == null ? 14 : Number(v.range_warning_days),
+      range_notice_days:
+        v.range_notice_days == null ? 30 : Number(v.range_notice_days),
     };
   }
 
   async saveScoringSettings(s: ScoringSettings) {
-    maybe(await this.sb.from("settings").upsert(SCORING_KEYS.map((key) => ({ key, value: s[key] }))));
+    maybe(
+      await this.sb
+        .from("settings")
+        .upsert(SCORING_KEYS.map((key) => ({ key, value: s[key] }))),
+    );
   }
 
   async scoreMultipliers(): Promise<ScoreMultiplier[]> {
     const rows = check(
       await this.sb
         .from("score_multipliers")
-        .select("id, name, value, day_types, holidays, holiday_kinds, weekdays, time_window, date_from, date_to, skip_shabbat_types, is_active, holiday_cell")
+        .select(
+          "id, name, value, day_types, holidays, holiday_kinds, weekdays, time_window, date_from, date_to, skip_shabbat_types, is_active, holiday_cell",
+        )
         .order("sort_order")
         .order("name"),
     ) as ScoreMultiplier[];
@@ -574,8 +918,14 @@ export class SupabaseApi implements Api {
 
   async saveScoreMultiplier(id: string | null, m: ScoreMultiplierInput) {
     const row = { ...m, name: m.name.trim() };
-    if (id) maybe(await this.sb.from("score_multipliers").update(row).eq("id", id));
-    else maybe(await this.sb.from("score_multipliers").insert({ ...row, sort_order: 100 }));
+    if (id)
+      maybe(await this.sb.from("score_multipliers").update(row).eq("id", id));
+    else
+      maybe(
+        await this.sb
+          .from("score_multipliers")
+          .insert({ ...row, sort_order: 100 }),
+      );
   }
 
   async deleteScoreMultiplier(id: string) {
@@ -583,7 +933,9 @@ export class SupabaseApi implements Api {
   }
 
   async dayTypes(): Promise<DayTypeRef[]> {
-    return check(await this.sb.from("day_types").select("code, name").order("name")) as DayTypeRef[];
+    return check(
+      await this.sb.from("day_types").select("code, name").order("name"),
+    ) as DayTypeRef[];
   }
 
   async deleteDayType(code: string) {
@@ -598,7 +950,13 @@ export class SupabaseApi implements Api {
 
   async calendarDays(fromIso: string, toIso: string): Promise<CalendarDay[]> {
     return allPages<CalendarDay>((from, to) =>
-      this.sb.from("calendar_days").select("day, day_type, source, note, holiday, holiday_kind").gte("day", fromIso).lte("day", toIso).order("day").range(from, to),
+      this.sb
+        .from("calendar_days")
+        .select("day, day_type, source, note, holiday, holiday_kind")
+        .gte("day", fromIso)
+        .lte("day", toIso)
+        .order("day")
+        .range(from, to),
     );
   }
 
@@ -618,12 +976,19 @@ export class SupabaseApi implements Api {
   }
 
   async archiveCycle(id: string, archived: boolean) {
-    run(await this.sb.rpc("cycle_archive", { p_cycle: id, p_archived: archived }));
+    run(
+      await this.sb.rpc("cycle_archive", { p_cycle: id, p_archived: archived }),
+    );
   }
 
   async cycles(): Promise<Cycle[]> {
     return check(
-      await this.sb.from("cycles").select("id, name, start_date, end_date, exemption_deadline, status, published_at, potential_computed_at, archived_at").order("start_date", { ascending: false }),
+      await this.sb
+        .from("cycles")
+        .select(
+          "id, name, start_date, end_date, exemption_deadline, status, published_at, potential_computed_at, archived_at",
+        )
+        .order("start_date", { ascending: false }),
     ) as Cycle[];
   }
 
@@ -633,7 +998,9 @@ export class SupabaseApi implements Api {
   }
 
   async cycleStages(cycleId: string): Promise<StageState[]> {
-    return check(await this.sb.rpc("cycle_stages", { p_cycle: cycleId })) as StageState[];
+    return check(
+      await this.sb.rpc("cycle_stages", { p_cycle: cycleId }),
+    ) as StageState[];
   }
 
   async refreshCycleStages(): Promise<number> {
@@ -644,16 +1011,34 @@ export class SupabaseApi implements Api {
 
   async exemptionTypes(): Promise<ExemptionType[]> {
     return check(
-      await this.sb.from("exemption_types").select("id, name, qualifies_day_only, allows_partial_restriction, home_nightly, requires_duty_list, is_active").order("name"),
+      await this.sb
+        .from("exemption_types")
+        .select(
+          "id, name, qualifies_day_only, allows_partial_restriction, home_nightly, requires_duty_list, is_active",
+        )
+        .order("name"),
     ) as ExemptionType[];
   }
 
   async absenceTypes(): Promise<AbsenceType[]> {
-    return check(await this.sb.from("absence_types").select("id, name, requires_reason, max_days, max_per_cycle").order("name"));
+    return check(
+      await this.sb
+        .from("absence_types")
+        .select(
+          "id, name, requires_reason, max_days, max_per_cycle, approval_over_max",
+        )
+        .order("name"),
+    );
   }
 
   async blockQuota() {
-    const row = maybe(await this.sb.from("settings").select("value").eq("key", "block_quota_per_month").maybeSingle());
+    const row = maybe(
+      await this.sb
+        .from("settings")
+        .select("value")
+        .eq("key", "block_quota_per_month")
+        .maybeSingle(),
+    );
     return Number(row?.value ?? 1);
   }
 
@@ -674,7 +1059,10 @@ export class SupabaseApi implements Api {
     maybe(
       await this.sb.from("exemptions").insert({
         ...e,
-        excluded_task_type_ids: e.kind === "partial" && e.excluded_task_type_ids?.length ? e.excluded_task_type_ids : null,
+        excluded_task_type_ids:
+          e.kind === "partial" && e.excluded_task_type_ids?.length
+            ? e.excluded_task_type_ids
+            : null,
         restricted_hours: e.kind === "partial" ? e.restricted_hours : null,
         status: "pending",
         source: "coordinator",
@@ -684,20 +1072,40 @@ export class SupabaseApi implements Api {
   }
 
   async markProofChecked(id: string) {
-    maybe(await this.sb.from("exemptions").update({ proof_checked_at: new Date().toISOString(), proof_checked_by: await this.uid() }).eq("id", id));
+    maybe(
+      await this.sb
+        .from("exemptions")
+        .update({
+          proof_checked_at: new Date().toISOString(),
+          proof_checked_by: await this.uid(),
+        })
+        .eq("id", id),
+    );
   }
 
   async decideExemption(id: string, d: ExemptionDecision) {
-    const base = { decided_at: new Date().toISOString(), decided_by: await this.uid() };
+    const base = {
+      decided_at: new Date().toISOString(),
+      decided_by: await this.uid(),
+    };
     const patch =
       d.action === "approve"
         ? { ...base, status: "approved", decision_reason: null }
-        : { ...base, status: d.action === "reject" ? "rejected" : "cancelled", decision_reason: d.reason };
+        : {
+            ...base,
+            status: d.action === "reject" ? "rejected" : "cancelled",
+            decision_reason: d.reason,
+          };
     maybe(await this.sb.from("exemptions").update(patch).eq("id", id));
   }
 
   async setExemptionDuties(id: string, taskTypeIds: string[]) {
-    maybe(await this.sb.from("exemptions").update({ excluded_task_type_ids: taskTypeIds, kind: "partial" }).eq("id", id));
+    maybe(
+      await this.sb
+        .from("exemptions")
+        .update({ excluded_task_type_ids: taskTypeIds, kind: "partial" })
+        .eq("id", id),
+    );
   }
 
   async dataVersion() {
@@ -721,7 +1129,13 @@ export class SupabaseApi implements Api {
   }
 
   async overrideFrameRota(rotaId: string, month: string, gafId: string | null) {
-    run(await this.sb.rpc("frame_rota_override", { p_rota: rotaId, p_month: month, p_gaf: gafId }));
+    run(
+      await this.sb.rpc("frame_rota_override", {
+        p_rota: rotaId,
+        p_month: month,
+        p_gaf: gafId,
+      }),
+    );
   }
 
   async naatBoard(): Promise<NaatBoard> {
@@ -737,7 +1151,8 @@ export class SupabaseApi implements Api {
   }
 
   async frameRotasStatus(): Promise<FrameRotaStatus[]> {
-    return (check(await this.sb.rpc("frame_rotas_status")) ?? []) as FrameRotaStatus[];
+    return (check(await this.sb.rpc("frame_rotas_status")) ??
+      []) as FrameRotaStatus[];
   }
 
   async viewAsStop() {
@@ -761,11 +1176,20 @@ export class SupabaseApi implements Api {
   }
 
   async setExemptionNote(id: string, note: string) {
-    maybe(await this.sb.from("exemptions").update({ internal_note: note.trim() || null }).eq("id", id));
+    maybe(
+      await this.sb
+        .from("exemptions")
+        .update({ internal_note: note.trim() || null })
+        .eq("id", id),
+    );
   }
 
   async eligibleTaskTypes(soldierId: string): Promise<string[]> {
-    return (check(await this.sb.rpc("eligible_task_types", { p_soldier: soldierId })) as string[] | null) ?? [];
+    return (
+      (check(
+        await this.sb.rpc("eligible_task_types", { p_soldier: soldierId }),
+      ) as string[] | null) ?? []
+    );
   }
 
   async deleteExemption(id: string) {
@@ -784,7 +1208,9 @@ export class SupabaseApi implements Api {
     return check(
       await this.sb
         .from("absences")
-        .select("id, soldier_id, absence_type_id, starts_at, ends_at, status, cancel_reason, reason, received_via")
+        .select(
+          "id, soldier_id, absence_type_id, starts_at, ends_at, status, cancel_reason, decision_reason, reason, received_via",
+        )
         .lt("starts_at", localMidnight(addDaysIso(toIso, 1)))
         .gt("ends_at", localMidnight(fromIso))
         .order("starts_at"),
@@ -808,8 +1234,30 @@ export class SupabaseApi implements Api {
     );
   }
 
+  async decideAbsence(id: string, approve: boolean, reason?: string) {
+    maybe(
+      await this.sb
+        .from("absences")
+        .update(
+          approve
+            ? { status: "active" }
+            : { status: "rejected", decision_reason: reason?.trim() || null },
+        )
+        .eq("id", id),
+    );
+  }
+
   async cancelAbsence(id: string, reason: string) {
-    maybe(await this.sb.from("absences").update({ status: "cancelled", cancel_reason: reason, cancelled_by: await this.uid() }).eq("id", id));
+    maybe(
+      await this.sb
+        .from("absences")
+        .update({
+          status: "cancelled",
+          cancel_reason: reason,
+          cancelled_by: await this.uid(),
+        })
+        .eq("id", id),
+    );
   }
 
   async dateBlocks(fromIso: string, toIso: string): Promise<DateBlock[]> {
@@ -829,39 +1277,68 @@ export class SupabaseApi implements Api {
     const { error } = await this.sb
       .from("date_blocks")
       .insert(rows.map((b) => ({ ...b, cycle_id: cycleId, received_at: now })));
-    if (error) throw new Error(error.code === "23505" ? "לעובד כבר יש חסימה בחודש הזה" : error.message);
+    if (error)
+      throw new Error(
+        error.code === "23505" ? "לעובד כבר יש חסימה בחודש הזה" : error.message,
+      );
   }
 
   async cancelDateBlock(id: string) {
-    maybe(await this.sb.from("date_blocks").update({ status: "cancelled" }).eq("id", id));
+    maybe(
+      await this.sb
+        .from("date_blocks")
+        .update({ status: "cancelled" })
+        .eq("id", id),
+    );
   }
 
   // ----- potential -----
 
   async computePotential(cycleId: string) {
-    return Number(check(await this.sb.rpc("compute_potential", { p_cycle: cycleId })));
+    return Number(
+      check(await this.sb.rpc("compute_potential", { p_cycle: cycleId })),
+    );
   }
 
-  async potentialCellWhy(cycleId: string, soldierId: string, taskTypeId: string): Promise<PotentialWhy[]> {
-    return check(await this.sb.rpc("potential_cell_why", { p_cycle: cycleId, p_soldier: soldierId, p_task_type: taskTypeId })) as PotentialWhy[];
+  async potentialCellWhy(
+    cycleId: string,
+    soldierId: string,
+    taskTypeId: string,
+  ): Promise<PotentialWhy[]> {
+    return check(
+      await this.sb.rpc("potential_cell_why", {
+        p_cycle: cycleId,
+        p_soldier: soldierId,
+        p_task_type: taskTypeId,
+      }),
+    ) as PotentialWhy[];
   }
 
   async orderInversions(cycleId: string): Promise<Inversion[]> {
-    return check(await this.sb.rpc("order_inversions", { p_cycle: cycleId })) as Inversion[];
+    return check(
+      await this.sb.rpc("order_inversions", { p_cycle: cycleId }),
+    ) as Inversion[];
   }
 
   async draftInvalid(cycleId: string): Promise<InvalidAssignment[]> {
-    return check(await this.sb.rpc("draft_invalid", { p_cycle: cycleId })) as InvalidAssignment[];
+    return check(
+      await this.sb.rpc("draft_invalid", { p_cycle: cycleId }),
+    ) as InvalidAssignment[];
   }
 
   async potentialMatrix(cycleId: string): Promise<PotentialCell[]> {
     const rows = await allPages<PotentialCell>((from, to) =>
-      this.sb.rpc("potential_matrix", { p_cycle: cycleId }).order("soldier_id").order("category_id").range(from, to),
+      this.sb
+        .rpc("potential_matrix", { p_cycle: cycleId })
+        .order("soldier_id")
+        .order("category_id")
+        .range(from, to),
     );
     return rows.map((r) => ({
       ...r,
       value: Number(r.value),
-      override_value: r.override_value === null ? null : Number(r.override_value),
+      override_value:
+        r.override_value === null ? null : Number(r.override_value),
       // a gaf commander gets no reasons for soldiers of other gafs (null): no reasons to show
       reasons: r.reasons ?? [],
     }));
@@ -870,23 +1347,44 @@ export class SupabaseApi implements Api {
   async potentialDaily(cycleId: string): Promise<DailyAvailability[]> {
     // a half-year × the categories is ~1,500 rows: past one page
     return allPages<DailyAvailability>((from, to) =>
-      this.sb.rpc("potential_daily", { p_cycle: cycleId }).order("day").order("category_id").range(from, to),
+      this.sb
+        .rpc("potential_daily", { p_cycle: cycleId })
+        .order("day")
+        .order("category_id")
+        .range(from, to),
     );
   }
 
   async recentHolidayDuties(sinceIso: string): Promise<HolidayDuty[]> {
-    return check(await this.sb.rpc("recent_holiday_duties", { p_since: sinceIso })) as HolidayDuty[];
+    return check(
+      await this.sb.rpc("recent_holiday_duties", { p_since: sinceIso }),
+    ) as HolidayDuty[];
   }
 
   async snapshotSoldiers(cycleId: string): Promise<SnapshotSoldier[]> {
     const [rows, credits] = await Promise.all([
       this.sb
         .from("cycle_soldier_snapshot")
-        .select("soldier_id, service_type, is_parent, qualifies_day_only, balance_population, baseline_score, baseline_credit, fairness_group, fairness_label, rank:ranks(name)")
+        .select(
+          "soldier_id, service_type, is_parent, qualifies_day_only, balance_population, baseline_score, baseline_credit, fairness_group, fairness_label, rank:ranks(name)",
+        )
         .eq("cycle_id", cycleId)
-        .then(check) as Promise<(Omit<SnapshotSoldier, "rank_name"> & { rank: { name: string } | null })[]>,
-      this.sb.from("cycle_credits").select("soldier_id, days, points, duty_target").eq("cycle_id", cycleId).then(check) as Promise<
-        { soldier_id: string; days: number; points: number; duty_target: number | null }[]
+        .then(check) as Promise<
+        (Omit<SnapshotSoldier, "rank_name"> & {
+          rank: { name: string } | null;
+        })[]
+      >,
+      this.sb
+        .from("cycle_credits")
+        .select("soldier_id, days, points, duty_target")
+        .eq("cycle_id", cycleId)
+        .then(check) as Promise<
+        {
+          soldier_id: string;
+          days: number;
+          points: number;
+          duty_target: number | null;
+        }[]
       >,
     ]);
     const cr = new Map(credits.map((c) => [c.soldier_id, c]));
@@ -897,11 +1395,20 @@ export class SupabaseApi implements Api {
       rank_name: rank?.name ?? "",
       credit_days: cr.get(r.soldier_id)?.days ?? 0,
       credit: Number(cr.get(r.soldier_id)?.points ?? 0),
-      duty_target: cr.get(r.soldier_id)?.duty_target == null ? null : Number(cr.get(r.soldier_id)!.duty_target),
+      duty_target:
+        cr.get(r.soldier_id)?.duty_target == null
+          ? null
+          : Number(cr.get(r.soldier_id)!.duty_target),
     }));
   }
 
-  async setPotentialOverride(cycleId: string, soldierId: string, categoryId: string, value: number, reason: string) {
+  async setPotentialOverride(
+    cycleId: string,
+    soldierId: string,
+    categoryId: string,
+    value: number,
+    reason: string,
+  ) {
     maybe(
       await this.sb.from("potential_overrides").upsert({
         cycle_id: cycleId,
@@ -915,24 +1422,41 @@ export class SupabaseApi implements Api {
     );
   }
 
-  async clearPotentialOverride(cycleId: string, soldierId: string, categoryId: string) {
+  async clearPotentialOverride(
+    cycleId: string,
+    soldierId: string,
+    categoryId: string,
+  ) {
     maybe(
-      await this.sb.from("potential_overrides").delete().eq("cycle_id", cycleId).eq("soldier_id", soldierId).eq("category_id", categoryId),
+      await this.sb
+        .from("potential_overrides")
+        .delete()
+        .eq("cycle_id", cycleId)
+        .eq("soldier_id", soldierId)
+        .eq("category_id", categoryId),
     );
   }
 
   // ----- base schedule -----
 
   async rankRefs(): Promise<RankRef[]> {
-    return check(await this.sb.from("ranks").select("id, name, sort_order, aliases").order("sort_order")) as RankRef[];
+    return check(
+      await this.sb
+        .from("ranks")
+        .select("id, name, sort_order, aliases")
+        .order("sort_order"),
+    ) as RankRef[];
   }
 
   async taskTypeAliases(): Promise<Alias[]> {
-    return check(await this.sb.from("task_type_aliases").select("alias, task_type_id")) as Alias[];
+    return check(
+      await this.sb.from("task_type_aliases").select("alias, task_type_id"),
+    ) as Alias[];
   }
 
   async saveTaskTypeAliases(aliases: Alias[]) {
-    if (aliases.length) maybe(await this.sb.from("task_type_aliases").upsert(aliases));
+    if (aliases.length)
+      maybe(await this.sb.from("task_type_aliases").upsert(aliases));
   }
 
   async cycleSlots(cycleId: string): Promise<SlotRow[]> {
@@ -948,21 +1472,48 @@ export class SupabaseApi implements Api {
         .order("starts_at")
         .order("id")
         .range(from, to),
-    )) as unknown as (Omit<SlotRow, "assigned"> & { assignments: { status: string }[] })[];
-    return rows.map(({ assignments, ...r }) => ({ ...r, assigned: assignments.filter((a) => a.status !== "draft").length }));
+    )) as unknown as (Omit<SlotRow, "assigned"> & {
+      assignments: { status: string }[];
+    })[];
+    return rows.map(({ assignments, ...r }) => ({
+      ...r,
+      assigned: assignments.filter((a) => a.status !== "draft").length,
+    }));
   }
 
-  async importSlots(cycleId: string, slots: SlotDraft[], replace: boolean, fileName: string) {
+  async importSlots(
+    cycleId: string,
+    slots: SlotDraft[],
+    replace: boolean,
+    fileName: string,
+  ) {
     let deleted = 0;
     if (replace) {
-      const free = (await this.cycleSlots(cycleId)).filter((s) => s.assigned === 0).map((s) => s.id);
-      for (let i = 0; i < free.length; i += 200) maybe(await this.sb.from("slots").delete().in("id", free.slice(i, i + 200)));
+      const free = (await this.cycleSlots(cycleId))
+        .filter((s) => s.assigned === 0)
+        .map((s) => s.id);
+      for (let i = 0; i < free.length; i += 200)
+        maybe(
+          await this.sb
+            .from("slots")
+            .delete()
+            .in("id", free.slice(i, i + 200)),
+        );
       deleted = free.length;
     }
     const imp = check(
       await this.sb
         .from("roster_imports")
-        .insert({ kind: "base_slots", status: "applied", summary: { file: fileName, slots: slots.length, replaced: deleted, cycle_id: cycleId } })
+        .insert({
+          kind: "base_slots",
+          status: "applied",
+          summary: {
+            file: fileName,
+            slots: slots.length,
+            replaced: deleted,
+            cycle_id: cycleId,
+          },
+        })
         .select("id")
         .single(),
     ) as { id: string };
@@ -983,7 +1534,8 @@ export class SupabaseApi implements Api {
       import_id: imp.id,
       source_line: d.line,
     }));
-    for (let i = 0; i < rows.length; i += 200) maybe(await this.sb.from("slots").insert(rows.slice(i, i + 200)));
+    for (let i = 0; i < rows.length; i += 200)
+      maybe(await this.sb.from("slots").insert(rows.slice(i, i + 200)));
     return { inserted: rows.length, deleted };
   }
 
@@ -1008,11 +1560,24 @@ export class SupabaseApi implements Api {
         .order("created_at", { ascending: false })
         .limit(10),
     ) as unknown as ScheduleJob[];
-    return rows.map((r) => ({ ...r, wall_time: r.wall_time === null ? null : Number(r.wall_time) }));
+    return rows.map((r) => ({
+      ...r,
+      wall_time: r.wall_time === null ? null : Number(r.wall_time),
+    }));
   }
 
-  async requestSchedule(cycleId: string, kind: "full" | "stability" | "update" = "full") {
-    return String(check(await this.sb.rpc("request_schedule", { p_cycle: cycleId, p_kind: kind })));
+  async requestSchedule(
+    cycleId: string,
+    kind: "full" | "stability" | "update" = "full",
+  ) {
+    return String(
+      check(
+        await this.sb.rpc("request_schedule", {
+          p_cycle: cycleId,
+          p_kind: kind,
+        }),
+      ),
+    );
   }
 
   async addSlot(cycleId: string, k: NewSlot) {
@@ -1024,21 +1589,52 @@ export class SupabaseApi implements Api {
   }
 
   async updateSpecialSlot(slotId: string, name: string, points: number) {
-    run(await this.sb.rpc("update_special_slot", { p_slot: slotId, p_name: name, p_points: points }));
+    run(
+      await this.sb.rpc("update_special_slot", {
+        p_slot: slotId,
+        p_name: name,
+        p_points: points,
+      }),
+    );
   }
 
   async slotPeople(slotId: string): Promise<SlotPeople | null> {
     const { data: sl, error } = await this.sb
       .from("slots")
-      .select("id, cycle_id, starts_at, ends_at, special_name, fixed_points, instructions, task_types(name), cycles(status)")
+      .select(
+        "id, cycle_id, starts_at, ends_at, special_name, fixed_points, instructions, task_types(name), cycles(status)",
+      )
       .eq("id", slotId)
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!sl) return null;
     const rows = check(
-      await this.sb.from("assignments").select("id, role, status, replaced_assignment_id, is_surprise, soldiers(full_name)").eq("slot_id", slotId).neq("status", "draft"),
-    ) as unknown as { id: string; role: "performer" | "reserve"; status: string; replaced_assignment_id: string | null; is_surprise: boolean; soldiers: { full_name: string } | null }[];
-    const s = sl as unknown as { id: string; cycle_id: string; starts_at: string; ends_at: string; special_name: string | null; fixed_points: number | null; instructions: string | null; task_types: { name: string } | null; cycles: { status: string } | null };
+      await this.sb
+        .from("assignments")
+        .select(
+          "id, role, status, replaced_assignment_id, is_surprise, soldiers(full_name)",
+        )
+        .eq("slot_id", slotId)
+        .neq("status", "draft"),
+    ) as unknown as {
+      id: string;
+      role: "performer" | "reserve";
+      status: string;
+      replaced_assignment_id: string | null;
+      is_surprise: boolean;
+      soldiers: { full_name: string } | null;
+    }[];
+    const s = sl as unknown as {
+      id: string;
+      cycle_id: string;
+      starts_at: string;
+      ends_at: string;
+      special_name: string | null;
+      fixed_points: number | null;
+      instructions: string | null;
+      task_types: { name: string } | null;
+      cycles: { status: string } | null;
+    };
     return {
       slot: {
         id: s.id,
@@ -1051,12 +1647,24 @@ export class SupabaseApi implements Api {
         published: s.cycles?.status === "published",
         note: s.instructions,
       },
-      people: rows.map((r) => ({ id: r.id, name: r.soldiers?.full_name ?? "?", role: r.role, status: r.status, replaced_id: r.replaced_assignment_id, is_surprise: r.is_surprise })),
+      people: rows.map((r) => ({
+        id: r.id,
+        name: r.soldiers?.full_name ?? "?",
+        role: r.role,
+        status: r.status,
+        replaced_id: r.replaced_assignment_id,
+        is_surprise: r.is_surprise,
+      })),
     };
   }
 
   async deleteSlot(slotId: string, reason?: string) {
-    run(await this.sb.rpc("delete_slot", { p_slot: slotId, p_reason: reason ?? null }));
+    run(
+      await this.sb.rpc("delete_slot", {
+        p_slot: slotId,
+        p_reason: reason ?? null,
+      }),
+    );
   }
 
   async deletePendingSlot(slotId: string) {
@@ -1064,23 +1672,46 @@ export class SupabaseApi implements Api {
   }
 
   async unassignPublished(assignmentId: string, reason: string) {
-    maybe(await this.sb.rpc("unassign_published", { p_assignment: assignmentId, p_reason: reason }));
+    maybe(
+      await this.sb.rpc("unassign_published", {
+        p_assignment: assignmentId,
+        p_reason: reason,
+      }),
+    );
   }
 
   async undoReserveActivation(reserveId: string) {
-    maybe(await this.sb.rpc("undo_reserve_activation", { p_reserve: reserveId }));
+    maybe(
+      await this.sb.rpc("undo_reserve_activation", { p_reserve: reserveId }),
+    );
   }
 
-  async activateReserve(reserveId: string, fromUnit: number, performerId: string | null, note: string | null) {
-    maybe(await this.sb.rpc("activate_reserve", { p_reserve: reserveId, p_from_unit: fromUnit, p_performer: performerId, p_note: note }));
+  async activateReserve(
+    reserveId: string,
+    fromUnit: number,
+    performerId: string | null,
+    note: string | null,
+  ) {
+    maybe(
+      await this.sb.rpc("activate_reserve", {
+        p_reserve: reserveId,
+        p_from_unit: fromUnit,
+        p_performer: performerId,
+        p_note: note,
+      }),
+    );
   }
 
   async publishAdditions(cycleId: string) {
-    return Number(check(await this.sb.rpc("publish_additions", { p_cycle: cycleId })));
+    return Number(
+      check(await this.sb.rpc("publish_additions", { p_cycle: cycleId })),
+    );
   }
 
   async redispatchSchedule(jobId: string) {
-    return String(check(await this.sb.rpc("redispatch_schedule", { p_job: jobId })));
+    return String(
+      check(await this.sb.rpc("redispatch_schedule", { p_job: jobId })),
+    );
   }
 
   async cancelScheduleJob(jobId: string) {
@@ -1092,7 +1723,9 @@ export class SupabaseApi implements Api {
   }
 
   async dispatchResponse(jobId: string) {
-    return maybe(await this.sb.rpc("schedule_dispatch_response", { p_job: jobId })) as {
+    return maybe(
+      await this.sb.rpc("schedule_dispatch_response", { p_job: jobId }),
+    ) as {
       status_code: number | null;
       error: string | null;
       body: string | null;
@@ -1108,13 +1741,19 @@ export class SupabaseApi implements Api {
       const rows = check(
         await this.sb
           .from("assignments")
-          .select("id, slot_id, soldier_id, role, status, source, points, normalized_points, weekend_units, explanation, manual_reason, is_surprise, slots!inner(cycle_id)")
+          .select(
+            "id, slot_id, soldier_id, role, status, source, points, normalized_points, weekend_units, explanation, manual_reason, is_surprise, slots!inner(cycle_id)",
+          )
           .eq("slots.cycle_id", cycleId)
           .not("status", "in", "(dropped,cancelled_approved,swapped_out)")
           .range(from, from + 999),
       ) as unknown as (DraftAssignment & { slots: unknown })[];
       out.push(
-        ...rows.map(({ slots: _s, ...r }) => ({ ...r, points: Number(r.points), normalized_points: Number(r.normalized_points) })),
+        ...rows.map(({ slots: _s, ...r }) => ({
+          ...r,
+          points: Number(r.points),
+          normalized_points: Number(r.normalized_points),
+        })),
       );
       if (rows.length < 1000) break;
     }
@@ -1122,38 +1761,92 @@ export class SupabaseApi implements Api {
   }
 
   async qualifyingPriority(slotId: string): Promise<string[]> {
-    return (check(await this.sb.rpc("qualifying_priority", { p_slot: slotId })) as string[] | null) ?? [];
+    return (
+      (check(await this.sb.rpc("qualifying_priority", { p_slot: slotId })) as
+        string[] | null) ?? []
+    );
   }
 
   async slotCandidates(slotId: string): Promise<Candidate[]> {
-    const rows = check(await this.sb.rpc("slot_candidates", { p_slot: slotId })) as Candidate[];
-    return rows.map((r) => ({ ...r, cycle_points: Number(r.cycle_points), conflicts: r.conflicts ?? [] }));
+    const rows = check(
+      await this.sb.rpc("slot_candidates", { p_slot: slotId }),
+    ) as Candidate[];
+    return rows.map((r) => ({
+      ...r,
+      cycle_points: Number(r.cycle_points),
+      conflicts: r.conflicts ?? [],
+    }));
   }
 
-  async assignPublished(slotId: string, role: DraftRole, soldierId: string, reason: string | null): Promise<string> {
-    return check(await this.sb.rpc("assign_published", { p_slot: slotId, p_role: role, p_soldier: soldierId, p_reason: reason })) as string;
+  async assignPublished(
+    slotId: string,
+    role: DraftRole,
+    soldierId: string,
+    reason: string | null,
+  ): Promise<string> {
+    return check(
+      await this.sb.rpc("assign_published", {
+        p_slot: slotId,
+        p_role: role,
+        p_soldier: soldierId,
+        p_reason: reason,
+      }),
+    ) as string;
   }
 
-  async manualAssign(slotId: string, role: DraftRole, soldierId: string, replaceId: string | null, reason: string) {
+  async manualAssign(
+    slotId: string,
+    role: DraftRole,
+    soldierId: string,
+    replaceId: string | null,
+    reason: string,
+  ) {
     return String(
-      check(await this.sb.rpc("manual_assign", { p_slot: slotId, p_role: role, p_soldier: soldierId, p_replace: replaceId, p_reason: reason })),
+      check(
+        await this.sb.rpc("manual_assign", {
+          p_slot: slotId,
+          p_role: role,
+          p_soldier: soldierId,
+          p_replace: replaceId,
+          p_reason: reason,
+        }),
+      ),
     );
   }
 
   async removeAssignment(assignmentId: string, reason: string) {
-    maybe(await this.sb.rpc("remove_assignment", { p_assignment: assignmentId, p_reason: reason }));
+    maybe(
+      await this.sb.rpc("remove_assignment", {
+        p_assignment: assignmentId,
+        p_reason: reason,
+      }),
+    );
   }
 
   async publishCycle(cycleId: string) {
-    return Number(check(await this.sb.rpc("publish_cycle", { p_cycle: cycleId })));
+    return Number(
+      check(await this.sb.rpc("publish_cycle", { p_cycle: cycleId })),
+    );
   }
 
   async listUsers(): Promise<AppUser[]> {
     return check(await this.sb.rpc("list_users")) as AppUser[];
   }
 
-  async createUser(username: string, password: string, soldierId: string | null, role: CreatableRole = "gaf_commander") {
-    return check(await this.sb.rpc("create_user", { p_username: username, p_password: password, p_role: role, p_soldier: soldierId })) as string;
+  async createUser(
+    username: string,
+    password: string,
+    soldierId: string | null,
+    role: CreatableRole = "gaf_commander",
+  ) {
+    return check(
+      await this.sb.rpc("create_user", {
+        p_username: username,
+        p_password: password,
+        p_role: role,
+        p_soldier: soldierId,
+      }),
+    ) as string;
   }
 
   async resetUserMfa(userId: string) {
@@ -1161,30 +1854,48 @@ export class SupabaseApi implements Api {
   }
 
   async grantUserRole(userId: string, role: CreatableRole) {
-    maybe(await this.sb.rpc("grant_user_role", { p_user: userId, p_role: role }));
+    maybe(
+      await this.sb.rpc("grant_user_role", { p_user: userId, p_role: role }),
+    );
   }
 
   async revokeUserRole(userId: string, role: Role) {
-    maybe(await this.sb.rpc("revoke_user_role", { p_user: userId, p_role: role }));
+    maybe(
+      await this.sb.rpc("revoke_user_role", { p_user: userId, p_role: role }),
+    );
   }
 
   async addSoldier(row: AddSoldierRow): Promise<AddSoldierResult> {
-    return check(await this.sb.rpc("add_soldier", { p: row })) as AddSoldierResult;
+    return check(
+      await this.sb.rpc("add_soldier", { p: row }),
+    ) as AddSoldierResult;
   }
 
   async reactivateSoldier(soldierId: string, joinDate: string) {
-    maybe(await this.sb.rpc("reactivate_soldier", { p_soldier: soldierId, p_join: joinDate }));
+    maybe(
+      await this.sb.rpc("reactivate_soldier", {
+        p_soldier: soldierId,
+        p_join: joinDate,
+      }),
+    );
   }
 
   async removeFromUnitMany(soldierIds: string[], fromDay: string) {
-    return check(await this.sb.rpc("remove_from_unit_many", { p_soldiers: soldierIds, p_from: fromDay })) as {
+    return check(
+      await this.sb.rpc("remove_from_unit_many", {
+        p_soldiers: soldierIds,
+        p_from: fromDay,
+      }),
+    ) as {
       removed: number;
       duties_dropped: number;
     };
   }
 
   async deleteSoldiers(soldierIds: string[]) {
-    return check(await this.sb.rpc("delete_soldiers", { p_soldiers: soldierIds })) as {
+    return check(
+      await this.sb.rpc("delete_soldiers", { p_soldiers: soldierIds }),
+    ) as {
       deleted: number;
       accounts: number;
       blocked: { id: string; name: string }[];
@@ -1192,39 +1903,74 @@ export class SupabaseApi implements Api {
   }
 
   async removeFromUnit(soldierId: string, fromDay: string): Promise<number> {
-    return check(await this.sb.rpc("remove_from_unit", { p_soldier: soldierId, p_from: fromDay })) as number;
+    return check(
+      await this.sb.rpc("remove_from_unit", {
+        p_soldier: soldierId,
+        p_from: fromDay,
+      }),
+    ) as number;
   }
 
   async futureDuties(soldierId: string, fromDay: string): Promise<number> {
-    return check(await this.sb.rpc("future_duties", { p_soldier: soldierId, p_from: fromDay })) as number;
+    return check(
+      await this.sb.rpc("future_duties", {
+        p_soldier: soldierId,
+        p_from: fromDay,
+      }),
+    ) as number;
   }
 
   async resetUserPassword(userId: string, password: string) {
-    maybe(await this.sb.rpc("reset_user_password", { p_user: userId, p_password: password }));
+    maybe(
+      await this.sb.rpc("reset_user_password", {
+        p_user: userId,
+        p_password: password,
+      }),
+    );
   }
 
   async setCommanderGaf(userId: string, gafId: string | null): Promise<void> {
-    check(await this.sb.rpc("set_commander_gaf", { p_user: userId, p_gaf: gafId }));
+    check(
+      await this.sb.rpc("set_commander_gaf", { p_user: userId, p_gaf: gafId }),
+    );
   }
 
   async renameUser(userId: string, username: string): Promise<void> {
-    run(await this.sb.rpc("rename_user", { p_user: userId, p_username: username }));
+    run(
+      await this.sb.rpc("rename_user", {
+        p_user: userId,
+        p_username: username,
+      }),
+    );
   }
 
   async deleteUser(userId: string) {
-    return check(await this.sb.rpc("delete_user", { p_user: userId })) as "deleted" | "closed";
+    return check(await this.sb.rpc("delete_user", { p_user: userId })) as
+      "deleted" | "closed";
   }
 
   async setUserLocked(userId: string, locked: boolean) {
-    maybe(await this.sb.rpc("set_user_locked", { p_user: userId, p_locked: locked }));
+    maybe(
+      await this.sb.rpc("set_user_locked", {
+        p_user: userId,
+        p_locked: locked,
+      }),
+    );
   }
 
   async setUserSoldier(userId: string, soldierId: string | null) {
-    maybe(await this.sb.rpc("set_user_soldier", { p_user: userId, p_soldier: soldierId }));
+    maybe(
+      await this.sb.rpc("set_user_soldier", {
+        p_user: userId,
+        p_soldier: soldierId,
+      }),
+    );
   }
 
   async unpublishCycle(cycleId: string) {
-    return Number(check(await this.sb.rpc("unpublish_cycle", { p_cycle: cycleId })));
+    return Number(
+      check(await this.sb.rpc("unpublish_cycle", { p_cycle: cycleId })),
+    );
   }
 
   async markInvitesSent(soldierIds: string[]) {
@@ -1232,35 +1978,72 @@ export class SupabaseApi implements Api {
   }
 
   async createSoldierInvites(soldierIds: string[], days: number) {
-    return check(await this.sb.rpc("create_soldier_invites", { p_soldiers: soldierIds, p_days: days })) as { soldier_id: string; code: string }[];
+    return check(
+      await this.sb.rpc("create_soldier_invites", {
+        p_soldiers: soldierIds,
+        p_days: days,
+      }),
+    ) as { soldier_id: string; code: string }[];
   }
 
   async revokeSoldierInvites(soldierIds: string[]) {
-    return Number(check(await this.sb.rpc("revoke_soldier_invites", { p_soldiers: soldierIds })));
+    return Number(
+      check(
+        await this.sb.rpc("revoke_soldier_invites", { p_soldiers: soldierIds }),
+      ),
+    );
   }
 
   async soldierAccounts(): Promise<SoldierAccount[]> {
-    return check(await this.sb.rpc("soldier_account_status")) as SoldierAccount[];
+    return check(
+      await this.sb.rpc("soldier_account_status"),
+    ) as SoldierAccount[];
   }
 
   async redeemInvite(code: string, username: string, password: string) {
-    return check(await this.sb.rpc("redeem_invite", { p_code: code, p_username: username, p_password: password })) as string;
+    return check(
+      await this.sb.rpc("redeem_invite", {
+        p_code: code,
+        p_username: username,
+        p_password: password,
+      }),
+    ) as string;
   }
 
   async myDuties(): Promise<MyDuty[]> {
-    return (check(await this.sb.rpc("my_duties")) as MyDuty[]).map((d) => ({ ...d, points: Number(d.points) }));
+    return (check(await this.sb.rpc("my_duties")) as MyDuty[]).map((d) => ({
+      ...d,
+      points: Number(d.points),
+    }));
   }
 
   async swapOptions(assignmentId: string): Promise<SwapOptions> {
-    return check(await this.sb.rpc("swap_options", { p_assignment: assignmentId })) as SwapOptions;
+    return check(
+      await this.sb.rpc("swap_options", { p_assignment: assignmentId }),
+    ) as SwapOptions;
   }
 
-  async requestSwap(assignmentId: string, targetSoldierId: string, counterAssignmentId: string | null = null): Promise<string> {
-    return check(await this.sb.rpc("request_swap", { p_assignment: assignmentId, p_target: targetSoldierId, p_counter: counterAssignmentId })) as string;
+  async requestSwap(
+    assignmentId: string,
+    targetSoldierId: string,
+    counterAssignmentId: string | null = null,
+  ): Promise<string> {
+    return check(
+      await this.sb.rpc("request_swap", {
+        p_assignment: assignmentId,
+        p_target: targetSoldierId,
+        p_counter: counterAssignmentId,
+      }),
+    ) as string;
   }
 
   async answerSwap(requestId: string, accept: boolean) {
-    return check(await this.sb.rpc("answer_swap", { p_request: requestId, p_accept: accept })) as { status: string; reason?: string };
+    return check(
+      await this.sb.rpc("answer_swap", {
+        p_request: requestId,
+        p_accept: accept,
+      }),
+    ) as { status: string; reason?: string };
   }
 
   async cancelSwap(requestId: string) {
@@ -1288,21 +2071,39 @@ export class SupabaseApi implements Api {
   }
 
   async requestProfileFix(field: string, current: string | null, text: string) {
-    maybe(await this.sb.rpc("request_profile_fix", { p_field: field, p_current: current, p_text: text }));
+    maybe(
+      await this.sb.rpc("request_profile_fix", {
+        p_field: field,
+        p_current: current,
+        p_text: text,
+      }),
+    );
   }
 
   async profileFixes(soldierId?: string): Promise<StaffFixRequest[]> {
     let q = this.sb
       .from("profile_fix_requests")
-      .select("id, soldier_id, field, current, requested, status, reply, created_at, handled_at")
+      .select(
+        "id, soldier_id, field, current, requested, status, reply, created_at, handled_at",
+      )
       .eq("status", "open")
       .order("created_at");
     if (soldierId) q = q.eq("soldier_id", soldierId);
     return check(await q) as StaffFixRequest[];
   }
 
-  async handleProfileFix(id: string, status: "fixed" | "dismissed", reply: string) {
-    maybe(await this.sb.rpc("handle_profile_fix", { p_id: id, p_status: status, p_reply: reply }));
+  async handleProfileFix(
+    id: string,
+    status: "fixed" | "dismissed",
+    reply: string,
+  ) {
+    maybe(
+      await this.sb.rpc("handle_profile_fix", {
+        p_id: id,
+        p_status: status,
+        p_reply: reply,
+      }),
+    );
   }
 
   async myRange(): Promise<MyRange | null> {
@@ -1310,20 +2111,40 @@ export class SupabaseApi implements Api {
   }
 
   async updateMyRange(lastIso: string): Promise<string> {
-    return check(await this.sb.rpc("update_my_range", { p_last: lastIso })) as string;
+    return check(
+      await this.sb.rpc("update_my_range", { p_last: lastIso }),
+    ) as string;
   }
 
   async plannedRanges(): Promise<PlannedRange[]> {
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
+    const today = new Date().toLocaleDateString("en-CA", {
+      timeZone: "Asia/Jerusalem",
+    });
     const rows = check(
-      await this.sb.from("planned_ranges").select("id, day, starts, ends, place, note").gte("day", today).order("day").order("starts"),
+      await this.sb
+        .from("planned_ranges")
+        .select("id, day, starts, ends, place, note")
+        .gte("day", today)
+        .order("day")
+        .order("starts"),
     ) as PlannedRange[];
-    return rows.map((r) => ({ ...r, starts: r.starts?.slice(0, 5) ?? null, ends: r.ends?.slice(0, 5) ?? null }));
+    return rows.map((r) => ({
+      ...r,
+      starts: r.starts?.slice(0, 5) ?? null,
+      ends: r.ends?.slice(0, 5) ?? null,
+    }));
   }
 
   async savePlannedRange(r: PlannedRangeInput) {
-    const row = { day: r.day, starts: r.starts || null, ends: r.ends || null, place: r.place?.trim() || null, note: r.note?.trim() || null };
-    if (r.id) maybe(await this.sb.from("planned_ranges").update(row).eq("id", r.id));
+    const row = {
+      day: r.day,
+      starts: r.starts || null,
+      ends: r.ends || null,
+      place: r.place?.trim() || null,
+      note: r.note?.trim() || null,
+    };
+    if (r.id)
+      maybe(await this.sb.from("planned_ranges").update(row).eq("id", r.id));
     else maybe(await this.sb.from("planned_ranges").insert(row));
   }
 
@@ -1331,8 +2152,20 @@ export class SupabaseApi implements Api {
     maybe(await this.sb.from("planned_ranges").delete().eq("id", id));
   }
 
-  async submitExemption(typeId: string, from: string, to: string, taskTypeIds?: string[]) {
-    maybe(await this.sb.rpc("submit_exemption", { p_type: typeId, p_start: from, p_end: to, p_tasks: taskTypeIds?.length ? taskTypeIds : null }));
+  async submitExemption(
+    typeId: string,
+    from: string,
+    to: string,
+    taskTypeIds?: string[],
+  ) {
+    maybe(
+      await this.sb.rpc("submit_exemption", {
+        p_type: typeId,
+        p_start: from,
+        p_end: to,
+        p_tasks: taskTypeIds?.length ? taskTypeIds : null,
+      }),
+    );
   }
 
   async withdrawMyExemption(id: string) {
@@ -1340,15 +2173,29 @@ export class SupabaseApi implements Api {
   }
 
   async addMyDateBlock(day: string, reason: string) {
-    maybe(await this.sb.rpc("add_my_date_block", { p_day: day, p_reason: reason }));
+    maybe(
+      await this.sb.rpc("add_my_date_block", { p_day: day, p_reason: reason }),
+    );
   }
 
   async cancelMyDateBlock(id: string) {
     maybe(await this.sb.rpc("cancel_my_date_block", { p_id: id }));
   }
 
-  async addMyAbsence(typeId: string, from: string, to: string, reason?: string) {
-    maybe(await this.sb.rpc("add_my_absence", { p_type: typeId, p_from: from, p_to: to, p_reason: reason?.trim() || null }));
+  async addMyAbsence(
+    typeId: string,
+    from: string,
+    to: string,
+    reason?: string,
+  ) {
+    maybe(
+      await this.sb.rpc("add_my_absence", {
+        p_type: typeId,
+        p_from: from,
+        p_to: to,
+        p_reason: reason?.trim() || null,
+      }),
+    );
   }
 
   async cancelMyAbsence(id: string) {
@@ -1356,7 +2203,9 @@ export class SupabaseApi implements Api {
   }
 
   async unitDashboard(mine = false): Promise<UnitDashboard> {
-    return check(await this.sb.rpc("unit_dashboard", { p_mine: mine })) as UnitDashboard;
+    return check(
+      await this.sb.rpc("unit_dashboard", { p_mine: mine }),
+    ) as UnitDashboard;
   }
 
   async myNotifications(): Promise<AppNotification[]> {
@@ -1372,15 +2221,30 @@ export class SupabaseApi implements Api {
   }
 
   async vapidPublicKey() {
-    return (check(await this.sb.rpc("vapid_public_key")) as string | null) ?? null;
+    return (
+      (check(await this.sb.rpc("vapid_public_key")) as string | null) ?? null
+    );
   }
 
-  async savePushSubscription(s: { endpoint: string; p256dh: string; auth: string }) {
-    maybe(await this.sb.rpc("save_push_subscription", { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_user_agent: navigator.userAgent }));
+  async savePushSubscription(s: {
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }) {
+    maybe(
+      await this.sb.rpc("save_push_subscription", {
+        p_endpoint: s.endpoint,
+        p_p256dh: s.p256dh,
+        p_auth: s.auth,
+        p_user_agent: navigator.userAgent,
+      }),
+    );
   }
 
   async deletePushSubscription(endpoint: string) {
-    maybe(await this.sb.rpc("delete_push_subscription", { p_endpoint: endpoint }));
+    maybe(
+      await this.sb.rpc("delete_push_subscription", { p_endpoint: endpoint }),
+    );
   }
 
   async scoringRules(): Promise<ScoringRules> {
@@ -1390,15 +2254,22 @@ export class SupabaseApi implements Api {
     return {
       ...r,
       tasks: r.tasks.map((t) => ({ ...t, weight: Number(t.weight) })),
-      additions: r.additions.map((a) => ({ ...a, value: Number(a.value) })).filter((a) => a.value > 0),
+      additions: r.additions
+        .map((a) => ({ ...a, value: Number(a.value) }))
+        .filter((a) => a.value > 0),
       surprise_multiplier: Number(r.surprise_multiplier),
-      load_roles: (r.load_roles ?? []).map((l) => ({ ...l, factor: Number(l.factor) })),
+      load_roles: (r.load_roles ?? []).map((l) => ({
+        ...l,
+        factor: Number(l.factor),
+      })),
       fairness_tolerance_pct: Number(r.fairness_tolerance_pct),
     };
   }
 
   async ackDuties(assignmentIds: string[]): Promise<number> {
-    return check(await this.sb.rpc("ack_duties", { p_ids: assignmentIds })) as number;
+    return check(
+      await this.sb.rpc("ack_duties", { p_ids: assignmentIds }),
+    ) as number;
   }
 
   async staffAck(assignmentId: string) {
@@ -1406,17 +2277,29 @@ export class SupabaseApi implements Api {
   }
 
   async unackedDuties(hours = 72): Promise<UnackedDuty[]> {
-    return check(await this.sb.rpc("unacked_duties", { p_hours: hours })) as UnackedDuty[];
+    return check(
+      await this.sb.rpc("unacked_duties", { p_hours: hours }),
+    ) as UnackedDuty[];
   }
 
-  async dutyMessage(q: { soldierId?: string; assignmentId?: string; cycleId?: string }): Promise<DutyMessage> {
+  async dutyMessage(q: {
+    soldierId?: string;
+    assignmentId?: string;
+    cycleId?: string;
+  }): Promise<DutyMessage> {
     return check(
-      await this.sb.rpc("duty_message", { p_soldier: q.soldierId ?? null, p_assignment: q.assignmentId ?? null, p_cycle: q.cycleId ?? null }),
+      await this.sb.rpc("duty_message", {
+        p_soldier: q.soldierId ?? null,
+        p_assignment: q.assignmentId ?? null,
+        p_cycle: q.cycleId ?? null,
+      }),
     ) as DutyMessage;
   }
 
   async noAccountDuties(cycleId: string): Promise<NoAccountRow[]> {
-    return check(await this.sb.rpc("no_account_duties", { p_cycle: cycleId })) as NoAccountRow[];
+    return check(
+      await this.sb.rpc("no_account_duties", { p_cycle: cycleId }),
+    ) as NoAccountRow[];
   }
 
   async myScores(): Promise<MyScore[]> {

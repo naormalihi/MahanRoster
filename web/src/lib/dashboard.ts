@@ -1,13 +1,37 @@
 /** Version 2.0, stage 2.6: the unit commander's dashboard. */
 
 export interface UnitDashboard {
-  cycle: { id: string; name: string; start_date: string; end_date: string } | null;
+  cycle: {
+    id: string;
+    name: string;
+    start_date: string;
+    end_date: string;
+  } | null;
   planning: { name: string; status: string; deadline: string | null } | null;
-  by_gaf: { gaf: string; gaf_id?: string; soldiers: number; duties: number; points: number }[];
-  by_population: { population: "mandatory" | "career"; soldiers: number; mean: number; min: number; max: number; without: number }[];
+  by_gaf: {
+    gaf: string;
+    gaf_id?: string;
+    soldiers: number;
+    duties: number;
+    points: number;
+  }[];
+  by_population: {
+    population: "mandatory" | "career";
+    soldiers: number;
+    mean: number;
+    min: number;
+    max: number;
+    without: number;
+  }[];
   requests: { pending: number; urgent: number; by_soldiers: number };
   accounts: { soldiers: number; with_account: number };
-  settings_changes: { at: string; action: string; entity: string; name: string | null; by: string | null }[];
+  settings_changes: {
+    at: string;
+    action: string;
+    entity: string;
+    name: string | null;
+    by: string | null;
+  }[];
 }
 
 /** the managers' tiles: the cycle we're in, else the next one */
@@ -24,9 +48,18 @@ export interface UnitKpis {
   users_30d: number;
   new_in_cycle: number | null;
   to_career: number | null;
-  cycle?: { id: string; name: string; start_date: string; end_date: string; published: boolean; status: string };
+  cycle?: {
+    id: string;
+    name: string;
+    start_date: string;
+    end_date: string;
+    published: boolean;
+    status: string;
+  };
   exemptions_approved?: number;
   exemptions_pending?: number;
+  /** "אחר" absences over 7 days waiting for approval (2.91) */
+  absences_pending?: number;
   /** pending in the tiles' cycle: urgent, and sent by the employees themselves */
   exemptions_urgent?: number;
   exemptions_by_soldiers?: number;
@@ -51,19 +84,33 @@ export const ENTITY_LABEL: Record<string, string> = {
   exemption_type_duties: "פטור ← משימות",
 };
 
-export const ACTION_LABEL: Record<string, string> = { insert: "נוסף", update: "עודכן", delete: "נמחק" };
+export const ACTION_LABEL: Record<string, string> = {
+  insert: "נוסף",
+  update: "עודכן",
+  delete: "נמחק",
+};
 
 /** Points per soldier of a gaf – the load compared across gafs. */
-export const perSoldier = (g: { soldiers: number; points: number }) => (g.soldiers ? g.points / g.soldiers : 0);
+export const perSoldier = (g: { soldiers: number; points: number }) =>
+  g.soldiers ? g.points / g.soldiers : 0;
 
 export type SettingsChange = UnitDashboard["settings_changes"][number];
 
 /** Changes in a row that read the same (same day, what, by whom) shown once, with how many times. */
-export function collapseRepeats(list: SettingsChange[]): (SettingsChange & { times: number })[] {
+export function collapseRepeats(
+  list: SettingsChange[],
+): (SettingsChange & { times: number })[] {
   const out: (SettingsChange & { times: number })[] = [];
   for (const c of list) {
     const last = out[out.length - 1];
-    if (last && last.at.slice(0, 10) === c.at.slice(0, 10) && last.action === c.action && last.entity === c.entity && last.name === c.name && last.by === c.by)
+    if (
+      last &&
+      last.at.slice(0, 10) === c.at.slice(0, 10) &&
+      last.action === c.action &&
+      last.entity === c.entity &&
+      last.name === c.name &&
+      last.by === c.by
+    )
       last.times++;
     else out.push({ ...c, times: 1 });
   }

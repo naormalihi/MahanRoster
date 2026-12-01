@@ -28,7 +28,14 @@ import { myGafNames, saveDashboardSet } from "../lib/dashboardSet";
 import type { BoardRow } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { stageLabel, type CycleStatus } from "../lib/cycles";
-import { ACTION_LABEL, collapseRepeats, ENTITY_LABEL, perSoldier, type UnitDashboard, type UnitKpis } from "../lib/dashboard";
+import {
+  ACTION_LABEL,
+  collapseRepeats,
+  ENTITY_LABEL,
+  perSoldier,
+  type UnitDashboard,
+  type UnitKpis,
+} from "../lib/dashboard";
 import { FeedbackInbox } from "../components/FeedbackInbox";
 import { IconBadge } from "../components/IconBadge";
 import { dayLabel, spanLabel, upcomingWeekend } from "../lib/dates";
@@ -78,14 +85,30 @@ function Kpi(props: {
       <Typography variant="body2" color="text.secondary">
         {props.title}
       </Typography>
-      <Typography sx={{ fontSize: 32, fontWeight: 800, lineHeight: 1.1, color: props.alert ? "error.main" : undefined }}>{props.value}</Typography>
+      <Typography
+        sx={{
+          fontSize: 32,
+          fontWeight: 800,
+          lineHeight: 1.1,
+          color: props.alert ? "error.main" : undefined,
+        }}
+      >
+        {props.value}
+      </Typography>
       {props.note && (
         <Typography
           variant="caption"
           {...(props.noteOpen ? clickable(props.noteOpen, true) : {})}
           sx={{
             color: props.noteTone ? `${props.noteTone}.main` : "text.secondary",
-            ...(props.noteOpen ? { textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer", alignSelf: "flex-start" } : {}),
+            ...(props.noteOpen
+              ? {
+                  textDecoration: "underline",
+                  textUnderlineOffset: 3,
+                  cursor: "pointer",
+                  alignSelf: "flex-start",
+                }
+              : {}),
           }}
         >
           {props.note}
@@ -113,20 +136,52 @@ function clickable(open: () => void, inner = false) {
 }
 
 /** The workforce: active, the חובה / קבע split, and how many have their own account. */
-function Workforce({ k, d, show }: { k: UnitKpis; d: UnitDashboard; show: (key: string, label: string) => void }) {
+function Workforce({
+  k,
+  d,
+  show,
+}: {
+  k: UnitKpis;
+  d: UnitDashboard;
+  show: (key: string, label: string) => void;
+}) {
   const t = useTheme();
-  const pct = d.accounts.soldiers ? Math.round((d.accounts.with_account / d.accounts.soldiers) * 100) : 0;
+  const pct = d.accounts.soldiers
+    ? Math.round((d.accounts.with_account / d.accounts.soldiers) * 100)
+    : 0;
   return (
-    <Paper variant="outlined" {...clickable(() => show("active", "עובדים פעילים"))} sx={{ p: 2, borderRadius: 3, color: "inherit", display: "block", cursor: "pointer" }}>
-      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "flex-end" }}>
+    <Paper
+      variant="outlined"
+      {...clickable(() => show("active", "עובדים פעילים"))}
+      sx={{
+        p: 2,
+        borderRadius: 3,
+        color: "inherit",
+        display: "block",
+        cursor: "pointer",
+      }}
+    >
+      <Stack
+        direction="row"
+        sx={{ justifyContent: "space-between", alignItems: "flex-end" }}
+      >
         <Box>
           <Typography variant="body2" color="text.secondary">
             עובדים פעילים
           </Typography>
-          <Typography sx={{ fontSize: 44, fontWeight: 800, lineHeight: 1 }}>{k.active}</Typography>
+          <Typography sx={{ fontSize: 44, fontWeight: 800, lineHeight: 1 }}>
+            {k.active}
+          </Typography>
         </Box>
-        <Box sx={{ textAlign: "left", cursor: "pointer" }} {...clickable(() => show("with_account", "עם חשבון אישי"), true)}>
-          <Typography variant="body2" color="text.secondary" sx={{ textDecoration: "underline", textUnderlineOffset: 3 }}>
+        <Box
+          sx={{ textAlign: "left", cursor: "pointer" }}
+          {...clickable(() => show("with_account", "עם חשבון אישי"), true)}
+        >
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ textDecoration: "underline", textUnderlineOffset: 3 }}
+          >
             עם חשבון אישי
           </Typography>
           <Typography sx={{ fontSize: 20, fontWeight: 700 }}>
@@ -138,7 +193,16 @@ function Workforce({ k, d, show }: { k: UnitKpis; d: UnitDashboard; show: (key: 
         </Box>
       </Stack>
       <Stack direction="row" sx={{ mt: 1.5, gap: 1, flexWrap: "wrap" }}>
-        <Box sx={{ flex: 1, minWidth: 120, bgcolor: "action.hover", borderRadius: 2, px: 1.5, py: 1 }}>
+        <Box
+          sx={{
+            flex: 1,
+            minWidth: 120,
+            bgcolor: "action.hover",
+            borderRadius: 2,
+            px: 1.5,
+            py: 1,
+          }}
+        >
           <Typography variant="body2" color="text.secondary">
             משתמשים פעילים · 7 ימים
           </Typography>
@@ -150,7 +214,16 @@ function Workforce({ k, d, show }: { k: UnitKpis; d: UnitDashboard; show: (key: 
             </Typography>
           </Typography>
         </Box>
-        <Box sx={{ flex: 1, minWidth: 120, bgcolor: "action.hover", borderRadius: 2, px: 1.5, py: 1 }}>
+        <Box
+          sx={{
+            flex: 1,
+            minWidth: 120,
+            bgcolor: "action.hover",
+            borderRadius: 2,
+            px: 1.5,
+            py: 1,
+          }}
+        >
           <Typography variant="body2" color="text.secondary">
             משתמשים פעילים · 30 יום
           </Typography>
@@ -163,17 +236,45 @@ function Workforce({ k, d, show }: { k: UnitKpis; d: UnitDashboard; show: (key: 
           </Typography>
         </Box>
       </Stack>
-      <Box role="img" aria-label={`חובה ${k.mandatory}, קבע ${k.career}`} sx={{ display: "flex", gap: "2px", height: 12, borderRadius: 99, overflow: "hidden", mt: 1.5 }}>
-        <Box sx={{ flex: k.mandatory || 0.0001, bgcolor: t.palette.info.main }} />
-        <Box sx={{ flex: k.career || 0.0001, bgcolor: t.palette.secondary.main }} />
+      <Box
+        role="img"
+        aria-label={`חובה ${k.mandatory}, קבע ${k.career}`}
+        sx={{
+          display: "flex",
+          gap: "2px",
+          height: 12,
+          borderRadius: 99,
+          overflow: "hidden",
+          mt: 1.5,
+        }}
+      >
+        <Box
+          sx={{ flex: k.mandatory || 0.0001, bgcolor: t.palette.info.main }}
+        />
+        <Box
+          sx={{ flex: k.career || 0.0001, bgcolor: t.palette.secondary.main }}
+        />
       </Box>
       <Stack direction="row" spacing={2.5} sx={{ mt: 1 }}>
         {[
           ["חובה", k.mandatory, t.palette.info.main, "mandatory"],
           ["קבע", k.career, t.palette.secondary.main, "career"],
         ].map(([l, n, col, key]) => (
-          <Stack key={l as string} direction="row" spacing={0.75} sx={{ alignItems: "center", cursor: "pointer" }} {...clickable(() => show(key as string, l as string), true)}>
-            <Box sx={{ width: 10, height: 10, borderRadius: 0.75, bgcolor: col as string }} />
+          <Stack
+            key={l as string}
+            direction="row"
+            spacing={0.75}
+            sx={{ alignItems: "center", cursor: "pointer" }}
+            {...clickable(() => show(key as string, l as string), true)}
+          >
+            <Box
+              sx={{
+                width: 10,
+                height: 10,
+                borderRadius: 0.75,
+                bgcolor: col as string,
+              }}
+            />
             <Typography variant="body2">
               {l} <b>{n}</b>
             </Typography>
@@ -186,7 +287,10 @@ function Workforce({ k, d, show }: { k: UnitKpis; d: UnitDashboard; show: (key: 
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2, minWidth: 0, height: "100%", boxSizing: "border-box" }}>
+    <Paper
+      variant="outlined"
+      sx={{ p: 2, minWidth: 0, height: "100%", boxSizing: "border-box" }}
+    >
       <Typography variant="h3" sx={{ mb: 1 }}>
         {title}
       </Typography>
@@ -201,7 +305,8 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
  * אחראי השיבוצים made to the rules in the last month.
  */
 /** Points with one decimal, without a "-0.0". */
-const pts = (x: number | string) => (Math.abs(Number(x)) < 0.05 ? 0 : Number(x)).toFixed(1);
+const pts = (x: number | string) =>
+  (Math.abs(Number(x)) < 0.05 ? 0 : Number(x)).toFixed(1);
 
 export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
   const live = useLiveTick();
@@ -219,7 +324,10 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
   // the exemptions of the tiles' cycle, as אילוצים › פטורים shows them (a gaf commander: of his people)
   const exemptionsOf = (q: string) => {
     if (!k?.cycle) return;
-    const go = () => navigate(`/cycle/constraints?tab=exemptions&cycle=${k.cycle!.id}&${q}${mine ? "&set=1" : ""}`);
+    const go = () =>
+      navigate(
+        `/cycle/constraints?tab=exemptions&cycle=${k.cycle!.id}&${q}${mine ? "&set=1" : ""}`,
+      );
     if (!mine) return go();
     void api!
       .dashboardIds("all", true)
@@ -241,10 +349,19 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
   const [allChanges, setAllChanges] = useState(false);
 
   useEffect(() => {
-    api!.unitDashboard(mine).then(setD).catch((e) => setError((e as Error).message));
-    api!.unitKpis(mine).then(setK).catch(() => setK(null));
+    api!
+      .unitDashboard(mine)
+      .then(setD)
+      .catch((e) => setError((e as Error).message));
+    api!
+      .unitKpis(mine)
+      .then(setK)
+      .catch(() => setK(null));
     const [from, to] = upcomingWeekend();
-    api!.board(from.toISOString(), to.toISOString()).then(setWeekend).catch(() => setWeekend([]));
+    api!
+      .board(from.toISOString(), to.toISOString())
+      .then(setWeekend)
+      .catch(() => setWeekend([]));
   }, [api, live, mine]);
 
   if (error) return <Alert severity="error">{error}</Alert>;
@@ -259,25 +376,41 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
   const weekendShown = !weekend
     ? null
     : mine
-      ? weekend.filter((r) => [...(r.performer_gafim ?? r.gafim ?? []), ...(r.reserve_gafim ?? [])].some((g) => myGafs.includes(g)))
+      ? weekend.filter((r) =>
+          [
+            ...(r.performer_gafim ?? r.gafim ?? []),
+            ...(r.reserve_gafim ?? []),
+          ].some((g) => myGafs.includes(g)),
+        )
       : weekend;
   const changes = collapseRepeats(d.settings_changes);
 
   return (
     <Stack spacing={2}>
       <Box sx={{ position: "relative" }}>
-        <Button component={RouterLink} to="/scoring" size="small" sx={{ float: "inline-end" }}>
+        <Button
+          component={RouterLink}
+          to="/scoring"
+          size="small"
+          sx={{ float: "inline-end" }}
+        >
           איך מחושב הניקוד?
         </Button>
-        <Typography variant="h1">{mine ? "נתוני המסגרת" : "נתוני היחידה"}</Typography>
+        <Typography variant="h1">
+          {mine ? "נתוני המסגרת" : "נתוני היחידה"}
+        </Typography>
         {mine && myGafs.length > 0 && (
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {myGafs.join(" · ")}
           </Typography>
         )}
         <Typography variant="body2" color="text.secondary">
-          {d.cycle ? `המחזור בתוקף: ${d.cycle.name} (${fmt(d.cycle.start_date)}–${fmt(d.cycle.end_date)})` : "עוד אין מחזור שפורסם"}
-          {d.planning ? ` · בתכנון: ${d.planning.name} – ${stageLabel(d.planning.status as CycleStatus)}` : ""}
+          {d.cycle
+            ? `המחזור בתוקף: ${d.cycle.name} (${fmt(d.cycle.start_date)}–${fmt(d.cycle.end_date)})`
+            : "עוד אין מחזור שפורסם"}
+          {d.planning
+            ? ` · בתכנון: ${d.planning.name} – ${stageLabel(d.planning.status as CycleStatus)}`
+            : ""}
         </Typography>
       </Box>
       <MyNextDuty />
@@ -290,60 +423,135 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
           {k.cycle.published ? "" : " (בתכנון)"}
         </Typography>
       )}
-      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(3, 1fr)" } }}>
+      <Box
+        sx={{
+          display: "grid",
+          gap: 1.5,
+          gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(3, 1fr)" },
+        }}
+      >
         {k && (
           <>
-            <Kpi title="חדשים במחזור" value={k.new_in_cycle ?? "—"} note={k.in_training ? `${k.in_training} עדיין בהכשרה` : "אף אחד לא בהכשרה"} icon={<NewIcon />} tone="info"
-              open={k.new_in_cycle ? () => show("new_in_cycle", "חדשים במחזור") : undefined}
-              noteOpen={k.in_training ? () => show("in_training", "בהכשרה") : undefined} />
-            <Kpi title="נכנסים לקבע במחזור" value={k.to_career ?? "—"} note="ניקוד מעבר אוטומטי" icon={<CareerIcon />} tone="secondary"
-              open={k.to_career ? () => show("to_career", "נכנסים לקבע במחזור") : undefined} />
+            <Kpi
+              title="חדשים במחזור"
+              value={k.new_in_cycle ?? "—"}
+              note={
+                k.in_training
+                  ? `${k.in_training} עדיין בהכשרה`
+                  : "אף אחד לא בהכשרה"
+              }
+              icon={<NewIcon />}
+              tone="info"
+              open={
+                k.new_in_cycle
+                  ? () => show("new_in_cycle", "חדשים במחזור")
+                  : undefined
+              }
+              noteOpen={
+                k.in_training ? () => show("in_training", "בהכשרה") : undefined
+              }
+            />
+            <Kpi
+              title="נכנסים לקבע במחזור"
+              value={k.to_career ?? "—"}
+              note="ניקוד מעבר אוטומטי"
+              icon={<CareerIcon />}
+              tone="secondary"
+              open={
+                k.to_career
+                  ? () => show("to_career", "נכנסים לקבע במחזור")
+                  : undefined
+              }
+            />
             <Kpi
               title="פטורים מאושרים"
               value={k.exemptions_approved ?? "—"}
-              note={k.exemptions_pending ? `ועוד ${k.exemptions_pending} ממתינים להחלטה` : "אין ממתינים"}
+              note={
+                k.exemptions_pending
+                  ? `ועוד ${k.exemptions_pending} ממתינים להחלטה`
+                  : "אין ממתינים"
+              }
               noteTone={k.exemptions_pending ? "warning" : undefined}
               icon={<ApprovedIcon />}
               tone="success"
               open={k.cycle ? () => exemptionsOf("status=approved") : undefined}
-              noteOpen={k.exemptions_pending ? () => exemptionsOf("status=pending") : undefined}
+              noteOpen={
+                k.exemptions_pending
+                  ? () => exemptionsOf("status=pending")
+                  : undefined
+              }
             />
             <Kpi
               title="מטווח פג תוקף"
               value={k.range_expired}
-              note={k.range_soon ? `ועוד ${k.range_soon} יפוגו ב-30 יום` : "אף אחד לא יפוג ב-30 יום"}
+              note={
+                k.range_soon
+                  ? `ועוד ${k.range_soon} יפוגו ב-30 יום`
+                  : "אף אחד לא יפוג ב-30 יום"
+              }
               icon={<RangeIcon />}
               tone="error"
               alert={k.range_expired > 0}
-              open={k.range_expired ? () => show("range_expired", "מטווח פג תוקף") : undefined}
-              noteOpen={k.range_soon ? () => show("range_soon", "מטווח יפוג ב-30 יום") : undefined}
+              open={
+                k.range_expired
+                  ? () => show("range_expired", "מטווח פג תוקף")
+                  : undefined
+              }
+              noteOpen={
+                k.range_soon
+                  ? () => show("range_soon", "מטווח יפוג ב-30 יום")
+                  : undefined
+              }
             />
             <Kpi
               title="הקפצות במחזור"
               value={(k.callups_reserve ?? 0) + (k.callups_special ?? 0)}
-              note={k.cycle?.published ? `${k.callups_reserve ?? 0} מהעתודה · ${k.callups_special ?? 0} מיוחדות` : "נספרות אחרי הפרסום"}
+              note={
+                k.cycle?.published
+                  ? `${k.callups_reserve ?? 0} מהעתודה · ${k.callups_special ?? 0} מיוחדות`
+                  : "נספרות אחרי הפרסום"
+              }
               icon={<BoltIcon />}
               tone="warning"
               open={
-                k.cycle && (k.callups_reserve ?? 0) + (k.callups_special ?? 0) > 0
-                  ? () => navigate(`/board?from=${k.cycle!.start_date}&to=${k.cycle!.end_date}&callups=1${mine ? "&mine=1" : ""}`)
+                k.cycle &&
+                (k.callups_reserve ?? 0) + (k.callups_special ?? 0) > 0
+                  ? () =>
+                      navigate(
+                        `/board?from=${k.cycle!.start_date}&to=${k.cycle!.end_date}&callups=1${mine ? "&mine=1" : ""}`,
+                      )
                   : undefined
               }
             />
             <Kpi
               title="בקשות פטור ממתינות"
               value={k.exemptions_pending ?? "—"}
-              note={`${k.exemptions_by_soldiers ?? 0} הגישו בעצמם · ${k.exemptions_urgent ? `${k.exemptions_urgent} דחופות` : "אין דחופות"}`}
-              noteTone={k.exemptions_urgent ? "error" : undefined}
+              note={`${k.exemptions_by_soldiers ?? 0} הגישו בעצמם · ${k.exemptions_urgent ? `${k.exemptions_urgent} דחופות` : "אין דחופות"}${
+                k.absences_pending
+                  ? ` · ${k.absences_pending} היעדרויות מעל שבוע ממתינות`
+                  : ""
+              }`}
+              noteTone={
+                k.exemptions_urgent
+                  ? "error"
+                  : k.absences_pending
+                    ? "warning"
+                    : undefined
+              }
               icon={<PendingIcon />}
               tone="warning"
               open={k.cycle ? () => exemptionsOf("status=pending") : undefined}
               noteOpen={
-                k.exemptions_urgent
-                  ? () => exemptionsOf("status=pending&urgent=1")
-                  : k.exemptions_by_soldiers
-                    ? () => exemptionsOf("status=pending&by=soldier")
-                    : undefined
+                k.absences_pending && k.cycle && !k.exemptions_urgent
+                  ? () =>
+                      navigate(
+                        `/cycle/constraints?tab=absences&cycle=${k.cycle!.id}`,
+                      )
+                  : k.exemptions_urgent
+                    ? () => exemptionsOf("status=pending&urgent=1")
+                    : k.exemptions_by_soldiers
+                      ? () => exemptionsOf("status=pending&by=soldier")
+                      : undefined
               }
             />
           </>
@@ -351,21 +559,53 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
       </Box>
 
       {/* two by two, each pair the same height */}
-      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, alignItems: "stretch" }}>
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2,
+          gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+          alignItems: "stretch",
+        }}
+      >
         <Card title="העומס לפי מסגרת">
           <Stack spacing={1}>
             {d.by_gaf.map((g) => (
-              <Box key={g.gaf} {...(g.gaf_id ? clickable(() => show(`gaf:${g.gaf_id}`, g.gaf)) : {})} sx={{ cursor: g.gaf_id ? "pointer" : undefined, borderRadius: 1, "&:hover": { bgcolor: "action.hover" } }}>
+              <Box
+                key={g.gaf}
+                {...(g.gaf_id
+                  ? clickable(() => show(`gaf:${g.gaf_id}`, g.gaf))
+                  : {})}
+                sx={{
+                  cursor: g.gaf_id ? "pointer" : undefined,
+                  borderRadius: 1,
+                  "&:hover": { bgcolor: "action.hover" },
+                }}
+              >
                 <Stack direction="row" sx={{ justifyContent: "space-between" }}>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {g.gaf}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {g.soldiers} עובדים · {g.duties} משימות · {perSoldier(g).toFixed(1)} נק׳ לעובד
+                    {g.soldiers} עובדים · {g.duties} משימות ·{" "}
+                    {perSoldier(g).toFixed(1)} נק׳ לעובד
                   </Typography>
                 </Stack>
-                <Box sx={{ height: 8, bgcolor: "action.hover", borderRadius: 1, mt: 0.5 }}>
-                  <Box sx={{ height: 8, width: `${(perSoldier(g) / maxLoad) * 100}%`, bgcolor: "primary.main", borderRadius: 1 }} />
+                <Box
+                  sx={{
+                    height: 8,
+                    bgcolor: "action.hover",
+                    borderRadius: 1,
+                    mt: 0.5,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      height: 8,
+                      width: `${(perSoldier(g) / maxLoad) * 100}%`,
+                      bgcolor: "primary.main",
+                      borderRadius: 1,
+                    }}
+                  />
                 </Box>
               </Box>
             ))}
@@ -388,18 +628,48 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
               </TableHead>
               <TableBody>
                 {d.by_population.map((p) => (
-                  <TableRow key={p.population} hover sx={{ cursor: "pointer" }} {...clickable(() => show(`pop:${p.population}`, `${POP[p.population] ?? p.population} במחזור`))}>
-                    <TableCell sx={{ fontWeight: 600 }}>{POP[p.population] ?? p.population}</TableCell>
+                  <TableRow
+                    key={p.population}
+                    hover
+                    sx={{ cursor: "pointer" }}
+                    {...clickable(() =>
+                      show(
+                        `pop:${p.population}`,
+                        `${POP[p.population] ?? p.population} במחזור`,
+                      ),
+                    )}
+                  >
+                    <TableCell sx={{ fontWeight: 600 }}>
+                      {POP[p.population] ?? p.population}
+                    </TableCell>
                     <TableCell>{p.soldiers}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{pts(p.mean)}</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>
+                      {pts(p.mean)}
+                    </TableCell>
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
                       <span dir="ltr">
                         {pts(p.min)}–{pts(p.max)}
                       </span>
                     </TableCell>
                     <TableCell
-                      {...(p.without ? clickable(() => show(`pop0:${p.population}`, `${POP[p.population] ?? p.population} בלי משימה`), true) : {})}
-                      sx={p.without ? { textDecoration: "underline", textUnderlineOffset: 3 } : undefined}
+                      {...(p.without
+                        ? clickable(
+                            () =>
+                              show(
+                                `pop0:${p.population}`,
+                                `${POP[p.population] ?? p.population} בלי משימה`,
+                              ),
+                            true,
+                          )
+                        : {})}
+                      sx={
+                        p.without
+                          ? {
+                              textDecoration: "underline",
+                              textUnderlineOffset: 3,
+                            }
+                          : undefined
+                      }
                     >
                       {p.without}
                     </TableCell>
@@ -409,7 +679,8 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
             </Table>
           )}
           <Typography variant="caption" color="text.secondary">
-            ניקוד במשימות המחזור. פירוט ההוגנות בין מי שזכאים לאותן משימות – במסך השיבוץ.
+            ניקוד במשימות המחזור. פירוט ההוגנות בין מי שזכאים לאותן משימות –
+            במסך השיבוץ.
           </Typography>
         </Card>
 
@@ -418,22 +689,43 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
             <CircularProgress size={20} />
           ) : weekendShown.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
-              {mine ? 'לאנשים שלך אין משימות מפורסמות בסופ"ש הקרוב.' : 'אין משימות מפורסמות בסופ"ש הקרוב.'}
+              {mine
+                ? 'לאנשים שלך אין משימות מפורסמות בסופ"ש הקרוב.'
+                : 'אין משימות מפורסמות בסופ"ש הקרוב.'}
             </Typography>
           ) : (
-            <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+            <Stack
+              divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}
+            >
               {weekendShown.map((r) => (
                 <Box
                   key={r.slot_id}
-                  {...clickable(() => navigate(`/board?view=week&day=${new Date(r.starts_at).toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" })}`))}
-                  sx={{ py: 0.75, cursor: "pointer", borderRadius: 1, "&:hover": { bgcolor: "action.hover" } }}
+                  {...clickable(() =>
+                    navigate(
+                      `/board?view=week&day=${new Date(r.starts_at).toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" })}`,
+                    ),
+                  )}
+                  sx={{
+                    py: 0.75,
+                    cursor: "pointer",
+                    borderRadius: 1,
+                    "&:hover": { bgcolor: "action.hover" },
+                  }}
                 >
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {r.task_name} · {r.performers.length ? r.performers.join(", ") : <Chip size="small" color="error" label="לא מאויש" />}
+                    {r.task_name} ·{" "}
+                    {r.performers.length ? (
+                      r.performers.join(", ")
+                    ) : (
+                      <Chip size="small" color="error" label="לא מאויש" />
+                    )}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {dayLabel(r.starts_at)} · {spanLabel(r.starts_at, r.ends_at)}
-                    {r.reserves.length ? ` · עתודה: ${r.reserves.join(", ")}` : ""}
+                    {dayLabel(r.starts_at)} ·{" "}
+                    {spanLabel(r.starts_at, r.ends_at)}
+                    {r.reserves.length
+                      ? ` · עתודה: ${r.reserves.join(", ")}`
+                      : ""}
                   </Typography>
                 </Box>
               ))}
@@ -462,15 +754,27 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
               לא שונו הגדרות.
             </Typography>
           ) : (
-            <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+            <Stack
+              divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}
+            >
               {(allChanges ? changes : changes.slice(0, 10)).map((c, i) => (
-                <Stack key={i} direction="row" spacing={1} sx={{ py: 0.75, alignItems: "baseline" }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ minWidth: 44 }}>
+                <Stack
+                  key={i}
+                  direction="row"
+                  spacing={1}
+                  sx={{ py: 0.75, alignItems: "baseline" }}
+                >
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ minWidth: 44 }}
+                  >
                     {fmt(c.at).slice(0, 5)}
                   </Typography>
                   <Typography variant="body2" sx={{ flex: 1 }}>
                     {ENTITY_LABEL[c.entity] ?? c.entity}
-                    {c.name ? `: ${c.name}` : ""} – {ACTION_LABEL[c.action] ?? c.action}
+                    {c.name ? `: ${c.name}` : ""} –{" "}
+                    {ACTION_LABEL[c.action] ?? c.action}
                     {c.times > 1 ? ` (×${c.times})` : ""}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
@@ -481,11 +785,19 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
             </Stack>
           )}
           {changes.length > 10 && (
-            <Button size="small" onClick={() => setAllChanges(!allChanges)} sx={{ mt: 0.5 }}>
+            <Button
+              size="small"
+              onClick={() => setAllChanges(!allChanges)}
+              sx={{ mt: 0.5 }}
+            >
               {allChanges ? "רק 10 האחרונים" : `הצג את כל ${changes.length}`}
             </Button>
           )}
-          <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block" }}
+          >
             {mine
               ? "שינויים ידניים של אחראי השיבוצים בשיבוץ של אנשיך, והחלפות שאושרו להם."
               : "מיומן הביקורת, שאי אפשר למחוק ממנו. שינויים זהים ברצף מוצגים פעם אחת."}

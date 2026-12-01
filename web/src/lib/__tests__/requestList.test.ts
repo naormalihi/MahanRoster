@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InputCycle, MyRequests } from "../me";
-import { absencesInHalf, blocksInMonth, closedNotice, isoPlus, maxDaysError, requestItems } from "../requestList";
+import { absencesInHalf, blocksInMonth, closedNotice, isoPlus, maxDaysError, needsApproval, requestItems } from "../requestList";
 
 const mine: MyRequests = {
   exemptions: [
@@ -55,6 +55,33 @@ describe("maxDaysError", () => {
     expect(maxDaysError("2026-12-01", "2026-12-08", other)).toBe('היעדרות מסוג "אחר" – עד 7 ימים (בחרת 8)');
     expect(maxDaysError("2026-12-01", "2027-03-01", { name: "חופשה", max_days: null })).toBeNull();
     expect(isoPlus("2026-12-28", 6)).toBe("2027-01-03");
+  });
+});
+
+describe("needsApproval (2.91)", () => {
+  const other = { name: "אחר", max_days: 7, approval_over_max: true };
+  it("lets \"אחר\" run past a week, waiting for approval", () => {
+    expect(maxDaysError("2026-12-01", "2026-12-10", other)).toBeNull();
+    expect(needsApproval("2026-12-01", "2026-12-07", other)).toBeNull();
+    expect(needsApproval("2026-12-01", "2026-12-10", other)).toMatch(/מעל 7 ימים \(10\) – דורש אישור/);
+    expect(needsApproval("2026-12-01", "2026-12-10", { max_days: 1 })).toBeNull();
+  });
+  it("shows a waiting absence as pending, and a rejected one with its reason", () => {
+    const r = requestItems(
+      {
+        exemptions: [],
+        blocks: [],
+        absences: [
+          { id: "a1", type: "אחר", reason: "טיול", starts_at: "2027-01-01T00:00:00+02:00", ends_at: "2027-01-11T00:00:00+02:00", mine: true, open: true, status: "pending" },
+          { id: "a2", type: "אחר", reason: "טיול", starts_at: "2027-02-01T00:00:00+02:00", ends_at: "2027-02-11T00:00:00+02:00", mine: true, open: true, status: "rejected", decision_reason: "תקופת שיא" },
+        ],
+      },
+      "2026-12-01",
+    ).current;
+    expect(r.map((x) => [x.status, x.reason, x.cancellable])).toEqual([
+      ["pending", "טיול", true],
+      ["rejected", "תקופת שיא", false],
+    ]);
   });
 });
 
