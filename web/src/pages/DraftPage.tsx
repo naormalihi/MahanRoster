@@ -1131,6 +1131,111 @@ function IdleDialog({ fair, ctx, onClose, onOpen }: { fair: Fairness; ctx: Ctx; 
   );
 }
 
+/** The categories in a narrow table (2.96): what he can do first; why – behind an ⓘ, the ones he can't folded. */
+function EligibilityRows({ elig }: { elig: EligRow[] }) {
+  const [openWhy, setOpenWhy] = useState<Set<string>>(new Set());
+  const [showNo, setShowNo] = useState(false);
+  const yes = elig.filter((e) => e.open);
+  const no = elig.filter((e) => !e.open);
+  const why = (e: EligRow): string =>
+    e.open
+      ? [
+          e.value < 1 ? `זמין רק לחלק מהמחזור (${Math.round(e.value * 100)}%).` : "",
+          e.slots === 0 ? "אין משימות מהסוג הזה במחזור." : "",
+          e.override ? "הכשירות נקבעה ידנית." : "",
+          reasonText(e.reasons),
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : reasonText(e.reasons) || "לא כשיר.";
+  const cols = "minmax(0, 1fr) 52px 60px 32px";
+  const row = (e: EligRow) => {
+    const text = why(e);
+    const isOpen = openWhy.has(e.category_id);
+    return (
+      <Box key={e.category_id} sx={{ borderBottom: 1, borderColor: "divider" }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: cols, alignItems: "center", minHeight: 40 }}>
+          <Typography variant="body2" sx={{ color: e.open ? "text.primary" : "text.secondary", pe: 1 }}>
+            {e.name}
+          </Typography>
+          <Typography variant="body2" sx={{ textAlign: "center", color: e.open ? "success.main" : "text.disabled", fontWeight: 700, whiteSpace: "nowrap" }}>
+            {e.open ? (e.value < 1 ? `${Math.round(e.value * 100)}%` : "✓") : "✗"}
+            {e.override && (
+              <Box component="span" sx={{ fontSize: 10, fontWeight: 400, color: "text.secondary", border: 1, borderColor: "divider", borderRadius: 1, px: 0.5, ms: 0.5 }}>
+                ידני
+              </Box>
+            )}
+          </Typography>
+          <Typography
+            variant="body2"
+            sx={{ textAlign: "center", color: !e.open ? "text.disabled" : e.slots === 0 ? "warning.main" : "text.primary", fontWeight: e.open && e.slots === 0 ? 700 : 400 }}
+          >
+            {e.slots}
+          </Typography>
+          {text && (e.slots === 0 || !e.open || e.value < 1 || e.override) ? (
+            <IconButton
+              size="small"
+              aria-label={`למה – ${e.name}`}
+              aria-expanded={isOpen}
+              onClick={() =>
+                setOpenWhy((s) => {
+                  const n = new Set(s);
+                  if (n.has(e.category_id)) n.delete(e.category_id);
+                  else n.add(e.category_id);
+                  return n;
+                })
+              }
+              sx={{ color: isOpen ? "primary.main" : "text.secondary" }}
+            >
+              <InfoIcon fontSize="small" />
+            </IconButton>
+          ) : (
+            <span />
+          )}
+        </Box>
+        <Collapse in={isOpen} unmountOnExit>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", bgcolor: "action.hover", borderRadius: 1, px: 1, py: 0.75, mb: 1 }}>
+            {text}
+          </Typography>
+        </Collapse>
+      </Box>
+    );
+  };
+  return (
+    <Box>
+      <Box sx={{ display: "grid", gridTemplateColumns: cols, pb: 0.5, borderBottom: 1, borderColor: "divider" }}>
+        {["קטגוריה", "כשיר", "במחזור", ""].map((h, i) => (
+          <Typography key={i} variant="caption" color="text.secondary" sx={{ textAlign: i ? "center" : "start" }}>
+            {h}
+          </Typography>
+        ))}
+      </Box>
+      {yes.length ? yes.map(row) : (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
+          לא כשיר לאף קטגוריה במחזור.
+        </Typography>
+      )}
+      {no.length > 0 && (
+        <>
+          <Box
+            component="button"
+            type="button"
+            onClick={() => setShowNo((v) => !v)}
+            aria-expanded={showNo}
+            sx={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 0.5, py: 1, color: "text.secondary", "&:focus-visible": { outline: 2, outlineColor: "primary.main" } }}
+          >
+            <Typography variant="body2">לא כשיר ל-{no.length} {no.length === 1 ? "קטגוריה" : "קטגוריות"}</Typography>
+            <ExpandMoreIcon fontSize="small" sx={{ transform: showNo ? "rotate(180deg)" : undefined, transition: "transform .15s" }} />
+          </Box>
+          <Collapse in={showNo} unmountOnExit>
+            <Box sx={{ borderTop: "1px dashed", borderTopColor: "divider" }}>{no.map(row)}</Box>
+          </Collapse>
+        </>
+      )}
+    </Box>
+  );
+}
+
 /** What he can be given in the cycle: each duty category – open or why not. */
 function EligibilityCard({ elig, rankName }: { elig: EligRow[]; rankName: string }) {
   // rank and service are in the dialog's title, parent and exemptions in "what steers his schedule"
@@ -1150,31 +1255,7 @@ function EligibilityCard({ elig, rankName }: { elig: EligRow[]; rankName: string
           הפוטנציאל לא חושב, אז אין פירוט כשירות.
         </Typography>
       ) : (
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>קטגוריה</TableCell>
-              <TableCell>כשיר</TableCell>
-              <TableCell>משימות במחזור</TableCell>
-              <TableCell>למה לא</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {elig.map((e) => (
-              <TableRow key={e.category_id}>
-                <TableCell>{e.name}</TableCell>
-                <TableCell sx={{ color: e.open ? "success.main" : "text.disabled", whiteSpace: "nowrap" }}>
-                  {e.open ? (e.value < 1 ? `חלקית (${Math.round(e.value * 100)}%)` : "כן") : "לא"}
-                  {e.override ? " · ידני" : ""}
-                </TableCell>
-                <TableCell sx={{ color: e.slots === 0 ? "warning.main" : undefined }}>{e.slots}</TableCell>
-                <TableCell sx={{ color: "text.secondary", fontSize: 12 }}>
-                  {e.open ? (e.slots === 0 ? "אין משימות במחזור" : "") : reasonText(e.reasons) || "—"}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <EligibilityRows elig={elig} />
       )}
     </Paper>
   );
