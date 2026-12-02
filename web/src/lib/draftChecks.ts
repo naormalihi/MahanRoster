@@ -3,7 +3,27 @@
  * Pure functions over the draft – the assignments, the slots and the catalog – so they run on
  * the screen. A reserve counts as if activated: if he is called, the rules must still hold.
  */
+import { TZ } from "./dates";
 import { countOff, performs, type DraftAssignment, type SoldierLoad } from "./draft";
+
+const wallFmt = new Intl.DateTimeFormat("en-US", {
+  timeZone: TZ,
+  hourCycle: "h23",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+});
+/**
+ * A time as on the unit's wall clock, in ms (2.96.3): gaps are counted as the engine counts them –
+ * 7 days is the same hour a week later, also across the change to or from summer time (an hour
+ * less or more in real time).
+ */
+export function wallMs(iso: string): number {
+  const p = Object.fromEntries(wallFmt.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+}
 
 const GONE = new Set(["dropped", "cancelled_approved", "swapped_out"]);
 const HOUR = 3_600_000;
@@ -55,7 +75,7 @@ export function closePairs(bySoldier: Map<string, Duty[]>, restOf: (taskTypeId: 
     for (let i = 1; i < list.length; i++) {
       const first = list[i - 1];
       const second = list[i];
-      const gapHours = (Date.parse(second.k.starts_at) - Date.parse(first.k.ends_at)) / HOUR;
+      const gapHours = (wallMs(second.k.starts_at) - wallMs(first.k.ends_at)) / HOUR;
       const needHours = Math.max(restOf(first.k.task_type_id), minGapDays * 24);
       if (gapHours <= 0 || gapHours < needHours) out.push({ soldier_id, first, second, gapHours, needHours });
     }
