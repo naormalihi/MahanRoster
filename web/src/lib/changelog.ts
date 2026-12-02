@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.96.2",
+    date: "2026-12-02",
+    items: ["פרטי ההרצה: כרטיסים כמו בבדיקות הטיוטה – תוצאה, לא אוישו, איזון לפי קבוצה (נפתח בלחיצה) והרצות קודמות; בטלפון במסך מלא"],
+  },
+  {
     version: "2.96.1",
     date: "2026-12-02",
     items: [
