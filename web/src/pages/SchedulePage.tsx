@@ -3,6 +3,7 @@ import MoreVertIcon from "@mui/icons-material/MoreVert";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import InfoIcon from "@mui/icons-material/InfoOutlined";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import PublishIcon from "@mui/icons-material/Publish";
 import {
   Alert,
@@ -11,28 +12,23 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   LinearProgress,
-  Link,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Typography,
   IconButton,
   Tooltip,
   Menu,
   MenuItem,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { isStaff } from "../lib/api";
 import { useCycle } from "../lib/cycleContext";
@@ -54,11 +50,15 @@ import {
   looksStuck,
   mmss,
   topReasons,
+  type PoolStats,
   type ScheduleJob,
+  type UnfilledOut,
   typicalRunSeconds,
   jobErrorText,
 } from "../lib/schedule";
 import { useLiveTick } from "../lib/live";
+import { CheckRow, ChecksCard } from "../components/DraftChecks";
+import { shortGroupName } from "../lib/fairness";
 
 const tsFmt = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const fmtDate = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
@@ -186,7 +186,95 @@ function ActiveJob({ job, typical, onChanged }: { job: ScheduleJob; typical: num
   );
 }
 
+/** A fairness group of the run: the short name and the spread; the details on a tap (2.96.2). */
+function PoolRow({ p, name }: { p: PoolStats; name: string }) {
+  const [open, setOpen] = useState(false);
+  const short = shortGroupName(name);
+  const cats = name.split(" · ").slice(1).join(" · ").split(" + ").filter(Boolean);
+  const cell = (label: string, value: string | number) => (
+    <Box sx={{ textAlign: "center", minWidth: 0 }}>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block" }} noWrap>
+        {label}
+      </Typography>
+      <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{value}</Typography>
+    </Box>
+  );
+  return (
+    <Box sx={{ borderBottom: 1, borderColor: "divider", "&:last-of-type": { borderBottom: 0 } }}>
+      <Box
+        component="button"
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        sx={{ all: "unset", boxSizing: "border-box", width: "100%", display: "flex", alignItems: "center", gap: 1, px: 1, py: 1, cursor: "pointer", borderRadius: 1.5, "&:hover": { bgcolor: "action.hover" } }}
+      >
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography noWrap sx={{ fontSize: 14, fontWeight: 500 }}>
+            {short}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {p.soldiers} עובדים
+          </Typography>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+          ממוצע {p.mean_after.toFixed(1)}
+        </Typography>
+        <ExpandMoreIcon fontSize="small" sx={{ color: "text.disabled", transform: open ? "rotate(180deg)" : undefined, transition: "transform .15s" }} />
+      </Box>
+      <Collapse in={open} unmountOnExit>
+        <Box sx={{ px: 1, pb: 1.5 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", rowGap: 1, py: 1, borderTop: 1, borderColor: "divider" }}>
+            {cell("מינ׳", p.min_after.toFixed(1))}
+            {cell("ממוצע", p.mean_after.toFixed(1))}
+            {cell("מקס׳", p.max_after.toFixed(1))}
+            {cell("ממוצע לפני", p.mean_before.toFixed(1))}
+            {cell("מקס׳ סופ״ש", p.max_weekends)}
+            {cell("מקס׳ עתודות", p.max_reserves)}
+          </Box>
+          {cats.length > 1 && (
+            <Stack direction="row" useFlexGap spacing={0.5} sx={{ flexWrap: "wrap" }}>
+              {cats.map((c) => (
+                <Chip key={c} size="small" variant="outlined" label={c} sx={{ maxWidth: "100%", color: "text.secondary", borderColor: "divider" }} />
+              ))}
+            </Stack>
+          )}
+        </Box>
+      </Collapse>
+    </Box>
+  );
+}
+
+/** One duty left empty: when, what, what is missing; why on a tap. */
+function UnfilledRow({ u, slot, task }: { u: UnfilledOut; slot: SlotRow | undefined; task: string }) {
+  const [open, setOpen] = useState(false);
+  const why = topReasons(u.reasons, REASON_LABEL);
+  return (
+    <Box sx={{ borderBottom: 1, borderColor: "divider", "&:last-of-type": { borderBottom: 0 } }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 1, minHeight: 40 }}>
+        <Box sx={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, bgcolor: u.role === "performer" ? "error.main" : "warning.main" }} />
+        <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
+          {slot ? `${dowFmt.format(new Date(slot.starts_at))} · ${task}` : "משבצת שנמחקה"}
+        </Typography>
+        <Typography variant="body2" sx={{ whiteSpace: "nowrap", color: u.role === "performer" ? "error.main" : "warning.main", fontWeight: 600 }}>
+          {u.missing} {u.role === "performer" ? "מבצע" : "עתודה"}
+        </Typography>
+        <IconButton size="small" aria-label="למה" aria-expanded={open} onClick={() => setOpen((o) => !o)} sx={{ color: open ? "primary.main" : "text.secondary" }}>
+          <InfoIcon fontSize="small" />
+        </IconButton>
+      </Box>
+      <Collapse in={open} unmountOnExit>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", bgcolor: "action.hover", borderRadius: 1, px: 1, py: 0.75, mx: 1, mb: 1 }}>
+          {u.eligible_count} זכאים. {why ? `למה אחרים לא מתאימים: ${why}` : ""}
+        </Typography>
+      </Collapse>
+    </Box>
+  );
+}
+
+/** The run's outcome, in the cards of the draft screen (2.96.2): staffing and the comparison, the
+ * notes folded, the groups and the empty duties as rows that open. */
 function Result({ job, slots, tasks, pools, names }: { job: ScheduleJob; slots: Map<string, SlotRow>; tasks: Map<string, TaskType>; pools: Map<string, string>; names: Map<string, string> }) {
+  const [notesOpen, setNotesOpen] = useState(false);
   const slotLabel = (id: string) => {
     const k = slots.get(id);
     return k ? `${tasks.get(k.task_type_id)?.name ?? "משימה"} (${dayLabel(k.starts_at)})` : "משבצת שנמחקה";
@@ -195,108 +283,91 @@ function Result({ job, slots, tasks, pools, names }: { job: ScheduleJob; slots: 
   const missingP = unfilled.filter((u) => u.role === "performer").reduce((n, u) => n + u.missing, 0);
   const missingR = unfilled.filter((u) => u.role === "reserve").reduce((n, u) => n + u.missing, 0);
   const ok = job.status === "done";
+  const warnings = job.warnings ?? [];
+  const outcome = warnings.find((w) => w.startsWith("נמצא שיבוץ פחות טוב מהטיוטה") || w.startsWith("נבחר הטוב מבין"));
+  const kept = outcome?.startsWith("נמצא שיבוץ פחות טוב");
+  const notes = warnings.filter((w) => w !== outcome);
+  const when = `${fmtTs(job.finished_at)}${job.wall_time ? ` · ${shortMinutes(job.wall_time)}` : ""}`;
+
+  if (!ok)
+    return (
+      <Alert severity="error">
+        ההרצה נכשלה ({when}). {jobErrorText(job.error?.split("\n").slice(-2).join(" ") || job.result_status, job.diagnosis)}
+      </Alert>
+    );
   return (
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-      <Stack spacing={2}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-          <Typography variant="h3" sx={{ flex: 1 }}>
-            תוצאת ההרצה האחרונה
+    <Stack spacing={1.5}>
+      <ChecksCard title="תוצאת ההרצה" summary={{ tone: "default", text: when }}>
+        <CheckRow
+          tone={missingP ? "error" : missingR ? "warning" : "success"}
+          title="איוש"
+          value={missingP || missingR ? [missingP ? `חסרים ${missingP} מבצעים` : "", missingR ? `${missingR} עתודות` : ""].filter(Boolean).join(" · ") : "✓ הכול מאויש"}
+        />
+        {outcome && <CheckRow tone={kept ? "default" : "success"} title="ניסיונות" value={kept ? "הטיוטה נשמרה" : outcome.replace(/^נבחר הטוב מבין (\d+) ניסיונות.*$/, "✓ הטוב מבין $1")} />}
+        {outcome && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", px: 1, pb: 0.5 }}>
+            {outcome}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {fmtTs(job.finished_at)}
-            {job.wall_time ? ` · ${Math.round(job.wall_time)} שניות` : ""}
-          </Typography>
-        </Stack>
-        {!ok ? (
-          <Alert severity="error">
-            ההרצה נכשלה. {jobErrorText(job.error?.split("\n").slice(-2).join(" ") || job.result_status, job.diagnosis)}
-          </Alert>
-        ) : (
-          <Alert severity={missingP ? "warning" : "success"}>
-            {missingP === 0 && missingR === 0
-              ? "כל המשבצות אוישו, מבצעים ועתודות."
-              : `חסרים ${missingP} מבצעים ו-${missingR} עתודות. הפירוט למטה.`}{" "}
-            הטיוטה נשמרה; שיבוצים ידניים ומשבצות שפורסמו לא השתנו.{" "}
-            <Link component={RouterLink} to="/draft">
-              לטיוטה
-            </Link>
-          </Alert>
         )}
-        {(job.warnings?.length ?? 0) > 0 && (
-          <Alert severity="info">
-            {job.warnings!.slice(0, 10).map((w, i) => (
-              <div key={i}>{warningText(w, slotLabel, (id) => names.get(id) ?? "עובד לא מוכר", REASON_LABEL, (id) => slots.has(id))}</div>
-            ))}
-            {job.warnings!.length > 10 && <div>ועוד {job.warnings!.length - 10} אזהרות.</div>}
-          </Alert>
-        )}
-        {job.pools && job.pools.length > 0 && (
+        {notes.length > 0 && (
           <>
-            <Typography variant="subtitle2">הוגנות לפי אוכלוסייה (ניקוד צפוי: חצי השנה האחרונה + הטיוטה)</Typography>
-            <TableContainer component={Paper} variant="outlined">
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    {["אוכלוסייה", "עובדים", "ממוצע לפני", "ממוצע אחרי", "מינימום", "מקסימום", "סטיית תקן", "מקס׳ סופ״ש", "מקס׳ עתודות"].map((h) => (
-                      <TableCell key={h}>{h}</TableCell>
-                    ))}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {job.pools.map((p) => (
-                    <TableRow key={p.population}>
-                      <TableCell sx={{ minWidth: 140 }}>{poolName(pools, p.population)}</TableCell>
-                      <TableCell>{p.soldiers}</TableCell>
-                      <TableCell>{p.mean_before.toFixed(1)}</TableCell>
-                      <TableCell>{p.mean_after.toFixed(1)}</TableCell>
-                      <TableCell>{p.min_after.toFixed(1)}</TableCell>
-                      <TableCell>{p.max_after.toFixed(1)}</TableCell>
-                      <TableCell>{p.stdev_after.toFixed(2)}</TableCell>
-                      <TableCell>{p.max_weekends}</TableCell>
-                      <TableCell>{p.max_reserves}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <CheckRow tone="default" title="הערות" value={`${notes.length}`} onClick={() => setNotesOpen((o) => !o)} />
+            <Collapse in={notesOpen} unmountOnExit>
+              <Stack spacing={0.5} sx={{ px: 1, pb: 1 }}>
+                {notes.slice(0, 20).map((w, i) => (
+                  <Typography key={i} variant="caption" color="text.secondary">
+                    • {warningText(w, slotLabel, (id) => names.get(id) ?? "עובד לא מוכר", REASON_LABEL, (id) => slots.has(id))}
+                  </Typography>
+                ))}
+                {notes.length > 20 && (
+                  <Typography variant="caption" color="text.secondary">
+                    ועוד {notes.length - 20}.
+                  </Typography>
+                )}
+              </Stack>
+            </Collapse>
           </>
         )}
-        {unfilled.length > 0 && (
-          <>
-            <Typography variant="subtitle2">משבצות לא מאוישות והסיבה</Typography>
-            <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 400 }}>
-              <Table size="small" stickyHeader>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>מועד</TableCell>
-                    <TableCell>משימה</TableCell>
-                    <TableCell>חסר</TableCell>
-                    <TableCell>זכאים</TableCell>
-                    <TableCell>למה אחרים לא מתאימים (מספר עובדים)</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {unfilled.map((u, i) => {
-                    const s = slots.get(u.slot_id);
-                    return (
-                      <TableRow key={i}>
-                        <TableCell sx={{ whiteSpace: "nowrap" }}>{s ? dowFmt.format(new Date(s.starts_at)) : "—"}</TableCell>
-                        <TableCell>{s ? tasks.get(s.task_type_id)?.name : "משבצת שנמחקה"}</TableCell>
-                        <TableCell sx={{ whiteSpace: "nowrap" }}>
-                          {u.missing} {u.role === "performer" ? "מבצע" : "עתודה"}
-                        </TableCell>
-                        <TableCell>{u.eligible_count}</TableCell>
-                        <TableCell>{topReasons(u.reasons, REASON_LABEL)}</TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </>
-        )}
-      </Stack>
-    </Paper>
+      </ChecksCard>
+
+      {unfilled.length > 0 && (
+        <ChecksCard title="לא אוישו" summary={{ tone: missingP ? "error" : "warning", text: `${unfilled.length} משבצות` }}>
+          {unfilled.map((u, i) => {
+            const k = slots.get(u.slot_id);
+            return <UnfilledRow key={i} u={u} slot={k} task={k ? (tasks.get(k.task_type_id)?.name ?? "משימה") : ""} />;
+          })}
+        </ChecksCard>
+      )}
+
+      {job.pools && job.pools.length > 0 && (
+        <ChecksCard title="איזון לפי קבוצה" summary={{ tone: "default", text: "ניקוד צפוי" }}>
+          {job.pools.map((p) => (
+            <PoolRow key={p.population} p={p} name={poolName(pools, p.population)} />
+          ))}
+        </ChecksCard>
+      )}
+    </Stack>
+  );
+}
+
+/** The cycle's earlier runs, one line each. */
+function RunHistory({ jobs }: { jobs: ScheduleJob[] }) {
+  const kind = (j: ScheduleJob) => (j.params as { alternative_of?: string }).alternative_of ? "הוחלף בבחירה" : j.kind === "update" ? "עדכון" : j.kind === "full" ? "מלא" : j.kind === "stability" ? "יציבות" : "סימולציה";
+  return (
+    <ChecksCard title="הרצות קודמות">
+      {jobs.map((j) => {
+        const missing = j.unfilled ? j.unfilled.reduce((n, u) => n + u.missing, 0) : null;
+        const tone = j.status === "failed" ? "error" : j.status === "done" ? (missing ? "warning" : "success") : "default";
+        return (
+          <CheckRow
+            key={j.id}
+            tone={tone}
+            title={`${fmtTs(j.created_at)} · ${kind(j)}`}
+            value={j.status !== "done" ? JOB_STATUS_LABEL[j.status] : `${j.wall_time ? shortMinutes(j.wall_time) : ""}${missing ? ` · ${missing} חסרים` : ""}`}
+          />
+        );
+      })}
+    </ChecksCard>
   );
 }
 
@@ -383,6 +454,7 @@ export function SchedulePage({ onDone, onPublish }: { onDone?: () => void; onPub
   }, [active, jobs, onDone]);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [details, setDetails] = useState(false);
+  const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [unpublishing, setUnpublishing] = useState<UnpublishImpact | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -622,35 +694,12 @@ export function SchedulePage({ onDone, onPublish }: { onDone?: () => void; onPub
               }}
             />
           )}
-          <Dialog open={details} onClose={() => setDetails(false)} maxWidth="md" fullWidth>
+          <Dialog open={details} onClose={() => setDetails(false)} maxWidth="sm" fullWidth fullScreen={phone}>
             <DialogTitle>פרטי ההרצה</DialogTitle>
-            <DialogContent dividers>
-              <Stack spacing={2}>
+            <DialogContent dividers sx={{ px: { xs: 1.5, sm: 2 } }}>
+              <Stack spacing={1.5}>
                 {last && <Result job={last} slots={slotMap} tasks={tasks} pools={pools} names={names} />}
-                {jobs && jobs.length > 1 && (
-            <Paper variant="outlined">
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow>
-                          <TableCell>הרצה</TableCell>
-                          <TableCell>סטטוס</TableCell>
-                          <TableCell>משך</TableCell>
-                          <TableCell>חוסרים</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {jobs.map((j) => (
-                          <TableRow key={j.id}>
-                            <TableCell>{fmtTs(j.created_at)}</TableCell>
-                            <TableCell>{JOB_STATUS_LABEL[j.status]}</TableCell>
-                            <TableCell>{j.wall_time ? `${Math.round(j.wall_time)} ש׳` : "—"}</TableCell>
-                            <TableCell>{j.unfilled ? j.unfilled.reduce((n, u) => n + u.missing, 0) : "—"}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </Paper>
-                      )}
+                {jobs && jobs.length > 1 && <RunHistory jobs={jobs} />}
               </Stack>
             </DialogContent>
             <DialogActions>
