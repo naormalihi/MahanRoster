@@ -101,7 +101,7 @@ def main() -> int:
                 status = run_one(conn, job_id, payload)
                 log.info("job %s: %s", job_id, status)
             except Exception as exc:  # report the failure on the job row, keep going
-                log.error("job %s failed: %s", job_id, exc)
+                log.exception("job %s failed: %s", job_id, exc)
                 conn.execute(
                     "update schedule_jobs set status = 'failed', error = %s, finished_at = now() where id = %s",
                     (traceback.format_exc()[-4000:], job_id),

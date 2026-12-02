@@ -657,3 +657,18 @@ def test_holiday_eve_once_a_year_is_a_hard_rule():
     # the checker flags two eves of one soldier
     bad = Solution("t", "FEASIBLE", 0, 0, assignments=[AssignmentOut("e1", "B", "performer", 1, 1, ""), AssignmentOut("e2", "B", "reserve", 0, 0, "")])
     assert any("ערב חג" in v for v in violations(p, bad))
+
+
+def test_a_draft_that_breaks_a_new_rule_is_not_kept():
+    """2.98.1: the draft holds an eve duty of one who is no longer eligible for it (the rule became
+    hard) – the run neither fails on scoring it nor keeps it."""
+    from mahanroster_solver.best import solve_best
+    from mahanroster_solver.models import FixedAssignment
+
+    guard = TaskType("g", "שמירה", 1.0, min_rest_hours=0)
+    people = [soldier("A", baseline_score=0, recent_holiday=True), soldier("B", baseline_score=50)]
+    k = [slot("e1", "g", "2027-01-10T08:00", "2027-01-10T20:00", r=0)]
+    p = problem(people, k, tasks=(guard,), settings=FAST, holiday_eves=[date(2027, 1, 10)], baseline=[FixedAssignment("e1", "A")])
+    out = solve_best(p)
+    assert [(a.slot_id, a.soldier_id) for a in out.assignments] == [("e1", "B")]
+    assert not any("הטיוטה נשמרה" in w for w in out.warnings)
