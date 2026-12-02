@@ -169,6 +169,19 @@ export function weekendChecks(ls: SoldierLoad[], bySoldier: Map<string, Duty[]>)
   return { stats: stats.sort((a, b) => b.heavy.length - a.heavy.length), consecutive };
 }
 
+/** A holiday-eve duty of someone who did another eve in the year before it (2.97, from the server). */
+export interface HolidayRepeat {
+  soldier_id: string;
+  slot_id: string;
+  role: string;
+  day: string;
+  day_name: string | null;
+  task_name: string;
+  prev_day: string;
+  prev_name: string | null;
+  prev_task: string;
+}
+
 /** An assignment the rules no longer allow (from the server). */
 export interface InvalidAssignment {
   assignment_id: string;

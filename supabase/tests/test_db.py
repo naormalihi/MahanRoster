@@ -4353,3 +4353,31 @@ def test_min_gap_on_the_wall_clock(conn):
                      "select %s, id, gaf_id, 'reserve', 'draft', 'solver', 0, 0 from soldiers where id = %s", (k1, sid))
         assert conn.execute("select conflicts from app.slot_candidates_for(%s, %s)", (k2, sid)).fetchone()[0] == []
         raise psycopg.Rollback()
+
+
+def test_draft_holiday_repeats(conn):
+    # 2.97.0: an eve duty of someone who did another eve in the year before it – here earlier in the draft
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        start = conn.execute("select start_date from cycles where id = %s", (cycle,)).fetchone()[0]
+        d1, d2 = start + timedelta(days=10), start + timedelta(days=40)
+        for d in (d1, d2):
+            conn.execute("insert into calendar_days (day, day_type, note) values (%s, 'holiday_eve', 'ערב חג') "
+                         "on conflict (day) do update set day_type = 'holiday_eve', note = 'ערב חג'", (d,))
+        task = conn.execute("select id from task_types where is_active and not is_weekend_type order by code limit 1").fetchone()[0]
+        mk = lambda d: conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                                    "(%s, %s, (%s::date + time '08:00') at time zone 'Asia/Jerusalem', (%s::date + time '20:00') at time zone 'Asia/Jerusalem') returning id",
+                                    (cycle, task, d, d)).fetchone()[0]
+        k1, k2 = mk(d1), mk(d2)
+        sid = conn.execute("select soldier_id from app.slot_candidates_for(%s, null) where cardinality(reasons) = 0 order by 1 limit 1", (k1,)).fetchone()[0]
+        for k, role in ((k1, "performer"), (k2, "reserve")):
+            conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, points, normalized_points) "
+                         "select %s, id, gaf_id, %s, 'draft', 'solver', 1, 1 from soldiers where id = %s", (k, role, sid))
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        rows = conn.execute("select soldier_id, slot_id, role, day, prev_day from public.draft_holiday_repeats(%s) where soldier_id = %s",
+                            (cycle, sid)).fetchall()
+        conn.execute("reset role")
+        assert rows == [(sid, k2, "reserve", d2, d1)]
+        raise psycopg.Rollback()

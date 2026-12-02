@@ -9,7 +9,7 @@ import type {
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
-import type { InvalidAssignment } from "./draftChecks";
+import type { HolidayRepeat, InvalidAssignment } from "./draftChecks";
 import type { PotentialWhy } from "./potential";
 import type { FeedbackDraft, FeedbackItem, FeedbackStatus } from "./feedback";
 import type { FrameworkSelection } from "./frameworks";
@@ -1321,6 +1321,10 @@ export class SupabaseApi implements Api {
     return check(
       await this.sb.rpc("order_inversions", { p_cycle: cycleId }),
     ) as Inversion[];
+  }
+
+  async draftHolidayRepeats(cycleId: string): Promise<HolidayRepeat[]> {
+    return check(await this.sb.rpc("draft_holiday_repeats", { p_cycle: cycleId })) as HolidayRepeat[];
   }
 
   async draftInvalid(cycleId: string): Promise<InvalidAssignment[]> {
