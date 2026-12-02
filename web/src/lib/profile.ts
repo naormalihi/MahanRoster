@@ -29,6 +29,7 @@ export interface MyCycle {
   min_gap_days: number;
   duties: {
     slot_id: string;
+    assignment_id: string;
     starts_at: string;
     ends_at: string;
     task: string;

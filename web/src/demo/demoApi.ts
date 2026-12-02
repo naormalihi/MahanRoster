@@ -1979,20 +1979,20 @@ export class DemoApi implements Api {
     if (!this.mySoldier()) return null;
     // a published cycle, as the employee sees it (3.0)
     const duty = (day: string, task: string, points: number, weight: number, extra: Partial<MyCycle["duties"][number]> = {}) => ({
-      slot_id: `demo-${day}`, starts_at: `${day}T08:00:00+02:00`, ends_at: `${day}T08:00:00+02:00`, task, reserve: false, activated: false,
+      slot_id: `demo-${day}`, assignment_id: `demo-${day}`, starts_at: `${day}T08:00:00+02:00`, ends_at: `${day}T08:00:00+02:00`, task, reserve: false, activated: false,
       penalty: false, points, weight, added: null, added_name: null, added_day: null, fixed: false, surprise: false, weekend: false, ...extra,
     });
-    const week = (d: string) => new Date(new Date(`${d}T08:00:00+02:00`).getTime() + 7 * 86400000).toISOString();
     return {
       cycle: { id: "c1", name: "ינואר–יוני 2027" },
       before: 101.1, credit: 0, points: 34, target: 3.6, counted: 4, weekends: 1, tolerance_pct: 20, min_gap_days: 7,
-      duties: [
-        { ...duty("2027-01-06", "אבטחה חובה", 0, 7, { reserve: true }), ends_at: week("2027-01-06") },
-        { ...duty("2027-01-20", "אבטחה חובה", 12, 7, { added: 5, added_name: "ט״ו בשבט", added_day: "2027-01-23", weekend: true }), ends_at: week("2027-01-20") },
-        { ...duty("2027-03-31", "אבטחה חובה", 9, 7, { added: 2, added_name: "שבת", added_day: "2027-04-03", weekend: true }), ends_at: week("2027-03-31") },
-        duty("2027-04-29", "מטבח", 4, 4),
-        { ...duty("2027-06-30", "אבטחה חובה", 9, 7, { added: 2, added_name: "שבת", added_day: "2027-07-03", weekend: true }), ends_at: week("2027-06-30") },
-      ],
+      // the demo's own duties, so "משימות" shows their breakdown; the first gets a holiday's value
+      duties: (await this.myDuties()).map((d, i) => ({
+        ...duty(d.starts_at.slice(0, 10), d.task_name, d.points, i === 0 && d.points > 5 ? d.points - 5 : d.points, {
+          reserve: d.role === "reserve",
+          ...(i === 0 && d.points > 5 ? { added: 5, added_name: "ט״ו בשבט", added_day: d.starts_at.slice(0, 10) } : {}),
+        }),
+        assignment_id: d.assignment_id, starts_at: d.starts_at, ends_at: d.ends_at,
+      })),
       holiday_last: { day: "2026-09-21", name: "ערב יום כיפור", task: "אבטחה חובה" },
       group: { label: "עובדי חובה", size: 38, avg: 135.4, weekends_avg: 1.2 },
     };

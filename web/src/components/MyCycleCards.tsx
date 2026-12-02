@@ -1,12 +1,9 @@
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import CycleIcon from "@mui/icons-material/EventAvailableOutlined";
 import FairIcon from "@mui/icons-material/BalanceOutlined";
-import DutiesIcon from "@mui/icons-material/ChecklistOutlined";
 import RulesIcon from "@mui/icons-material/GppGoodOutlined";
-import { Box, Chip, Collapse, Paper, Stack, Typography } from "@mui/material";
-import { useState, type ReactNode } from "react";
+import { Box, Chip, Paper, Stack, Typography } from "@mui/material";
+import type { ReactNode } from "react";
 import { IconSection } from "./IconBadge";
-import { dayLabel } from "../lib/dates";
 import { dmy, inFairRange, type MyCycle, type MyProfile } from "../lib/profile";
 
 const shortDay = (iso: string) => iso.slice(0, 10).split("-").slice(1).reverse().map(Number).join(".");
@@ -45,62 +42,17 @@ function Line(p: { title: string; sub?: ReactNode; value: ReactNode; ok?: boolea
   );
 }
 
-/** a duty and, on tap, how its points are made */
-function Duty({ d }: { d: MyCycle["duties"][number] }) {
-  const [open, setOpen] = useState(false);
-  const plain = !d.reserve && !d.penalty;
+/** How a duty's points are made, in one line: "משקל 7 + ט״ו בשבט (23.1) 5 = 12 נק׳" (3.0). */
+export function breakdownText(d: MyCycle["duties"][number]): { line: string; note: string | null; special: boolean } {
+  if (d.fixed) return { line: `ניקוד קבוע למשימה הזו: ${pts(d.points)}`, note: null, special: false };
   const added = d.added != null ? Number(d.added) : 0;
-  const days = Math.max(1, Math.round((new Date(d.ends_at).getTime() - new Date(d.starts_at).getTime()) / 86400000));
-  return (
-    <Box sx={{ borderTop: 1, borderColor: "divider" }}>
-      <Stack
-        direction="row"
-        onClick={plain ? () => setOpen((o) => !o) : undefined}
-        sx={{ py: 1, gap: 1.5, alignItems: "center", cursor: plain ? "pointer" : "default" }}
-      >
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="body2">{dayLabel(d.starts_at)}</Typography>
-          <Typography variant="caption" color="text.secondary">
-            {d.task}
-            {days >= 2 ? ` · ${days === 7 ? "שבוע" : `${days} ימים`}` : ""}
-          </Typography>
-        </Box>
-        {d.reserve ? (
-          <Chip size="small" variant="outlined" label={d.activated ? `עתודה שהופעלה · ${pts(d.points)}` : "עתודה · 0 נק׳"} />
-        ) : d.penalty ? (
-          <Chip size="small" variant="outlined" label="קנס · ללא ניקוד" />
-        ) : (
-          <Stack direction="row" sx={{ alignItems: "center" }}>
-            <Typography variant="body2">{pts(d.points)}</Typography>
-            <ExpandMoreIcon fontSize="small" sx={{ color: "text.secondary", transform: open ? "rotate(180deg)" : undefined }} />
-          </Stack>
-        )}
-      </Stack>
-      {plain && (
-        <Collapse in={open}>
-          <Box sx={{ bgcolor: "action.hover", borderRadius: 1, px: 1.5, py: 1, mb: 1 }}>
-            <Typography variant="body2">
-              {d.fixed
-                ? `ניקוד קבוע למשימה הזו: ${pts(d.points)}`
-                : `משקל ${Number(d.weight)}${added ? ` + ${d.added_name ?? "תוספת"}${d.added_day ? ` (${shortDay(d.added_day)})` : ""} ${added}` : ""}${
-                    d.surprise ? " · משימת פתע" : ""
-                  } = ${pts(d.points)}`}
-            </Typography>
-            {!d.fixed && Math.abs(Number(d.weight) + added - Number(d.points)) > 0.05 && (
-              <Typography variant="caption" color="text.secondary" component="div">
-                {d.surprise ? "משימת פתע מקבלת מכפיל, " : ""}מקדם ההקלה שלך משנה את הניקוד שנספר לך
-              </Typography>
-            )}
-            {added > 0 && (
-              <Typography variant="caption" color="text.secondary" component="div">
-                כשמשימה עוברת על כמה ימים מיוחדים, נספרת התוספת הגבוהה ביותר – פעם אחת
-              </Typography>
-            )}
-          </Box>
-        </Collapse>
-      )}
-    </Box>
-  );
+  const line = `משקל ${Number(d.weight)}${added ? ` + ${d.added_name ?? "תוספת"}${d.added_day ? ` (${shortDay(d.added_day)})` : ""} ${added}` : ""} = ${pts(d.points)}`;
+  const notes = [];
+  if (Math.abs(Number(d.weight) + added - Number(d.points)) > 0.05)
+    notes.push(d.surprise ? "משימת פתע מקבלת מכפיל, ומקדם ההקלה שלך משנה את הניקוד שנספר לך" : "מקדם ההקלה שלך משנה את הניקוד שנספר לך");
+  if (added > 0) notes.push("כשמשימה עוברת על כמה ימים מיוחדים, נספרת התוספת הגבוהה ביותר – פעם אחת");
+  // a value added for a special day – worth showing even before he asks
+  return { line, note: notes.join(" · ") || null, special: added > 0 };
 }
 
 /** Why no duty in the cycle, in one sentence. */
@@ -113,10 +65,10 @@ function noDutyWhy(p: MyProfile): string {
 }
 
 /**
- * The employee's own published cycle (3.0): the score in four tiles, against his group, his duties
- * with the points of each, and the rules that touch him. Nothing of another employee by name.
+ * The employee's own published cycle (3.0), for "הניקוד שלי": the score in four tiles and against
+ * his group. Nothing of another employee by name.
  */
-export function MyCycleCards({ m, profile }: { m: MyCycle; profile: MyProfile }) {
+export function CycleScore({ m, profile }: { m: MyCycle; profile: MyProfile }) {
   const total = Number(m.before) + Number(m.credit) + Number(m.points);
   const g = m.group;
   const fair = g ? inFairRange(total, Number(g.avg), Number(m.tolerance_pct)) : true;
@@ -161,25 +113,20 @@ export function MyCycleCards({ m, profile }: { m: MyCycle; profile: MyProfile })
           </Typography>
         )}
       </IconSection>
-
-      <IconSection title={`המשימות שלך (${m.duties.length})`} icon={<DutiesIcon />} tone="warning">
-        {m.duties.length ? (
-          m.duties.map((d) => <Duty key={`${d.slot_id}${d.reserve}`} d={d} />)
-        ) : (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            אין לך משימות במחזור. {noDutyWhy(profile)}
-          </Typography>
-        )}
-      </IconSection>
-
-      <IconSection title="כללים שחלים עליך" icon={<RulesIcon />} tone="primary">
-        {m.min_gap_days > 0 && <Line title="בין משימה למשימה" value={`לפחות ${m.min_gap_days} ימים`} />}
-        <Line
-          title="ערב חג"
-          sub={m.holiday_last ? `האחרון שלך: ${m.holiday_last.name ?? "חג"}, ${shortDay(m.holiday_last.day)}.${m.holiday_last.day.slice(0, 4)}` : "לא עשית בשנה האחרונה"}
-          value="פעם אחת בשנה"
-        />
-      </IconSection>
     </>
+  );
+}
+
+/** The rules that touch him (3.0), for "כרטיס אישי": the gap between duties, a holiday eve a year. */
+export function MyRules({ m }: { m: MyCycle }) {
+  return (
+    <IconSection title="כללים שחלים עליך" icon={<RulesIcon />} tone="primary">
+      {m.min_gap_days > 0 && <Line title="בין משימה למשימה" value={`לפחות ${m.min_gap_days} ימים`} />}
+      <Line
+        title="ערב חג"
+        sub={m.holiday_last ? `האחרון שלך: ${m.holiday_last.name ?? "חג"}, ${shortDay(m.holiday_last.day)}.${m.holiday_last.day.slice(0, 4)}` : "לא עשית בשנה האחרונה"}
+        value="פעם אחת בשנה"
+      />
+    </IconSection>
   );
 }

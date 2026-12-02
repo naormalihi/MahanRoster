@@ -69,7 +69,7 @@ begin
     'target', (select cc.duty_target from cycle_credits cc where cc.cycle_id = c.id and cc.soldier_id = sid),
     'duties', coalesce((
       select jsonb_agg(jsonb_build_object(
-               'slot_id', x.id, 'starts_at', x.starts_at, 'ends_at', x.ends_at, 'task', t.name,
+               'slot_id', x.id, 'assignment_id', a.id, 'starts_at', x.starts_at, 'ends_at', x.ends_at, 'task', t.name,
                'reserve', a.status in ('reserve_idle', 'reserve_activated'),
                'activated', a.status = 'reserve_activated',
                'penalty', x.is_penalty_slot,

@@ -76,16 +76,18 @@ const STAFF_LINKS = [
 /** A soldier with his own account: his duties and the published board. */
 const SOLDIER_LINKS = [
   { to: "/", label: "משימות", match: (p: string) => p === "/" },
+  // "הניקוד שלי" (3.0) – "איך מחושב הניקוד" is a link at its foot
+  { to: "/my/score", label: "הניקוד שלי", match: (p: string) => p === "/my/score" || p === "/scoring" },
   { to: "/requests", label: "בקשות ואילוצים", match: (p: string) => p === "/requests" },
   { to: "/my/profile", label: "כרטיס אישי", match: (p: string) => p === "/my/profile" },
   { to: "/board", label: "לוח השיבוצים", match: (p: string) => p === "/board" },
   { to: "/naat", label: "נעתים", match: (p: string) => p === "/naat" },
-  { to: "/scoring", label: "איך מחושב הניקוד", match: (p: string) => p === "/scoring" },
 ];
 
 /** Staff and commanders who do duties too: their own corner, next to the unit's screens. */
 const MY_LINKS = [
   { to: "/my", label: "משימות", match: (p: string) => p === "/my" },
+  { to: "/my/score", label: "הניקוד שלי", match: (p: string) => p === "/my/score" },
   { to: "/requests", label: "בקשות ואילוצים", match: (p: string) => p === "/requests" },
   { to: "/my/profile", label: "כרטיס אישי", match: (p: string) => p === "/my/profile" },
 ];
