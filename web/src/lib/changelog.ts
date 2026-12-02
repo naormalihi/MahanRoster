@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.98.1",
+    date: "2026-12-02",
+    items: ["תיקון: הרצה נכשלה (KeyError) כשבטיוטה הקודמת היה שיבוץ שהכלל החדש של ערב חג אוסר – טיוטה כזו כבר לא נשמרת מול ההרצה, והיא מוחלפת"],
+  },
+  {
     version: "2.98.0",
     date: "2026-12-02",
     items: [

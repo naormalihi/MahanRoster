@@ -36,6 +36,11 @@ def _draft_solution(problem: Problem, best: Solution, prep) -> Optional[Solution
     chosen = sorted(t for t in triples if t[1] in slots and t[0] in soldiers)
     if not chosen:
         return None
+    # a draft duty its holder is no longer eligible for (a rule changed, a record added): the draft
+    # breaks the rules now – there is nothing to keep, and it cannot be scored (2.98.1)
+    if any(role == ROLE_PERFORMER and (sid, kid) not in prep.pts for sid, kid, role in chosen):
+        log_.info("draft not kept: a duty its holder is no longer eligible for")
+        return None
     credits = {c.soldier_id: c.points for c in best.credits}
     have = defaultdict(int)
     for _sid, kid, role in chosen:
