@@ -4302,3 +4302,36 @@ def test_solver_input_attempts_and_baseline(conn):
         assert mine in full["baseline"] and mine in upd["baseline"]
         raise psycopg.Rollback()
 
+
+
+def test_take_the_runs_schedule_anyway(conn):
+    # 2.96.1: a run that kept the draft carries its own best; the coordinator can apply it
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        conn.execute("update cycles set status = 'review' where id = %s", (cycle,))
+        task = conn.execute("select id from task_types where is_active and not is_weekend_type order by code limit 1").fetchone()[0]
+        k = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                         "(%s, %s, date_trunc('day', now()) + interval '5 days 8 hours', date_trunc('day', now()) + interval '5 days 20 hours') returning id",
+                         (cycle, task)).fetchone()[0]
+        a, b = [r[0] for r in conn.execute("select soldier_id from app.slot_candidates_for(%s, null) where cardinality(reasons) = 0 order by 1 limit 2", (k,)).fetchall()]
+        row = lambda sid: {"slot_id": str(k), "soldier_id": str(sid), "role": "performer", "points": 1, "normalized_points": 1, "explanation": ""}
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, points, normalized_points) "
+                     "select %s, id, gaf_id, 'performer', 'draft', 'solver', 1, 1 from soldiers where id = %s", (k, a))
+        alt = {"cycle_id": str(cycle), "status": "FEASIBLE", "objective": 0, "wall_time_seconds": 1, "assignments": [row(b)], "unfilled": [], "pools": [], "credits": [], "duty_targets": {}, "warnings": []}
+        result = {**alt, "assignments": [row(a)], "warnings": ["נמצא שיבוץ פחות טוב מהטיוטה (…) – הטיוטה נשמרה (…)"], "alternative": alt}
+        job = conn.execute("insert into schedule_jobs (cycle_id, kind, status, result, finished_at) values (%s, 'full', 'done', %s, now()) returning id",
+                           (cycle, Jsonb(result))).fetchone()[0]
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        new = conn.execute("select public.apply_job_alternative(%s)", (job,)).fetchone()[0]
+        conn.execute("reset role")
+        who = conn.execute("select soldier_id from assignments where slot_id = %s and status = 'draft'", (k,)).fetchall()
+        assert who == [(b,)]
+        assert conn.execute("select status, params ->> 'alternative_of' from schedule_jobs where id = %s", (new,)).fetchone() == ("done", str(job))
+        # only once: the run is no longer the latest
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        with pytest.raises(psycopg.errors.RaiseException):
+            conn.execute("select public.apply_job_alternative(%s)", (job,))
+        raise psycopg.Rollback()

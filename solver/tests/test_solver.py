@@ -604,9 +604,32 @@ def test_a_run_never_hands_back_worse_than_the_draft(monkeypatch):
     assert len(calls) == 3 and len(set(calls)) == 3  # three attempts, each another seed
     assert sorted((a.slot_id, a.soldier_id) for a in out.assignments) == sorted((f.slot_id, f.soldier_id) for f in draft)
     assert any("הטיוטה נשמרה" in w for w in out.warnings)
+    # the run's own best stays at hand, to take anyway (2.96.1)
+    assert out.alternative and out.alternative["status"] in ("OPTIMAL", "FEASIBLE")
+    assert not any(a["slot_id"] == "k0" for a in out.alternative["assignments"])
 
     # the real engine on the same problem: perfect at once, so one attempt only
     monkeypatch.setattr(best, "solve_rolling", lambda prob, **kw: (calls.append(-1), real(prob, **kw))[1])
     calls.clear()
     out = best.solve_best(replace(p, baseline=[]))
     assert calls == [-1] and not any("הטיוטה נשמרה" in w for w in out.warnings)
+
+
+def test_quality_balance_as_the_board():
+    """2.96.1: a gap counts only beyond both the tolerance (% of the peers' mean) and one duty."""
+    from mahanroster_solver.models import AssignmentOut, Solution
+    from mahanroster_solver.quality import quality
+
+    guard = TaskType("g", "שמירה", 1.0, min_rest_hours=0)
+    people = [soldier("A", baseline_score=100), soldier("B", baseline_score=100), soldier("C", baseline_score=100)]
+    k = [slot(f"k{i}", "g", f"2027-01-{3 + 2 * i:02d}T08:00", f"2027-01-{3 + 2 * i:02d}T20:00", r=0) for i in range(3)]
+    p = problem(people, k, tasks=(guard,), settings=replace(FAST, fairness_tolerance_pct=20))
+
+    def sol(who):
+        return Solution("c", "FEASIBLE", 0, 0, assignments=[AssignmentOut(k[i].id, s, "performer", 10, 10, "") for i, s in enumerate(who)])
+
+    # A: 130 vs mean 110 – 20 points off: within 20% of 110 (22)
+    assert quality(p, sol("AAA")).balance_outliers == 0
+    p5 = replace(p, settings=replace(p.settings, fairness_tolerance_pct=5))
+    # with 5%: beyond 5.5 and beyond one duty (10) – A and the two at 100 (10 below… exactly 10: not beyond)
+    assert quality(p5, sol("AAA")).balance_outliers == 1

@@ -8,18 +8,24 @@ draft it would replace: when the draft is better, the draft is handed back as it
 """
 from __future__ import annotations
 
+import logging
 import time as _time
 from collections import defaultdict
 from dataclasses import replace
 from typing import Callable, Optional
 
-from .models import ROLE_PERFORMER, ROLE_RESERVE, Problem, Solution, UnfilledOut
+from .models import ROLE_PERFORMER, ROLE_RESERVE, Problem, Solution, UnfilledOut, _to_jsonable
 from .quality import Quality, quality
 from .rolling import solve_rolling
 from .solver import build_assignments, pool_stats, prepare
 
 # each attempt another seed: far apart, so the parallel search starts elsewhere
 SEED_STEP = 7919
+# of an attempt's share of the total, what the engine's time limit gets (the rest: the polishing
+# and checks around it run past the limit)
+ATTEMPT_SHARE = 0.85
+
+log_ = logging.getLogger("mahanroster.best")
 
 
 def _draft_solution(problem: Problem, best: Solution, prep) -> Optional[Solution]:
@@ -59,6 +65,9 @@ def solve_best(
     s = problem.settings
     attempts = max(1, s.attempts)
     cap = s.total_seconds or s.time_limit_seconds * attempts
+    # the total is split between the attempts (2.96.1): with the whole limit each, the first one
+    # took the whole run and a second never started
+    per_attempt = s.time_limit_seconds if attempts == 1 else min(s.time_limit_seconds, ATTEMPT_SHARE * cap / attempts)
     t0 = _time.time()
     prep = prepare(problem)
     best: Optional[Solution] = None
@@ -72,11 +81,12 @@ def solve_best(
         if on_attempt:
             on_attempt(i + 1, attempts, best_q)
         a0 = _time.time()
-        p = replace(problem, settings=replace(s, random_seed=s.random_seed + i * SEED_STEP))
+        p = replace(problem, settings=replace(s, random_seed=s.random_seed + i * SEED_STEP, time_limit_seconds=per_attempt))
         sol = solve_rolling(p, log=log, on_progress=on_progress)
         took.append(_time.time() - a0)
         tried += 1
         q = quality(problem, sol, prep)
+        log_.info("attempt %d/%d: %s %s in %.0fs", i + 1, attempts, q.text(), q.key(), took[-1])
         if log:
             print(f"attempt {i + 1}: {q.text()} {q.key()} in {took[-1]:.0f}s")
         if best_q is None or q.better_than(best_q):
@@ -92,7 +102,13 @@ def solve_best(
     draft = _draft_solution(problem, best, prep)
     if draft is not None:
         draft_q = quality(problem, draft, prep, targets=best.duty_targets)
+        log_.info("draft: %s %s", draft_q.text(), draft_q.key())
         if draft_q.better_than(best_q):
+            log_.info("kept the draft")
+            # the run's best stays at hand: the coordinator may still take it (2.96.1)
+            best.warnings = notes + best.warnings
+            best.wall_time_seconds = round(_time.time() - t0, 2)
+            draft.alternative = _to_jsonable(best)
             draft.warnings = [f"נמצא שיבוץ פחות טוב מהטיוטה ({best_q.text()}) – הטיוטה נשמרה ({draft_q.text()})"]
             draft.wall_time_seconds = round(_time.time() - t0, 2)
             return draft

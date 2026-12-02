@@ -468,6 +468,8 @@ export interface Api {
   potentialMatrix(cycleId: string): Promise<PotentialCell[]>;
   /** duties given out of turn: a lower-scored soldier of the group was free and allowed */
   orderInversions(cycleId: string): Promise<Inversion[]>;
+  /** a run that kept the draft: take the run's own best schedule anyway (2.96.1) */
+  applyJobAlternative(jobId: string): Promise<void>;
   /** draft checks (2.90): assignments the rules no longer allow, with the reasons */
   draftInvalid(cycleId: string): Promise<InvalidAssignment[]>;
   /** why a cell is a fraction: the missing days, cause by cause */

@@ -51,6 +51,8 @@ export interface ScheduleJob {
   wall_time: number | null;
   unfilled: UnfilledOut[] | null;
   warnings: string[] | null;
+  /** the run kept the draft, and its own best is at hand to take anyway (2.96.1): its status */
+  alternative?: string | null;
   /** on a failed run: which rule blocks, in words (from the engine's diagnosis) */
   diagnosis?: string | null;
   pools: PoolStats[] | null;

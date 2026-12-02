@@ -1086,6 +1086,10 @@ export class DemoApi implements Api {
     return rows;
   }
 
+  async applyJobAlternative(_jobId: string): Promise<void> {
+    await delay(200);
+  }
+
   // the demo keeps its draft valid
   async draftInvalid(_cycleId: string): Promise<InvalidAssignment[]> {
     await delay(200);

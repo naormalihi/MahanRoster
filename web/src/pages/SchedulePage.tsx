@@ -401,6 +401,19 @@ export function SchedulePage({ onDone, onPublish }: { onDone?: () => void; onPub
     }
   }
 
+  const [taking, setTaking] = useState(false);
+  /** the run kept the draft – take its own best anyway (2.96.1) */
+  async function takeAlternative(jobId: string) {
+    setTaking(false);
+    setError(null);
+    try {
+      await api!.applyJobAlternative(jobId);
+      await loadJobs();
+      onDone?.();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   async function run(kind: "full" | "update" = "full") {
     setConfirm(false);
     setError(null);
@@ -490,6 +503,27 @@ export function SchedulePage({ onDone, onPublish }: { onDone?: () => void; onPub
                   {cycle.status === "published" && " כדי להריץ שוב: ⋮ ← ביטול פרסום."}
                 </Alert>
               )}
+              {(() => {
+                // the outcome of the attempts and of the comparison with the draft, in one line (2.96.1)
+                const best = last.status === "done" ? last.warnings?.find((w) => w.startsWith("נבחר הטוב מבין")) : undefined;
+                const kept = last.status === "done" ? last.warnings?.find((w) => w.startsWith("נמצא שיבוץ פחות טוב מהטיוטה")) : undefined;
+                if (!best && !kept) return null;
+                return (
+                  <Alert
+                    severity={kept ? "info" : "success"}
+                    sx={{ mt: 1.5 }}
+                    action={
+                      kept && last.alternative && cycle?.status !== "published" && cycle?.status !== "closed" ? (
+                        <Button color="inherit" size="small" onClick={() => setTaking(true)} sx={{ whiteSpace: "nowrap" }}>
+                          להחליף בכל זאת
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {kept ?? best}
+                  </Alert>
+                );
+              })()}
               {last.kind === "update" && last.warnings?.[0]?.startsWith("עדכון שיבוץ:") && (
                 <Alert severity="success" sx={{ mt: 1.5 }}>
                   {last.warnings[0].replace("עדכון שיבוץ:", "העדכון הסתיים:")}.
@@ -625,6 +659,20 @@ export function SchedulePage({ onDone, onPublish }: { onDone?: () => void; onPub
           </Dialog>
         </>
       )}
+      <Dialog open={taking} onClose={() => setTaking(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>להחליף את הטיוטה?</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2">
+            הטיוטה הנוכחית תוחלף בשיבוץ שההרצה האחרונה מצאה, גם אם לפי בדיקות הטיוטה הוא פחות טוב ממנה. שיבוצים ידניים ומשבצות שפורסמו לא ישתנו.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setTaking(false)}>ביטול</Button>
+          <Button variant="contained" onClick={() => last && void takeAlternative(last.id)}>
+            להחליף
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={confirm} onClose={() => setConfirm(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{last?.status === "done" ? "שיבוץ מלא מחדש" : "הרצת שיבוץ"}</DialogTitle>
         <DialogContent dividers>
