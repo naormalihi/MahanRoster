@@ -37,6 +37,7 @@ import {
   weekendChecks,
   type Duty,
   type DutyPair,
+  type HolidayRepeat,
   type InvalidAssignment,
 } from "../lib/draftChecks";
 import { useLiveTick } from "../lib/live";
@@ -45,7 +46,7 @@ import { reasonText } from "../lib/potential";
 import { poolName } from "../lib/schedule";
 
 export type Tone = "error" | "warning" | "success" | "secondary" | "default";
-type Open = "gap" | "count" | "weekend" | "invalid" | null;
+type Open = "gap" | "count" | "weekend" | "invalid" | "eve" | null;
 
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
 const day = (iso: string) => dm.format(new Date(iso)).replace("/", ".");
@@ -73,13 +74,21 @@ export function useDraftChecks(p: {
   const counts = useMemo(() => countStats(p.ls), [p.ls]);
   const weekends = useMemo(() => weekendChecks(p.ls, by), [p.ls, by]);
   const [invalid, setInvalid] = useState<InvalidAssignment[] | null>(null);
+  const [eves, setEves] = useState<HolidayRepeat[] | null>(null);
   useEffect(() => {
-    if (!p.assignments.length) return setInvalid([]);
+    if (!p.assignments.length) {
+      setEves([]);
+      return setInvalid([]);
+    }
     let on = true;
     const t = setTimeout(() => {
       api!.draftInvalid(p.cycleId).then(
         (r) => on && setInvalid(r),
         () => on && setInvalid([]),
+      );
+      api!.draftHolidayRepeats(p.cycleId).then(
+        (r) => on && setEves(r),
+        () => on && setEves([]),
       );
     }, 500);
     return () => {
@@ -91,7 +100,8 @@ export function useDraftChecks(p: {
   const heavy = weekends.stats.reduce((n, s) => n + s.heavy.length, 0);
   /** what must be fixed before publishing (red) */
   const blocking = ready ? close.length + (invalid?.length ?? 0) : 0;
-  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, blocking, ready };
+  const eveSoldiers = new Set((eves ?? []).map((e) => e.soldier_id)).size;
+  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, blocking, ready };
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
@@ -223,7 +233,7 @@ export function DraftChecksBoard(p: {
   const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
   const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) : 0;
-  const amber = [c.countOff, wkCount].filter(Boolean).length;
+  const amber = [c.countOff, wkCount, c.eveSoldiers].filter(Boolean).length;
   const summary: { tone: Tone; text: string } = !c.ready
     ? { tone: "default", text: "בודק…" }
     : red
@@ -259,6 +269,12 @@ export function DraftChecksBoard(p: {
             title="סופי שבוע"
             value={wkCount ? [c.heavy ? `${c.heavy} מעל הממוצע` : "", c.weekends.consecutive.length ? `${c.weekends.consecutive.length} רצופים` : ""].filter(Boolean).join(" · ") : "✓ מאוזן"}
             onClick={() => setOpen("weekend")}
+          />
+          <CheckRow
+            tone={c.eves === null || !c.ready ? "default" : c.eveSoldiers ? "warning" : "success"}
+            title="ערב חג שוב"
+            value={c.eves === null || !c.ready ? "בודק…" : c.eveSoldiers ? `${c.eveSoldiers} עובדים` : "✓ אין"}
+            onClick={c.ready && c.eves?.length ? () => setOpen("eve") : undefined}
           />
         </Box>
       </ChecksCard>
@@ -302,6 +318,28 @@ export function DraftChecksBoard(p: {
                   </Box>
                 );
               })}
+            </DialogContent>
+          </>
+        )}
+        {open === "eve" && c.eves && (
+          <>
+            <DialogTitle>ערב חג שוב</DialogTitle>
+            <DialogContent dividers>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                משובצים בערב חג, ועשו כבר ערב חג בשנה שלפניו – לפי ההיסטוריה, תאריך שהוזן ידנית, או מוקדם יותר בטיוטה הזו. עתודה נספרת כאילו הופעלה.
+              </Typography>
+              {c.eves.map((e, i) => (
+                <Box key={i} sx={{ py: 1, borderBottom: 1, borderColor: "divider" }}>
+                  {who(e.soldier_id)}
+                  <Typography variant="body2">
+                    {e.day_name || "ערב חג"} {day(e.day)} · {e.task_name}
+                    {e.role === "reserve" ? " (עתודה)" : ""}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    כבר עשה: {e.prev_name || "ערב חג"} {day(e.prev_day)} · {e.prev_task}
+                  </Typography>
+                </Box>
+              ))}
             </DialogContent>
           </>
         )}
