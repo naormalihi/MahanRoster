@@ -37,6 +37,7 @@ import {
   weekendChecks,
   type Duty,
   type DutyPair,
+  type AnomalyFloor,
   type HolidayRepeat,
   type InvalidAssignment,
 } from "../lib/draftChecks";
@@ -75,6 +76,18 @@ export function useDraftChecks(p: {
   const weekends = useMemo(() => weekendChecks(p.ls, by), [p.ls, by]);
   const [invalid, setInvalid] = useState<InvalidAssignment[] | null>(null);
   const [eves, setEves] = useState<HolidayRepeat[] | null>(null);
+  // the fewest anomalies possible, as the last run proved (2.99)
+  const [floor, setFloor] = useState<AnomalyFloor | null>(null);
+  useEffect(() => {
+    let on = true;
+    api!.anomalyFloor(p.cycleId).then(
+      (f) => on && setFloor(f),
+      () => on && setFloor(null),
+    );
+    return () => {
+      on = false;
+    };
+  }, [api, p.cycleId, p.assignments]);
   useEffect(() => {
     if (!p.assignments.length) {
       setEves([]);
@@ -102,7 +115,15 @@ export function useDraftChecks(p: {
   // a holiday eve once a year is a hard rule (2.98): red like the gap
   const blocking = ready ? close.length + (invalid?.length ?? 0) + (eves?.length ?? 0) : 0;
   const eveSoldiers = new Set((eves ?? []).map((e) => e.soldier_id)).size;
-  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, blocking, ready };
+  // anomalies no schedule can avoid: no more than the proven floor – grey, not amber (2.99)
+  const proven = floor?.proven ? floor : null;
+  const countJustified = !!proven && countOff > 0 && countOff <= proven.count_off;
+  const wkJustified =
+    !!proven &&
+    heavy + weekends.consecutive.length > 0 &&
+    heavy <= proven.heavy_weekends &&
+    weekends.consecutive.length <= proven.consecutive_weekends;
+  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, blocking, ready, floor: proven, countJustified, wkJustified };
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
@@ -138,6 +159,15 @@ export function CheckRow(p: { tone: Tone; title: string; value: string; onClick?
       </Typography>
       <ChevronIcon sx={{ fontSize: 18, flexShrink: 0, color: "text.disabled", visibility: p.onClick ? "visible" : "hidden" }} />
     </Box>
+  );
+}
+
+/** The engine proved no schedule does better (2.99): what is left is unavoidable. */
+function ProvenNote(p: { what: string }) {
+  return (
+    <Typography variant="body2" sx={{ color: "success.main", my: 1 }}>
+      ✓ מוצדק – המנוע הוכיח שאין שיבוץ עם {p.what} (בלי לפגוע באיזון ובאיוש)
+    </Typography>
   );
 }
 
@@ -234,7 +264,7 @@ export function DraftChecksBoard(p: {
   const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
   const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) : 0;
-  const amber = [c.countOff, wkCount].filter(Boolean).length;
+  const amber = [c.countOff && !c.countJustified, wkCount && !c.wkJustified].filter(Boolean).length;
   const summary: { tone: Tone; text: string } = !c.ready
     ? { tone: "default", text: "בודק…" }
     : red
@@ -260,15 +290,15 @@ export function DraftChecksBoard(p: {
             onClick={c.invalid?.length ? () => setOpen("invalid") : undefined}
           />
           <CheckRow
-            tone={c.countOff ? "warning" : "success"}
+            tone={!c.countOff ? "success" : c.countJustified ? "default" : "warning"}
             title="משימות לעובד"
-            value={c.countOff ? `${c.countOff} חורגים מהיעד` : "✓ בטווח"}
+            value={!c.countOff ? "✓ בטווח" : c.countJustified ? `${c.countOff} · מוצדק` : `${c.countOff} חורגים מהיעד`}
             onClick={c.counts.length ? () => setOpen("count") : undefined}
           />
           <CheckRow
-            tone={wkCount ? "warning" : "success"}
+            tone={!wkCount ? "success" : c.wkJustified ? "default" : "warning"}
             title="סופי שבוע"
-            value={wkCount ? [c.heavy ? `${c.heavy} מעל הממוצע` : "", c.weekends.consecutive.length ? `${c.weekends.consecutive.length} רצופים` : ""].filter(Boolean).join(" · ") : "✓ מאוזן"}
+            value={!wkCount ? "✓ מאוזן" : c.wkJustified ? `${wkCount} · מוצדק` : [c.heavy ? `${c.heavy} מעל הממוצע` : "", c.weekends.consecutive.length ? `${c.weekends.consecutive.length} רצופים` : ""].filter(Boolean).join(" · ")}
             onClick={() => setOpen("weekend")}
           />
           <CheckRow
@@ -378,14 +408,22 @@ export function DraftChecksBoard(p: {
                   <Typography variant="subtitle2" sx={{ mt: 2 }}>
                     חורגים מהיעד
                   </Typography>
+                  {c.countJustified && <ProvenNote what="פחות חורגים" />}
                   {c.counts.flatMap((s) =>
                     s.off.map((o) => (
-                      <Stack key={o.soldier_id} direction="row" sx={{ py: 0.75, borderBottom: 1, borderColor: "divider", justifyContent: "space-between", gap: 1 }}>
-                        {who(o.soldier_id)}
-                        <Typography variant="body2" sx={{ color: o.off > 0 ? "warning.main" : "info.main" }}>
-                          {o.duties} משימות · יעד {Math.round(o.target * 10) / 10}
-                        </Typography>
-                      </Stack>
+                      <Box key={o.soldier_id} sx={{ py: 0.75, borderBottom: 1, borderColor: "divider" }}>
+                        <Stack direction="row" sx={{ justifyContent: "space-between", gap: 1 }}>
+                          {who(o.soldier_id)}
+                          <Typography variant="body2" sx={{ color: c.countJustified ? "text.secondary" : o.off > 0 ? "warning.main" : "info.main" }}>
+                            {o.duties} משימות · יעד {Math.round(o.target * 10) / 10}
+                          </Typography>
+                        </Stack>
+                        {c.countJustified && c.floor?.reasons[o.soldier_id] && (
+                          <Typography variant="caption" color="text.secondary">
+                            {c.floor.reasons[o.soldier_id]}
+                          </Typography>
+                        )}
+                      </Box>
                     )),
                   )}
                 </>
@@ -417,6 +455,7 @@ export function DraftChecksBoard(p: {
                   ))}
                 </TableBody>
               </Table>
+              {c.wkJustified && <ProvenNote what="פחות חריגות בסופי שבוע" />}
               {c.heavy > 0 && (
                 <>
                   <Typography variant="subtitle2" sx={{ mt: 2 }}>

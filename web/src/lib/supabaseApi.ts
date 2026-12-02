@@ -9,7 +9,7 @@ import type {
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
-import type { HolidayRepeat, InvalidAssignment } from "./draftChecks";
+import type { AnomalyFloor, HolidayRepeat, InvalidAssignment } from "./draftChecks";
 import type { PotentialWhy } from "./potential";
 import type { FeedbackDraft, FeedbackItem, FeedbackStatus } from "./feedback";
 import type { FrameworkSelection } from "./frameworks";
@@ -1321,6 +1321,21 @@ export class SupabaseApi implements Api {
     return check(
       await this.sb.rpc("order_inversions", { p_cycle: cycleId }),
     ) as Inversion[];
+  }
+
+  async anomalyFloor(cycleId: string): Promise<AnomalyFloor | null> {
+    // the last run that changed the draft: an update run carries no floor
+    const rows = check(
+      await this.sb
+        .from("schedule_jobs")
+        .select("floor:result->anomaly_floor, alt:result->alternative->anomaly_floor")
+        .eq("cycle_id", cycleId)
+        .eq("status", "done")
+        .order("finished_at", { ascending: false })
+        .limit(1),
+    ) as unknown as { floor: AnomalyFloor | null; alt: AnomalyFloor | null }[];
+    // a run that kept the draft: the floor is the cycle's, its own best carries it
+    return rows[0]?.floor ?? rows[0]?.alt ?? null;
   }
 
   async draftHolidayRepeats(cycleId: string): Promise<HolidayRepeat[]> {

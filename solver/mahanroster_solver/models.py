@@ -400,6 +400,10 @@ class Solution:
     # When the run kept the draft because it scored better (2.96.1): the run's own best schedule,
     # so the coordinator can still take it ("להחליף בכל זאת"). A full Solution, as JSON.
     alternative: Optional[dict] = None
+    # The fewest count and weekend anomalies any schedule can have (2.99): proven, the three counts
+    # and, where plain, why a soldier stays off his target. The board marks what is left as
+    # unavoidable when the draft has no more than these.
+    anomaly_floor: Optional[dict] = None
 
 
 # ---------------------------------------------------------------------------

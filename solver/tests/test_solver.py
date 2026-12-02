@@ -600,6 +600,8 @@ def test_a_run_never_hands_back_worse_than_the_draft(monkeypatch):
         return replace(sol, assignments=[a for a in sol.assignments if a.slot_id != "k0"])  # one duty left empty
 
     monkeypatch.setattr(best, "solve_rolling", worse)
+    # the anomaly stage (2.99) would repair the empty duty – here the attempts alone are measured
+    monkeypatch.setattr(best, "_anomaly_stage", lambda prob, prep, b, q, *a: (b, q, None))
     out = best.solve_best(p)
     assert len(calls) == 3 and len(set(calls)) == 3  # three attempts, each another seed
     assert sorted((a.slot_id, a.soldier_id) for a in out.assignments) == sorted((f.slot_id, f.soldier_id) for f in draft)
@@ -672,3 +674,49 @@ def test_a_draft_that_breaks_a_new_rule_is_not_kept():
     out = solve_best(p)
     assert [(a.slot_id, a.soldier_id) for a in out.assignments] == [("e1", "B")]
     assert not any("הטיוטה נשמרה" in w for w in out.warnings)
+
+
+def test_anomaly_stage_reaches_the_floor_and_proves_it(monkeypatch):
+    """2.99: when the attempts leave a soldier off his duty count, the last stage over the whole
+    cycle finds the schedule with the fewest anomalies, and says it is proven."""
+    from mahanroster_solver import best
+    from mahanroster_solver.quality import quality
+
+    guard = TaskType("g", "שמירה", 1.0, min_rest_hours=12)
+    people = [soldier(c, baseline_score=0) for c in "ABCD"]
+    slots = [slot(f"k{i}", "g", f"2027-01-{3 + 2 * i:02d}T08:00", f"2027-01-{3 + 2 * i:02d}T20:00", r=0) for i in range(8)]
+    p = problem(people, slots, tasks=(guard,), settings=replace(FAST, attempts=1, total_seconds=60))
+    real = best.solve_rolling
+
+    def lopsided(prob, **kw):  # a valid schedule, but A does half the duties
+        sol = real(prob, **kw)
+        return replace(sol, assignments=[replace(a, soldier_id="A") if a.slot_id in ("k0", "k2", "k4", "k6") else
+                                         replace(a, soldier_id="BCD"[int(a.slot_id[1]) // 2 % 3]) for a in sol.assignments])
+
+    monkeypatch.setattr(best, "solve_rolling", lopsided)
+    out = best.solve_best(p)
+    q = quality(p, out)
+    assert q.violations == 0 and q.count_off == 0
+    assert out.anomaly_floor == {"proven": True, "balance_outliers": 0, "count_off": 0, "heavy_weekends": 0, "consecutive_weekends": 0, "reasons": {}}
+
+
+def test_anomaly_floor_unavoidable_with_a_reason():
+    """2.99: duties only one soldier can do keep him far above his target – the floor says so, and
+    why, and the schedule has no more anomalies than it."""
+    from mahanroster_solver.best import solve_best
+    from mahanroster_solver.quality import quality
+
+    guard = TaskType("g", "שמירה", 1.0, min_rest_hours=0)
+    solo = TaskType("s", "שער", 1.0, min_rest_hours=0, service_restriction="career")
+    people = [soldier("A", baseline_score=0, service_type="career")] + [soldier(c, baseline_score=0) for c in "BCD"]
+    slots = [slot(f"s{i}", "s", f"2027-01-{3 + i:02d}T08:00", f"2027-01-{3 + i:02d}T12:00", r=0) for i in range(8)]
+    slots += [slot(f"g{i}", "g", f"2027-01-{3 + i:02d}T14:00", f"2027-01-{3 + i:02d}T18:00", r=0) for i in range(4)]
+    p = problem(people, slots, tasks=(guard, solo), settings=replace(FAST, attempts=1, total_seconds=60))
+    out = solve_best(p)
+    q = quality(p, out)
+    f = out.anomaly_floor
+    assert q.violations == 0 and q.missing_performers == 0
+    if q.count_off:
+        assert f and f["proven"] and f["count_off"] == q.count_off
+        if "A" in out.duty_targets and abs(sum(1 for a in out.assignments if a.soldier_id == "A") - out.duty_targets["A"]) > 1:
+            assert "רק הוא כשיר" in f["reasons"].get("A", "")

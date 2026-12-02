@@ -41,7 +41,8 @@ export interface ScheduleJob {
     month?: number;
     months?: number;
     /** searching for a first solution of the month, or improving the balance of one already found */
-    phase?: "searching" | "improving" | "polishing";
+    /** floor / balance: the last stage over the whole cycle (2.99) */
+    phase?: "searching" | "improving" | "polishing" | "floor" | "balance";
     /** a full run's attempts (2.94): which one, of how many, and the best so far in words */
     attempt?: number;
     attempts?: number;

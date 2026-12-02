@@ -9,7 +9,7 @@ import type {
 import type { MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
-import type { HolidayRepeat, InvalidAssignment } from "./draftChecks";
+import type { AnomalyFloor, HolidayRepeat, InvalidAssignment } from "./draftChecks";
 import type { PotentialWhy } from "./potential";
 import type { FeedbackDraft, FeedbackItem, FeedbackStatus } from "./feedback";
 import type { FrameworkSelection } from "./frameworks";
@@ -474,6 +474,8 @@ export interface Api {
   draftInvalid(cycleId: string): Promise<InvalidAssignment[]>;
   /** draft checks (2.97): eve duties of someone who did another eve in the year before */
   draftHolidayRepeats(cycleId: string): Promise<HolidayRepeat[]>;
+  /** draft checks (2.99): the fewest anomalies possible, as the last finished run proved it */
+  anomalyFloor(cycleId: string): Promise<AnomalyFloor | null>;
   /** why a cell is a fraction: the missing days, cause by cause */
   potentialCellWhy(
     cycleId: string,

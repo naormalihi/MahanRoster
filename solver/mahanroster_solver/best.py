@@ -17,13 +17,17 @@ from typing import Callable, Optional
 from .models import ROLE_PERFORMER, ROLE_RESERVE, Problem, Solution, UnfilledOut, _to_jsonable
 from .quality import Quality, quality
 from .rolling import solve_rolling
-from .solver import build_assignments, pool_stats, prepare
+from .solver import Anomalies, build_assignments, counted, pool_stats, prepare, solve
 
 # each attempt another seed: far apart, so the parallel search starts elsewhere
 SEED_STEP = 7919
 # of an attempt's share of the total, what the engine's time limit gets (the rest: the polishing
 # and checks around it run past the limit)
 ATTEMPT_SHARE = 0.85
+# of the run's total, what the last stage gets (2.99): the fewest anomalies, proven (60% of it),
+# then the balance inside that floor. Over the whole cycle it does more than another attempt.
+STAGE_SHARE = 0.5
+FLOOR_SHARE = 0.6
 
 log_ = logging.getLogger("mahanroster.best")
 
@@ -72,7 +76,11 @@ def solve_best(
     cap = s.total_seconds or s.time_limit_seconds * attempts
     # the total is split between the attempts (2.96.1): with the whole limit each, the first one
     # took the whole run and a second never started
-    per_attempt = s.time_limit_seconds if attempts == 1 else min(s.time_limit_seconds, ATTEMPT_SHARE * cap / attempts)
+    # a full run keeps a share for the anomaly stage (2.99); an update run keeps the draft instead
+    staged = not problem.start
+    stage_budget = STAGE_SHARE * cap if staged else 0.0
+    per_attempt = s.time_limit_seconds if attempts == 1 and not staged else min(
+        s.time_limit_seconds, ATTEMPT_SHARE * (cap - stage_budget) / attempts)
     t0 = _time.time()
     prep = prepare(problem)
     best: Optional[Solution] = None
@@ -81,7 +89,7 @@ def solve_best(
     tried = 0
     for i in range(attempts):
         # another attempt only when one more (as long as the longest so far) still fits
-        if took and _time.time() - t0 + max(took) > cap:
+        if took and _time.time() - t0 + max(took) > cap - stage_budget:
             break
         if on_attempt:
             on_attempt(i + 1, attempts, best_q)
@@ -99,6 +107,11 @@ def solve_best(
         if best_q.perfect():
             break
     assert best is not None and best_q is not None
+
+    floor = None
+    if staged and not best_q.perfect() and not best_q.violations:
+        best, best_q, floor = _anomaly_stage(problem, prep, best, best_q, max(10.0, cap - (_time.time() - t0)), log, on_progress)
+    best.anomaly_floor = floor  # also when the draft is kept: the alternative carries it
 
     notes = []
     if tried > 1:
@@ -120,3 +133,98 @@ def solve_best(
     best.warnings = notes + best.warnings
     best.wall_time_seconds = round(_time.time() - t0, 2)
     return best
+
+
+def _chosen(sol: Solution) -> set[tuple[str, str, str]]:
+    return {(a.soldier_id, a.slot_id, a.role) for a in sol.assignments}
+
+
+def _anomaly_stage(problem: Problem, prep, best: Solution, best_q: Quality, budget: float, log: bool, on_progress=None):
+    """The fewest count and weekend anomalies any schedule can have, proven, and the best schedule
+    inside that floor (2.99). Over the whole cycle at once, from the best attempt as the hint:
+    first only the anomalies are minimized, then they are capped at that minimum and the balance is
+    improved under the cap. Returns the better of the two and the attempt (by quality), and the
+    floor – for the board, which then marks the anomalies left as unavoidable."""
+    s = problem.settings
+    have_p = sum(u.missing for u in best.unfilled if u.role == ROLE_PERFORMER)
+    have_r = sum(u.missing for u in best.unfilled if u.role == ROLE_RESERVE)
+    targets = dict(best.duty_targets)
+    credits = {c.soldier_id: c.points for c in best.credits}
+
+    staffed = len(problem.slots) - len({u.slot_id for u in best.unfilled if u.role == ROLE_PERFORMER})
+
+    def run(a: Anomalies, seconds: float, hint: set) -> Optional[Solution]:
+        if on_progress:
+            on_progress(1, 1, staffed, len(problem.slots), "balance" if a.floor else "floor")
+        p = replace(problem, settings=replace(s, time_limit_seconds=max(5.0, seconds)))
+        try:
+            sol = solve(p, log=log, hint=hint, anomalies=a)
+        except Exception:  # the stage only ever improves: on any failure the attempt stands
+            log_.exception("anomaly stage failed")
+            return None
+        log_.info("anomaly stage %s: %s", "cap" if a.floor else "floor", a.outcome)
+        if sol.status not in ("OPTIMAL", "FEASIBLE"):
+            return None
+        chosen = sorted(_chosen(sol))
+        return replace(best, assignments=build_assignments(problem, prep, chosen, credits), unfilled=sol.unfilled,
+                       pools=pool_stats(problem, prep, chosen, credits), warnings=list(best.warnings), diagnosis=None)
+
+    t0 = _time.time()
+    a1 = Anomalies(targets, have_p, have_r)
+    first = run(a1, budget * FLOOR_SHARE, _chosen(best))
+    if first is None or "counts" not in a1.outcome:
+        return best, best_q, None
+    counts = a1.outcome["counts"]
+    candidates = [(first, quality(problem, first, prep, targets=targets))]
+    a2 = Anomalies(targets, have_p, have_r, floor=counts)
+    # from the floor's own schedule: the attempt's breaks the caps
+    second = run(a2, budget - (_time.time() - t0), _chosen(first))
+    if second is not None:
+        candidates.append((second, quality(problem, second, prep, targets=targets)))
+    for sol, q in candidates:
+        log_.info("anomaly stage candidate: %s %s", q.text(), q.key())
+        if not q.violations and q.better_than(best_q):
+            best, best_q = sol, q
+    if not a1.outcome.get("proven"):
+        return best, best_q, None  # a floor not proven says nothing
+    gaps, off, heavy, consecutive = counts
+    floor = {
+        "proven": True,
+        "balance_outliers": gaps,
+        "count_off": off,
+        "heavy_weekends": heavy,
+        "consecutive_weekends": consecutive,
+        "reasons": _reasons(problem, prep, best, targets),
+    }
+    return best, best_q, floor
+
+
+def _reasons(problem: Problem, prep, sol: Solution, targets: dict[str, float]) -> dict[str, str]:
+    """Why an off-target soldier can't be brought in, in the coordinator's words, where it is plain:
+    duties only he can do, or too few duties open to him."""
+    soldiers = {s.id: s for s in problem.soldiers}
+    slots = {k.id: k for k in problem.slots}
+    n = defaultdict(int)
+    for a in sol.assignments:
+        if a.role == ROLE_PERFORMER and a.slot_id in slots and counted(slots[a.slot_id]):
+            n[a.soldier_id] += 1
+    only = defaultdict(int)
+    open_n = defaultdict(int)
+    for k in problem.slots:
+        if not counted(k):
+            continue
+        elig = prep.eligible.get(k.id, [])
+        for sid in elig:
+            open_n[sid] += 1
+        if len(elig) == 1 and k.performers_needed:
+            only[elig[0]] += k.performers_needed
+    out = {}
+    for sid, t in targets.items():
+        if sid not in soldiers or not t:
+            continue
+        have = soldiers[sid].cycle_duties + n[sid]
+        if have > t + 1 and only[sid] + soldiers[sid].cycle_duties > t + 1:
+            out[sid] = f"{only[sid]} משימות שרק הוא כשיר להן"
+        elif have < t - 1 and open_n[sid] + soldiers[sid].cycle_duties < t - 1:
+            out[sid] = f"כשיר רק ל-{open_n[sid]} משימות במחזור"
+    return out

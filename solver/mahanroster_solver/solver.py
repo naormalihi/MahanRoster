@@ -30,10 +30,11 @@ All quantities are scaled to integers (points × 100) for CP-SAT.
 
 from __future__ import annotations
 
+import math
 import os
 import time as _time
 from collections import defaultdict
-from dataclasses import replace, dataclass
+from dataclasses import replace, dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import mean, pstdev
 from typing import Optional
@@ -376,12 +377,29 @@ def diagnose(problem: Problem) -> str:
     return "לא נמצא כלל אחד שחוסם; כנראה שילוב של כמה כללים או נתון חסר."
 
 
+@dataclass
+class Anomalies:
+    """The board's amber anomalies over the whole cycle (2.99), for solve_best's last stage.
+
+    floor None: minimize them alone, lexicographically (balance gaps, duty count off its target,
+    heavy weekends, weekends in two weeks in a row) – with a proven optimum this is the fewest any
+    schedule can have. floor (gaps, off, heavy, consecutive): a cap on each, the normal objective inside.
+    Staffing is never traded: at most max_unfilled_* open places, as the schedule the stage improves.
+    The solve writes outcome: status, the three counts, and whether the minimum is proven."""
+    targets: dict[str, float]
+    max_unfilled_p: int
+    max_unfilled_r: int
+    floor: Optional[tuple[int, int, int, int]] = None
+    outcome: dict = field(default_factory=dict)
+
+
 def solve(
     problem: Problem,
     log: bool = False,
     relax: frozenset[str] = frozenset(),
     on_solution=None,
     hint: Optional[set[tuple[str, str, str]]] = None,
+    anomalies: Optional[Anomalies] = None,
 ) -> Solution:
     """Solves the problem. Published (fixed) assignments are facts: they count toward load, take
     the soldier's time and fill the slot's needs, but never make the run infeasible on their own.
@@ -749,6 +767,9 @@ def solve(
             if len(vs) > 1 and not held:
                 m.Add(sum(vs) <= 1)
 
+    stage = _anomaly_terms(m, anomalies, problem, prep, x, fixed, pools, by_soldier, slots, unfilled_p, unfilled_r, expected) if anomalies else None
+    if stage is not None and anomalies.floor is None:
+        objective = [stage["objective"]]
     m.Minimize(sum(objective))
 
     # Start from a full, valid greedy schedule.
@@ -759,6 +780,8 @@ def solve(
         m.AddHint(v, int((key[0], key[1], ROLE_PERFORMER) in start))
     for key, v in r.items():
         m.AddHint(v, int((key[0], key[1], ROLE_RESERVE) in start))
+    if anomalies is not None and hint is not None:
+        _complete_hint(m, settings)
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = settings.time_limit_seconds
@@ -792,8 +815,14 @@ def solve(
         wall_time_seconds=round(_time.time() - t0, 2),
         warnings=list(prep.warnings),
     )
+    if stage is not None:
+        anomalies.outcome = {"status": status_name}
+        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            counts = tuple(sum(solver.Value(v) for v in stage[k]) for k in ("outliers", "off", "heavy", "consecutive"))
+            anomalies.outcome.update(counts=counts, proven=status == cp_model.OPTIMAL
+                                     or solver.BestObjectiveBound() >= solver.ObjectiveValue() - 0.5)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        if status == cp_model.INFEASIBLE and not relax:
+        if status == cp_model.INFEASIBLE and not relax and anomalies is None:
             sol.diagnosis = diagnose(problem)
         return sol
 
@@ -840,6 +869,127 @@ def solve(
         for sid in members:
             sol.duty_targets[sid] = round(soldiers[sid].cycle_duty_target + a[sid] * t / total_a, 2)
     return sol
+
+
+def _complete_hint(m, settings) -> None:
+    """Turn a hint of the duties into a hint of every variable (2.99). On a whole cycle the search
+    did not get from the duties alone back to the schedule they describe – it started from scratch
+    and ended far worse. Solved once with the duties fixed (seconds: the rest follows), the full
+    values are a start every worker takes."""
+    from ortools.sat.python import cp_model
+
+    fixed = cp_model.CpSolver()
+    fixed.parameters.fix_variables_to_their_hinted_value = True
+    fixed.parameters.max_time_in_seconds = max(5.0, settings.time_limit_seconds / 4)
+    fixed.parameters.num_search_workers = max(1, min(settings.workers, os.cpu_count() or 1))
+    if fixed.Solve(m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return  # the plain hint stays
+    values = [fixed.Value(m.GetIntVarFromProtoIndex(i)) for i in range(len(m.Proto().variables))]
+    m.ClearHints()
+    for i, v in enumerate(values):
+        m.AddHint(m.GetIntVarFromProtoIndex(i), v)
+
+
+def _anomaly_terms(m, a: Anomalies, problem: Problem, prep: Prepared, x, fixed, pools, by_soldier, slots, unfilled_p, unfilled_r, expected) -> dict:
+    """The board's balance, count and weekend anomalies as booleans, measured as quality() does."""
+    soldiers = {s.id: s for s in problem.soldiers}
+    tasks = {t.id: t for t in problem.task_types}
+    # Balance (quality.balance_outliers): against the peers of his pool open to the same duty
+    # categories; beyond both the tolerance (% of their mean, at least half a point) and the
+    # heaviest duty of those categories. In SCALE units: n·E − ΣE against n·limit.
+    cat_of = {k.id: (tasks[k.task_type_id].category_id or k.task_type_id) for k in problem.slots if k.task_type_id in tasks}
+    open_cats: dict[str, set] = defaultdict(set)
+    heaviest: dict[str, int] = defaultdict(int)
+    for (sid, kid), pts in prep.pts.items():
+        if kid in cat_of:
+            open_cats[sid].add(cat_of[kid])
+            heaviest[cat_of[kid]] = max(heaviest[cat_of[kid]], pts)
+    end = max((k.ends_at.date() for k in problem.slots), default=None)
+    peers: dict[tuple, list[str]] = defaultdict(list)
+    for pool, members in pools.items():
+        for sid in members:
+            s = soldiers[sid]
+            if sid in expected and not (s.release_date and end and s.release_date < end):
+                peers[pool, frozenset(open_cats[sid])].append(sid)
+    pct = max(0, round(problem.settings.fairness_tolerance_pct))
+    outliers = []
+    for (_pool, cats), members in peers.items():
+        n = len(members)
+        if n < 2:
+            continue
+        floor_ = max(SCALE // 2, max((heaviest[c] for c in cats), default=0))
+        total_e = sum(expected[sid] for sid in members)
+        for sid in members:
+            d = n * expected[sid] - total_e
+            out, by_tol, by_duty = m.NewBoolVar(f"abo_{sid}"), m.NewBoolVar(f"abt_{sid}"), m.NewBoolVar(f"abd_{sid}")
+            m.Add(100 * d <= pct * total_e).OnlyEnforceIf(by_tol)
+            m.Add(-100 * d <= pct * total_e).OnlyEnforceIf(by_tol)
+            m.Add(d <= n * floor_).OnlyEnforceIf(by_duty)
+            m.Add(-d <= n * floor_).OnlyEnforceIf(by_duty)
+            m.AddBoolOr([out, by_tol, by_duty])
+            outliers.append(out)
+    m.Add(sum(unfilled_p.values()) <= a.max_unfilled_p)
+    if unfilled_r:
+        m.Add(sum(unfilled_r.values()) <= a.max_unfilled_r)
+    # a published duty the model holds no variable for (no longer eligible) still counts
+    out_n = defaultdict(int)
+    out_wk = defaultdict(int)
+    for (sid, kid), role in fixed.items():
+        if role == ROLE_PERFORMER and kid in slots and (sid, kid) not in x:
+            out_n[sid] += int(counted(slots[kid]))
+            out_wk[sid] += prep.wk_units.get(kid, 0)
+    off, heavy, consecutive = [], [], []
+    for pool, members in pools.items():
+        n = len(members)
+        wk = {}
+        for sid in members:
+            kids = by_soldier[sid]
+            # duty count: more than one away from the target
+            t = a.targets.get(sid)
+            if t is not None and t > 0:
+                count = soldiers[sid].cycle_duties + out_n[sid] + sum(x[sid, kid] for kid in kids if counted(slots[kid]))
+                lo, hi = math.ceil(t - 1 - 1e-9), math.floor(t + 1 + 1e-9)
+                o = m.NewBoolVar(f"aoff_{sid}")
+                m.Add(count >= lo).OnlyEnforceIf(o.Not())
+                m.Add(count <= hi).OnlyEnforceIf(o.Not())
+                off.append(o)
+            wk[sid] = out_wk[sid] + sum(prep.wk_units[kid] * x[sid, kid] for kid in kids if prep.wk_units[kid])
+            # weekends in two weeks in a row (by the week's Sunday, as the board)
+            on = {}
+            for kid in kids:
+                if prep.wk_units[kid] and not slots[kid].is_penalty:
+                    on.setdefault(_sunday(slots[kid].starts_at.date()), []).append(x[sid, kid])
+            wkon = {}
+            for sun, vs in on.items():
+                wkon[sun] = m.NewBoolVar(f"aon_{sid}_{sun}")
+                m.AddMaxEquality(wkon[sun], vs)
+            for sun, v in wkon.items():
+                nxt = wkon.get(sun + timedelta(days=7))
+                if nxt is not None:
+                    c = m.NewBoolVar(f"acw_{sid}_{sun}")
+                    m.Add(c >= v + nxt - 1)
+                    consecutive.append(c)
+        # heavy weekends: 2 or more and at least 1.5 above the pool's mean
+        total = sum(wk.values())
+        for sid in members:
+            if not isinstance(wk[sid], int) or wk[sid] >= 2:
+                h = m.NewBoolVar(f"ahv_{sid}")
+                few = m.NewBoolVar(f"ahf_{sid}")
+                near = m.NewBoolVar(f"ahn_{sid}")
+                m.Add(wk[sid] <= 1).OnlyEnforceIf(few)
+                m.Add(2 * n * wk[sid] - 2 * total <= 3 * n - 1).OnlyEnforceIf(near)
+                m.AddBoolOr([h, few, near])
+                heavy.append(h)
+    if a.floor is not None:
+        for vs, cap in zip((outliers, off, heavy, consecutive), a.floor):
+            m.Add(sum(vs) <= cap)
+    # lexicographic, as the board ranks them: one more balance gap outweighs any number of
+    # off-target soldiers, one more of those any number of weekend anomalies
+    w_h = len(consecutive) + 1
+    w_o = len(heavy) * w_h + w_h
+    w_b = len(off) * w_o + w_o
+    return {"outliers": outliers, "off": off, "heavy": heavy, "consecutive": consecutive,
+            "objective": w_b * sum(outliers) + w_o * sum(off) + w_h * sum(heavy) + sum(consecutive)}
 
 
 def build_assignments(

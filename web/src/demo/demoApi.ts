@@ -3,7 +3,7 @@ import { maxDaysError, needsApproval } from "../lib/requestList";
 import type { MyProfile, StaffFixRequest } from "../lib/profile";
 import { validUntil, type MyRange, type PlannedRange, type PlannedRangeInput } from "../lib/range";
 import type { Inversion } from "../lib/fairness";
-import type { HolidayRepeat, InvalidAssignment } from "../lib/draftChecks";
+import type { AnomalyFloor, HolidayRepeat, InvalidAssignment } from "../lib/draftChecks";
 import type { PotentialWhy } from "../lib/potential";
 import type { FeedbackDraft, FeedbackItem, FeedbackStatus } from "../lib/feedback";
 import type { FrameworkSelection } from "../lib/frameworks";
@@ -1091,6 +1091,10 @@ export class DemoApi implements Api {
   }
 
   // the demo keeps its draft valid
+  async anomalyFloor(_cycleId: string): Promise<AnomalyFloor | null> {
+    return null;
+  }
+
   async draftHolidayRepeats(_cycleId: string): Promise<HolidayRepeat[]> {
     await delay(200);
     return [];
