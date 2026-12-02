@@ -736,18 +736,18 @@ def solve(
         if (sid, kid) in r:
             objective.append(NON_PRIORITY_PENALTY // 10 * r[sid, kid])
 
-    # Holiday-eve duties: first to those who did none in the past year. Each holiday duty beyond the
-    # first in "the past year + this cycle" costs a penalty.
+    # Holiday eves (2.98: a hard rule): one a year – at most one eve duty in the cycle, as performer
+    # or reserve (a reserve counts as if activated); one who did an eve in the year before is not
+    # eligible for any (eligibility). Fixed rows (published, manual) are kept as they are.
     holidays_set = problem.eve_days()  # holiday eves only (2.81)
     holiday_slots = [k for k in problem.slots if not k.is_penalty and is_holiday_slot(k, holidays_set)]
-    if holiday_slots and w.holiday_repeat:
+    fixed_keys = {(f.soldier_id, f.slot_id) for f in problem.fixed}
+    if holiday_slots:
         for s in problem.soldiers:
-            vs = [x[s.id, k.id] for k in holiday_slots if (s.id, k.id) in x]
-            if not vs:
-                continue
-            extra = m.NewIntVar(0, len(vs), f"hol_{s.id}")
-            m.Add(extra >= sum(vs) + int(s.recent_holiday) - 1)
-            objective.append(coef(w.holiday_repeat * SCALE) * extra)
+            vs = [v for k in holiday_slots for v in (x.get((s.id, k.id)), r.get((s.id, k.id))) if v is not None]
+            held = sum(1 for k in holiday_slots if (s.id, k.id) in fixed_keys)
+            if len(vs) > 1 and not held:
+                m.Add(sum(vs) <= 1)
 
     m.Minimize(sum(objective))
 

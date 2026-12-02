@@ -99,7 +99,8 @@ export function useDraftChecks(p: {
   const countOff = counts.reduce((n, c) => n + c.off.length, 0);
   const heavy = weekends.stats.reduce((n, s) => n + s.heavy.length, 0);
   /** what must be fixed before publishing (red) */
-  const blocking = ready ? close.length + (invalid?.length ?? 0) : 0;
+  // a holiday eve once a year is a hard rule (2.98): red like the gap
+  const blocking = ready ? close.length + (invalid?.length ?? 0) + (eves?.length ?? 0) : 0;
   const eveSoldiers = new Set((eves ?? []).map((e) => e.soldier_id)).size;
   return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, blocking, ready };
 }
@@ -232,8 +233,8 @@ export function DraftChecksBoard(p: {
 
   const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
-  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) : 0;
-  const amber = [c.countOff, wkCount, c.eveSoldiers].filter(Boolean).length;
+  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) : 0;
+  const amber = [c.countOff, wkCount].filter(Boolean).length;
   const summary: { tone: Tone; text: string } = !c.ready
     ? { tone: "default", text: "בודק…" }
     : red
@@ -271,7 +272,7 @@ export function DraftChecksBoard(p: {
             onClick={() => setOpen("weekend")}
           />
           <CheckRow
-            tone={c.eves === null || !c.ready ? "default" : c.eveSoldiers ? "warning" : "success"}
+            tone={c.eves === null || !c.ready ? "default" : c.eveSoldiers ? "error" : "success"}
             title="ערב חג שוב"
             value={c.eves === null || !c.ready ? "בודק…" : c.eveSoldiers ? `${c.eveSoldiers} עובדים` : "✓ אין"}
             onClick={c.ready && c.eves?.length ? () => setOpen("eve") : undefined}
@@ -326,7 +327,7 @@ export function DraftChecksBoard(p: {
             <DialogTitle>ערב חג שוב</DialogTitle>
             <DialogContent dividers>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                משובצים בערב חג, ועשו כבר ערב חג בשנה שלפניו – לפי ההיסטוריה, תאריך שהוזן ידנית, או מוקדם יותר בטיוטה הזו. עתודה נספרת כאילו הופעלה.
+                ערב חג – פעם בשנה, כלל שהמנוע לא עובר עליו. מי שמופיע כאן עשה כבר ערב חג בשנה שלפניו (לפי ההיסטוריה, תאריך שהוזן ידנית, או מוקדם יותר בטיוטה) – בדרך כלל אחרי שינוי ידני. עתודה נספרת כאילו הופעלה.
               </Typography>
               {c.eves.map((e, i) => (
                 <Box key={i} sx={{ py: 1, borderBottom: 1, borderColor: "divider" }}>
@@ -469,6 +470,7 @@ export function PublishChecksDialog(p: { checks: DraftChecks; onCancel: () => vo
         <Stack spacing={1}>
           {c.close.length > 0 && <Typography>• {c.close.length} זוגות של משימות קרובות מדי</Typography>}
           {(c.invalid?.length ?? 0) > 0 && <Typography>• {c.invalid!.length} שיבוצים שכבר לא חוקיים</Typography>}
+          {(c.eves?.length ?? 0) > 0 && <Typography>• {c.eves!.length} שיבוצים בערב חג שני בשנה</Typography>}
           <Typography variant="body2" color="text.secondary">
             אחרי הפרסום כל תיקון הוא שינוי ידני שהעובדים מקבלים עליו הודעה. לפרסם בכל זאת?
           </Typography>

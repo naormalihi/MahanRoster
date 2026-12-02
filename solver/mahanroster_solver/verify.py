@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import timedelta
 
-from .eligibility import EligibilityIndex, base_nights, max_base_nights, nights_by_week
+from .eligibility import EligibilityIndex, base_nights, is_holiday_slot, max_base_nights, nights_by_week
 from .models import ROLE_PERFORMER, ROLE_RESERVE, SERVICE_MANDATORY, Problem, Solution, rest_after
 
 
@@ -55,6 +55,7 @@ def violations(problem: Problem, solution: Solution) -> list[str]:
             if soldiers[res].service_type == SERVICE_MANDATORY and soldiers[res].gaf_id not in perf_gafs:
                 out.append(f"{kid}: עתודת חובה {res} לא ממסגרת המבצע")
 
+    eves = problem.eve_days()
     for sid, items in per_soldier.items():
         items.sort(key=lambda it: it[0].starts_at)
         for (a, ra), (b, rb) in zip(items, items[1:]):
@@ -63,6 +64,10 @@ def violations(problem: Problem, solution: Solution) -> list[str]:
             rest = rest_after(tasks[a.task_type_id].min_rest_hours, problem.settings.min_gap_days)
             if b.starts_at < a.ends_at + rest:
                 out.append(f"{sid}: אין מנוחה מספקת בין {a.id} ל-{b.id}")
+        # a holiday eve once a year (2.98): two eve duties in the cycle (a reserve counts) break it
+        eve_items = [(k, role) for k, role in items if not k.is_penalty and is_holiday_slot(k, eves)]
+        if len(eve_items) > 1 and any((sid, k.id, role) not in fixed for k, role in eve_items):
+            out.append(f"{sid}: יותר מערב חג אחד במחזור")
         cap = problem.settings.duty_cap_per_month
         if cap:
             months = defaultdict(int)

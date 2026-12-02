@@ -67,6 +67,7 @@ export const REASON_LABEL: Record<string, string> = {
   personal_constraint: "אילוץ אישי",
   penalty_other: "משבצת קנס של עובד אחר",
   busy: "משובץ במשימה סמוכה (כולל מנוחה)",
+  holiday_eve: "עשה ערב חג בשנה האחרונה",
   at_cap: "בתקרה החודשית",
   gaf_rule: "עתודת חובה – רק ממסגרת המבצע",
   other_role: "כבר משובץ במשימה הזו בתפקיד אחר",

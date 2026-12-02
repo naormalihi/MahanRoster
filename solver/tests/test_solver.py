@@ -633,3 +633,27 @@ def test_quality_balance_as_the_board():
     p5 = replace(p, settings=replace(p.settings, fairness_tolerance_pct=5))
     # with 5%: beyond 5.5 and beyond one duty (10) – A and the two at 100 (10 below… exactly 10: not beyond)
     assert quality(p5, sol("AAA")).balance_outliers == 1
+
+
+def test_holiday_eve_once_a_year_is_a_hard_rule():
+    """2.98: one who did an eve in the year before takes none; nobody takes two in the cycle – a
+    reserve counts as if activated, across months too. Rather empty than broken."""
+    from mahanroster_solver.rolling import solve_rolling
+    from mahanroster_solver.models import AssignmentOut, Solution
+
+    guard = TaskType("g", "שמירה", 1.0, min_rest_hours=0)
+    people = [soldier("A", baseline_score=0, recent_holiday=True), soldier("B", baseline_score=50), soldier("C", baseline_score=50)]
+    eves = [date(2027, 1, 10), date(2027, 2, 20)]
+    k = [slot("e1", "g", "2027-01-10T08:00", "2027-01-10T20:00", r=1), slot("e2", "g", "2027-02-20T08:00", "2027-02-20T20:00", r=1)]
+    p = problem(people, k, tasks=(guard,), settings=FAST, holiday_eves=eves)
+    sol = solve_rolling(p)
+    on = defaultdict(list)
+    for a in sol.assignments:
+        on[a.soldier_id].append(a.slot_id)
+    assert not on["A"]  # did one in the past year
+    assert all(len(v) <= 1 for v in on.values())  # B and C: one eve each, performer or reserve
+    assert sum(u.missing for u in sol.unfilled) == 2  # two places stay empty rather than break the rule
+    assert violations(p, sol) == []
+    # the checker flags two eves of one soldier
+    bad = Solution("t", "FEASIBLE", 0, 0, assignments=[AssignmentOut("e1", "B", "performer", 1, 1, ""), AssignmentOut("e2", "B", "reserve", 0, 0, "")])
+    assert any("ערב חג" in v for v in violations(p, bad))
