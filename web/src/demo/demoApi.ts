@@ -1,6 +1,6 @@
 import type { UnitKpis } from "../lib/dashboard";
 import { maxDaysError, needsApproval } from "../lib/requestList";
-import type { MyProfile, StaffFixRequest } from "../lib/profile";
+import type { MyCycle, MyProfile, StaffFixRequest } from "../lib/profile";
 import { validUntil, type MyRange, type PlannedRange, type PlannedRangeInput } from "../lib/range";
 import type { Inversion } from "../lib/fairness";
 import type { AnomalyFloor, HolidayRepeat, InvalidAssignment } from "../lib/draftChecks";
@@ -1972,6 +1972,11 @@ export class DemoApi implements Api {
 
   async sendTestNotification() {
     await delay();
+  }
+
+  async myCycle(): Promise<MyCycle | null> {
+    await delay();
+    return null;
   }
 
   async myProfile(): Promise<MyProfile | null> {

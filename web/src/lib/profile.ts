@@ -16,6 +16,44 @@ export interface StaffFixRequest extends FixRequest {
   current: string | null;
 }
 
+/** The employee's own published cycle (3.0, my_cycle): null before the board is published. */
+export interface MyCycle {
+  cycle: { id: string; name: string };
+  before: number;
+  credit: number;
+  points: number;
+  target: number | null;
+  counted: number;
+  weekends: number;
+  tolerance_pct: number;
+  min_gap_days: number;
+  duties: {
+    slot_id: string;
+    starts_at: string;
+    ends_at: string;
+    task: string;
+    reserve: boolean;
+    activated: boolean;
+    penalty: boolean;
+    points: number;
+    weight: number;
+    added: number | null;
+    added_name: string | null;
+    added_day: string | null;
+    fixed: boolean;
+    surprise: boolean;
+    weekend: boolean;
+  }[];
+  holiday_last: { day: string; name: string | null; task: string } | null;
+  /** only from 3 people up */
+  group?: { label: string; size: number; avg: number; weekends_avg: number };
+}
+
+/** within the fair range of the group: the tolerance, at least half a point */
+export function inFairRange(total: number, avg: number, pct: number): boolean {
+  return Math.abs(total - avg) <= Math.max((Math.abs(avg) * pct) / 100, 0.5);
+}
+
 export interface MyProfile {
   full_name: string;
   gaf: string | null;

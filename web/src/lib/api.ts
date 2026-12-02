@@ -6,7 +6,7 @@ import type {
   FrameRotaStatus,
   MyFrameRota,
 } from "./frameRota";
-import type { MyProfile, StaffFixRequest } from "./profile";
+import type { MyCycle, MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
 import type { AnomalyFloor, HolidayRepeat, InvalidAssignment } from "./draftChecks";
@@ -635,6 +635,8 @@ export interface Api {
   ): Promise<void>;
   /** הפרטים שלי (null: not an employee) */
   myProfile(): Promise<MyProfile | null>;
+  /** the employee's own cycle, once published (3.0) */
+  myCycle(): Promise<MyCycle | null>;
   /** "לא נכון?" – to staff */
   requestProfileFix(
     field: string,

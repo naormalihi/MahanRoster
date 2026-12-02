@@ -7,11 +7,12 @@ import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Chip, Circul
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { ContactCard } from "../components/ContactCard";
+import { MyCycleCards } from "../components/MyCycleCards";
 import { RangeCard } from "../components/RangeCard";
 import { IconSection, TONE } from "../components/IconBadge";
 import type { MyScore } from "../lib/me";
 import { useAuth } from "../lib/auth";
-import { dmy, scoreCredit, scoreTotal, scoreWords, tashText, type MyProfile } from "../lib/profile";
+import { dmy, scoreCredit, scoreTotal, scoreWords, tashText, type MyCycle, type MyProfile } from "../lib/profile";
 
 const SERVICE = { mandatory: "חובה", career: "קבע" } as const;
 
@@ -114,11 +115,28 @@ function ByCycle({ rows }: { rows: MyScore[] }) {
   );
 }
 
+/** After publish the cycle comes first: the details and what affects the schedule fold into one line. */
+function Folded({ on, children }: { on: boolean; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <Accordion disableGutters variant="outlined" sx={{ borderRadius: 3, "&:before": { display: "none" } }}>
+      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+        <Typography variant="body2">פרטים מקובץ כוח האדם · מה משפיע על השיבוץ</Typography>
+      </AccordionSummary>
+      <AccordionDetails>
+        <Stack spacing={2}>{children}</Stack>
+      </AccordionDetails>
+    </Accordion>
+  );
+}
+
 export function MyProfilePage() {
   const { api } = useAuth();
   const [p, setP] = useState<MyProfile | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [cycles, setCycles] = useState<MyScore[]>([]);
+  // the published cycle (3.0): first on the card, the details folded under it
+  const [mine, setMine] = useState<MyCycle | null>(null);
   const load = useCallback(() => {
     api!
       .myProfile()
@@ -126,6 +144,7 @@ export function MyProfilePage() {
       .catch((e) => setError((e as Error).message));
     // the score per cycle, for "לפי מחזור" (moved here from "משימות", 2.73)
     api!.myScores().then(setCycles, () => setCycles([]));
+    api!.myCycle().then(setMine, () => setMine(null));
   }, [api]);
   useEffect(load, [load]);
 
@@ -154,75 +173,79 @@ export function MyProfilePage() {
       </Box>
       <Alert severity="info">זיהית פער בנתונים? פנה לאחראי השיבוצים – הפרטים למטה, ב"למי לפנות".</Alert>
 
-      <IconSection title="פרטים מקובץ כוח האדם" icon={<DetailsIcon />} tone="info">
-        <Row label="שם · מסגרת" value={`${p.full_name} · ${p.gaf ?? "—"}`} />
-        <Row
-          label="דרגה · טלפון"
-          value={
-            <>
-              {`${p.rank ?? "—"}${p.appointed ? " (מינוי)" : ""} · `}
-              <span dir="ltr">{p.phone ? p.phone.replace(/^972/, "0") : "—"}</span>
-            </>
-          }
-        />
-        <Row
-          label="סוג שירות"
-          value={
-            <Stack direction="row" component="span" sx={{ gap: 1, alignItems: "center" }}>
-              <Chip size="small" color={TONE[p.service]} variant="outlined" label={SERVICE[p.service]} />
-              {p.career_start_date ? `כניסה לקבע ${dmy(p.career_start_date)}` : null}
-            </Stack>
-          }
-        />
-        <Row
-          label="גיוס · תום שירות · קליטה ביחידה"
-          value={`${dmy(p.enlistment_date)} · ${dmy(p.release_date)} · ${dmy(p.unit_join_date)}`}
-          sub={p.grace_until ? `בהכשרה עד ${dmy(p.grace_until)} – בלי שיבוץ אוטומטי` : undefined}
-        />
-      </IconSection>
+      {mine && <MyCycleCards m={mine} profile={p} />}
 
-      <IconSection title="מה משפיע על השיבוץ שלך" icon={<AffectsIcon />} tone="primary">
-        <Row label="ת״ש" value={t.value} sub={t.means} />
-        <Row
-          label="הורה · מקדם הקלה"
-          value={`${p.parent ? "כן" : "לא"} · ${p.relief ? `${p.relief.name} ×${p.relief.factor}` : "אין הקלה"}`}
-          sub={
-            [
-              p.parent && "פתוחה לך גם המשימה המזכה, בעדיפות",
-              p.relief && `מקבל בערך ${Math.round(p.relief.factor * 100)}% מהעומס${p.relief.until ? ` · עד ${dmy(p.relief.until)}` : ""}`,
-            ]
-              .filter(Boolean)
-              .join(" · ") || undefined
-          }
-        />
-        {p.shachar && <Row label="שח״ר" value="כן" sub="משובץ רק למשימות שמתאימות לשח״ר" />}
-        {p.second_role_signed_at && <Row label="תפקיד שני" value={`נחתם ${dmy(p.second_role_signed_at)}`} sub="משובץ רק למשימות חיליות" />}
-        <Row
-          label="פטורים והיעדרויות"
-          value={
-            p.away.length ? (
-              <Stack direction="row" component="span" sx={{ gap: 0.75, flexWrap: "wrap", mt: 0.25 }}>
-                {p.away.map((a, i) => (
-                  <Chip
-                    key={i}
-                    size="small"
-                    variant="outlined"
-                    color={a.status === "pending" ? TONE.pending : a.kind === "absence" ? TONE.absence : TONE.exemption}
-                    label={`${a.name ?? (a.kind === "absence" ? "היעדרות" : "פטור")} · ${dmy(a.from)}–${dmy(a.to)}${a.status === "pending" ? " · ממתין" : ""}`}
-                  />
-                ))}
+      <Folded on={!!mine}>
+        <IconSection title="פרטים מקובץ כוח האדם" icon={<DetailsIcon />} tone="info">
+          <Row label="שם · מסגרת" value={`${p.full_name} · ${p.gaf ?? "—"}`} />
+          <Row
+            label="דרגה · טלפון"
+            value={
+              <>
+                {`${p.rank ?? "—"}${p.appointed ? " (מינוי)" : ""} · `}
+                <span dir="ltr">{p.phone ? p.phone.replace(/^972/, "0") : "—"}</span>
+              </>
+            }
+          />
+          <Row
+            label="סוג שירות"
+            value={
+              <Stack direction="row" component="span" sx={{ gap: 1, alignItems: "center" }}>
+                <Chip size="small" color={TONE[p.service]} variant="outlined" label={SERVICE[p.service]} />
+                {p.career_start_date ? `כניסה לקבע ${dmy(p.career_start_date)}` : null}
               </Stack>
-            ) : (
-              "אין"
-            )
-          }
-          action={
-            <Link component={RouterLink} to="/requests" variant="body2" sx={{ whiteSpace: "nowrap" }}>
-              לבקשות
-            </Link>
-          }
-        />
-      </IconSection>
+            }
+          />
+          <Row
+            label="גיוס · תום שירות · קליטה ביחידה"
+            value={`${dmy(p.enlistment_date)} · ${dmy(p.release_date)} · ${dmy(p.unit_join_date)}`}
+            sub={p.grace_until ? `בהכשרה עד ${dmy(p.grace_until)} – בלי שיבוץ אוטומטי` : undefined}
+          />
+        </IconSection>
+
+        <IconSection title="מה משפיע על השיבוץ שלך" icon={<AffectsIcon />} tone="primary">
+          <Row label="ת״ש" value={t.value} sub={t.means} />
+          <Row
+            label="הורה · מקדם הקלה"
+            value={`${p.parent ? "כן" : "לא"} · ${p.relief ? `${p.relief.name} ×${p.relief.factor}` : "אין הקלה"}`}
+            sub={
+              [
+                p.parent && "פתוחה לך גם המשימה המזכה, בעדיפות",
+                p.relief && `מקבל בערך ${Math.round(p.relief.factor * 100)}% מהעומס${p.relief.until ? ` · עד ${dmy(p.relief.until)}` : ""}`,
+              ]
+                .filter(Boolean)
+                .join(" · ") || undefined
+            }
+          />
+          {p.shachar && <Row label="שח״ר" value="כן" sub="משובץ רק למשימות שמתאימות לשח״ר" />}
+          {p.second_role_signed_at && <Row label="תפקיד שני" value={`נחתם ${dmy(p.second_role_signed_at)}`} sub="משובץ רק למשימות חיליות" />}
+          <Row
+            label="פטורים והיעדרויות"
+            value={
+              p.away.length ? (
+                <Stack direction="row" component="span" sx={{ gap: 0.75, flexWrap: "wrap", mt: 0.25 }}>
+                  {p.away.map((a, i) => (
+                    <Chip
+                      key={i}
+                      size="small"
+                      variant="outlined"
+                      color={a.status === "pending" ? TONE.pending : a.kind === "absence" ? TONE.absence : TONE.exemption}
+                      label={`${a.name ?? (a.kind === "absence" ? "היעדרות" : "פטור")} · ${dmy(a.from)}–${dmy(a.to)}${a.status === "pending" ? " · ממתין" : ""}`}
+                    />
+                  ))}
+                </Stack>
+              ) : (
+                "אין"
+              )
+            }
+            action={
+              <Link component={RouterLink} to="/requests" variant="body2" sx={{ whiteSpace: "nowrap" }}>
+                לבקשות
+              </Link>
+            }
+          />
+        </IconSection>
+      </Folded>
 
       <RangeCard />
 
