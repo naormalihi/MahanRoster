@@ -25,6 +25,7 @@ from collections import defaultdict
 from dataclasses import replace
 from datetime import timedelta
 
+from .eligibility import is_holiday_slot
 from .models import ROLE_PERFORMER, ROLE_RESERVE, Absence, rest_after, CreditOut, FixedAssignment, Problem, Solution
 from .scoring import weekend_units
 from .solver import SCALE, build_assignments, count_penalty, counted, cycle_goals, need_shares, pool_stats, prepare, solve, type_shares
@@ -112,6 +113,9 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
     t_shares = type_shares(problem, full_prep)
     carried: list[Absence] = []
     chosen: list[tuple[str, str, str]] = []
+    # a holiday eve taken in an earlier month counts as "in the past year" for the later ones (2.98)
+    eves = problem.eve_days()
+    had_eve = {s.id for s in problem.soldiers if s.recent_holiday}
     unfilled, warnings, statuses = [], [], []
     diagnoses: list = []
     credit_days: dict[str, int] = defaultdict(int)
@@ -128,7 +132,8 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
             problem,
             soldiers=[
                 replace(s, baseline_score=state[s.id][0], baseline_weekends=state[s.id][1], baseline_reserves=state[s.id][2],
-                        cycle_duties=n_duties[s.id], cycle_duty_target=n_target[s.id], duty_share=share.get(s.id, 0.0) if share else None)
+                        cycle_duties=n_duties[s.id], cycle_duty_target=n_target[s.id], duty_share=share.get(s.id, 0.0) if share else None,
+                        recent_holiday=s.id in had_eve)
                 for s in problem.soldiers
             ],
             slots=slots,
@@ -188,6 +193,8 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
             state[a.soldier_id] = (score, wk, res)
             rest = rest_after(tasks[k.task_type_id].min_rest_hours, problem.settings.min_gap_days)
             carried.append(Absence(a.soldier_id, k.starts_at, k.ends_at + rest))
+            if not k.is_penalty and is_holiday_slot(k, eves):
+                had_eve.add(a.soldier_id)
 
     if on_progress:
         on_progress(len(groups), len(groups), staffed, total_slots, "polishing")

@@ -137,6 +137,7 @@ class EligibilityIndex:
         for b in problem.date_blocks:
             self.blocks[b.soldier_id].add(b.date)
         self.excluded = {(x.slot_id, x.soldier_id) for x in problem.excluded}
+        self.eves = problem.eve_days()
         self.personal = defaultdict(list)
         for c in problem.personal_constraints:
             self.personal[c.soldier_id].append(c)
@@ -208,6 +209,12 @@ class EligibilityIndex:
             reasons.append("home_nightly")
         elif limit and any(n > limit for n in nights_by_week(base_nights(slot, task, settings)).values()):
             reasons.append("tash_nights")
+
+        # --- a holiday eve once a year (2.98: a hard rule) ----------------------------
+        # one who did an eve in the year before the cycle (or earlier in it, carried month by month)
+        # takes none – as performer or reserve (a reserve counts as if activated)
+        if soldier.recent_holiday and is_holiday_slot(slot, self.eves):
+            reasons.append("holiday_eve")
 
         # --- dates of service ----------------------------------------------------
         # 2.89: the weapon range never keeps anyone off a duty (an expired one: he is asked to complete it)
