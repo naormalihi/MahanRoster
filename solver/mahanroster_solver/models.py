@@ -304,6 +304,8 @@ class Settings:
     # the draft checks' measures (2.94); a new attempt starts only while the total fits.
     attempts: int = 1
     total_seconds: Optional[float] = None
+    # The draft checks' balance tolerance (% of the peers' mean), to score attempts as the board does
+    fairness_tolerance_pct: float = 20.0
 
 
 @dataclass
@@ -395,6 +397,9 @@ class Solution:
     duty_targets: dict[str, float] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     diagnosis: Optional[str] = None  # on INFEASIBLE: which rule family blocks, in words
+    # When the run kept the draft because it scored better (2.96.1): the run's own best schedule,
+    # so the coordinator can still take it ("להחליף בכל זאת"). A full Solution, as JSON.
+    alternative: Optional[dict] = None
 
 
 # ---------------------------------------------------------------------------

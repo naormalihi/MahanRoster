@@ -21,7 +21,7 @@ class Quality:
     violations: int
     missing_performers: int
     missing_reserves: int
-    balance_outliers: int  # more than one duty's points from the pool's mean (cumulative)
+    balance_outliers: int  # as the board: beyond the tolerance and one duty from his peers' mean
     count_off: int  # more than one duty from the engine's count target
     heavy_weekends: int  # 2+ weekends and at least 1.5 above the pool's mean
     consecutive_weekends: int  # weekend duties in two weeks in a row
@@ -75,22 +75,32 @@ def quality(problem: Problem, solution: Solution, prep: Prepared | None = None,
     miss_p = sum(max(0, k.performers_needed - have[k.id, ROLE_PERFORMER]) for k in problem.slots)
     miss_r = sum(max(0, k.reserves_needed - have[k.id, ROLE_RESERVE]) for k in problem.slots if not k.is_penalty)
 
-    # who is compared: soldiers open to some duty of the cycle, by fairness pool
-    active = {sid for sid, _ in prep.pts}
-    pools: dict[str, list[str]] = defaultdict(list)
-    for s in problem.soldiers:
-        if s.id in active:
-            pools[s.pool].append(s.id)
+    # As the draft checks board (web/src/lib/fairness.ts, 2.96.1): each soldier against the peers of
+    # his pool open to the same duty categories; a gap counts when beyond both the tolerance (% of
+    # their mean, at least half a point) and the heaviest duty open to him this cycle. Soldiers open
+    # to nothing, alone in their profile, or leaving during the cycle are not compared.
+    tasks = {t.id: t for t in problem.task_types}
+    cat_of = {k.id: (tasks[k.task_type_id].category_id or k.task_type_id) for k in problem.slots if k.task_type_id in tasks}
+    open_cats: dict[str, set[str]] = defaultdict(set)
+    for sid, kid in prep.pts:
+        if kid in cat_of:
+            open_cats[sid].add(cat_of[kid])
+    active = {sid for sid in open_cats}
+    end = max((k.ends_at.date() for k in problem.slots), default=None)
+    leaving = {s.id for s in problem.soldiers if s.release_date and end and s.release_date < end}
 
     total = {sid: soldiers[sid].baseline_score + credits.get(sid, 0.0) for sid in active}
     count = {sid: soldiers[sid].cycle_duties for sid in active}
     wk = {sid: 0 for sid in active}
-    pts_sum: dict[str, float] = defaultdict(float)
-    duties: dict[str, int] = defaultdict(int)
+    heaviest: dict[str, float] = defaultdict(float)  # category -> the heaviest duty given in it
     wk_days: dict[str, list[date]] = defaultdict(list)
     for a in solution.assignments:
         k = slots.get(a.slot_id)
-        if a.soldier_id not in total or k is None or a.role != ROLE_PERFORMER:
+        if k is None or a.role != ROLE_PERFORMER:
+            continue
+        if k.id in cat_of:
+            heaviest[cat_of[k.id]] = max(heaviest[cat_of[k.id]], a.normalized_points)
+        if a.soldier_id not in total:
             continue
         total[a.soldier_id] += a.normalized_points
         if counted(k):
@@ -99,19 +109,28 @@ def quality(problem: Problem, solution: Solution, prep: Prepared | None = None,
         if units:
             wk[a.soldier_id] += units
             wk_days[a.soldier_id].append(_sunday(k.starts_at.date()))
-        pool = soldiers[a.soldier_id].pool
-        pts_sum[pool] += a.normalized_points
-        duties[pool] += 1
 
-    outliers = off = heavy = spread_sum = 0
-    for pool, members in pools.items():
-        mean = sum(total[m] for m in members) / len(members)
-        one_duty = pts_sum[pool] / duties[pool] if duties[pool] else 0.0
+    pools: dict[str, list[str]] = defaultdict(list)
+    peers: dict[tuple, list[str]] = defaultdict(list)
+    for sid in active:
+        pools[soldiers[sid].pool].append(sid)
+        if sid not in leaving:
+            peers[soldiers[sid].pool, frozenset(open_cats[sid])].append(sid)
+    tol = problem.settings.fairness_tolerance_pct / 100
+
+    outliers = off = heavy = 0
+    spread_sum = 0.0
+    for (_pool, cats), members in peers.items():
+        ref = sum(total[m] for m in members) / len(members)
+        one_duty = max((heaviest[c] for c in cats), default=0.0) or max(heaviest.values(), default=0.0)
+        limit = max(abs(ref) * tol, 0.5, one_duty)
         for m in members:
-            d = total[m] - mean
+            d = total[m] - ref
             spread_sum += abs(d)
-            if one_duty and abs(d) > one_duty:
+            if len(members) > 1 and abs(d) > limit + 1e-9:
                 outliers += 1
+    for pool, members in pools.items():
+        for m in members:
             t = targets.get(m)
             if t is not None and t > 0 and abs(count[m] - t) > 1:
                 off += 1

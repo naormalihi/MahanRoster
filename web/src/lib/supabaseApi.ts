@@ -1557,7 +1557,7 @@ export class SupabaseApi implements Api {
       await this.sb
         .from("schedule_jobs")
         .select(
-          "id, status, kind, progress, created_at, started_at, finished_at, error, params, result_status:result->>status, wall_time:result->wall_time_seconds, unfilled:result->unfilled, warnings:result->warnings, diagnosis:result->>diagnosis, pools:result->pools",
+          "id, status, kind, progress, created_at, started_at, finished_at, error, params, result_status:result->>status, wall_time:result->wall_time_seconds, unfilled:result->unfilled, warnings:result->warnings, diagnosis:result->>diagnosis, pools:result->pools, alternative:result->alternative->>status",
         )
         .eq("cycle_id", cycleId)
         .order("created_at", { ascending: false })
@@ -1567,6 +1567,10 @@ export class SupabaseApi implements Api {
       ...r,
       wall_time: r.wall_time === null ? null : Number(r.wall_time),
     }));
+  }
+
+  async applyJobAlternative(jobId: string): Promise<void> {
+    check(await this.sb.rpc("apply_job_alternative", { p_job: jobId }));
   }
 
   async requestSchedule(
