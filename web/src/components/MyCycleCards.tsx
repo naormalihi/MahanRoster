@@ -9,6 +9,7 @@ import { IconSection } from "./IconBadge";
 import { dayLabel } from "../lib/dates";
 import { dmy, inFairRange, type MyCycle, type MyProfile } from "../lib/profile";
 
+const shortDay = (iso: string) => iso.slice(0, 10).split("-").slice(1).reverse().map(Number).join(".");
 const n1 = (x: number) => (Math.round(Number(x) * 10) / 10).toFixed(1);
 const pts = (x: number) => `${Math.round(Number(x) * 10) / 10} נק׳`;
 
@@ -81,7 +82,7 @@ function Duty({ d }: { d: MyCycle["duties"][number] }) {
             <Typography variant="body2">
               {d.fixed
                 ? `ניקוד קבוע למשימה הזו: ${pts(d.points)}`
-                : `משקל ${Number(d.weight)}${added ? ` + ${d.added_name ?? "תוספת"}${d.added_day ? ` (${dmy(d.added_day)})` : ""} ${added}` : ""}${
+                : `משקל ${Number(d.weight)}${added ? ` + ${d.added_name ?? "תוספת"}${d.added_day ? ` (${shortDay(d.added_day)})` : ""} ${added}` : ""}${
                     d.surprise ? " · משימת פתע" : ""
                   } = ${pts(d.points)}`}
             </Typography>
@@ -175,8 +176,8 @@ export function MyCycleCards({ m, profile }: { m: MyCycle; profile: MyProfile })
         {m.min_gap_days > 0 && <Line title="בין משימה למשימה" value={`לפחות ${m.min_gap_days} ימים`} />}
         <Line
           title="ערב חג"
-          sub="לכל היותר פעם אחת בשנה"
-          value={m.holiday_last ? `האחרון: ${m.holiday_last.name ?? "חג"} ${dmy(m.holiday_last.day)}` : "לא עשית בשנה האחרונה"}
+          sub={m.holiday_last ? `האחרון שלך: ${m.holiday_last.name ?? "חג"}, ${shortDay(m.holiday_last.day)}.${m.holiday_last.day.slice(0, 4)}` : "לא עשית בשנה האחרונה"}
+          value="פעם אחת בשנה"
         />
       </IconSection>
     </>

@@ -250,7 +250,7 @@ export function MyProfilePage() {
       <RangeCard />
 
       {p.cycle && (
-        <IconSection title={`המשימות שלך – ${p.cycle.name}`} icon={<TasksIcon />} tone="success">
+        <IconSection title={mine ? "סוגי משימות שאפשר לשבץ אותך" : `המשימות שלך – ${p.cycle.name}`} icon={<TasksIcon />} tone="success">
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             {can.length ? `אפשר לשבץ אותך ל-${can.length} סוגי משימות:` : "אין משימות שמתאימות לך במחזור הזה."}
           </Typography>
