@@ -6,11 +6,10 @@ import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Chip, Circul
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { ContactCard } from "../components/ContactCard";
-import { MyRules } from "../components/MyCycleCards";
 import { RangeCard } from "../components/RangeCard";
 import { IconSection, TONE } from "../components/IconBadge";
 import { useAuth } from "../lib/auth";
-import { dmy, tashText, type MyCycle, type MyProfile } from "../lib/profile";
+import { dmy, tashText, type MyProfile } from "../lib/profile";
 
 const SERVICE = { mandatory: "חובה", career: "קבע" } as const;
 
@@ -50,14 +49,11 @@ export function MyProfilePage() {
   const { api } = useAuth();
   const [p, setP] = useState<MyProfile | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  // the published cycle (3.0): the rules that touch him
-  const [mine, setMine] = useState<MyCycle | null>(null);
   const load = useCallback(() => {
     api!
       .myProfile()
       .then(setP)
       .catch((e) => setError((e as Error).message));
-    api!.myCycle().then(setMine, () => setMine(null));
   }, [api]);
   useEffect(load, [load]);
 
@@ -154,8 +150,6 @@ export function MyProfilePage() {
           }
         />
       </IconSection>
-
-      {mine && <MyRules m={mine} />}
 
       <RangeCard />
 

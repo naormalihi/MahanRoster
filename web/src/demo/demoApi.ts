@@ -1784,6 +1784,10 @@ export class DemoApi implements Api {
       { assignment_id: "demo-d2", cycle_id: "demo", cycle_name: "מחזור הדגמה", task_name: "מפקד שער | ש.ג קבע", starts_at: at(11, 20), ends_at: at(12, 8),
         role: "reserve", status: "reserve_idle", points: 0, explanation: "עתודה לפי תור", report_at: null, report_place: null,
         briefing_at: null, briefing_place: null, equipment: null, task_color: "#c77d2e" },
+      // a week over a special day: its points carry a value added (3.0)
+      { assignment_id: "demo-d3", cycle_id: "demo", cycle_name: "מחזור הדגמה", task_name: "אבטחה חובה", starts_at: at(18, 8), ends_at: at(25, 8),
+        role: "performer", status: "assigned", points: 12, explanation: "הניקוד שלך מתחת לממוצע", report_at: null, report_place: null,
+        briefing_at: null, briefing_place: null, equipment: null },
     ];
     return this.demoDutyList.filter((d) => d.status === "assigned" || d.status === "reserve_idle");
   }
@@ -1985,11 +1989,11 @@ export class DemoApi implements Api {
     return {
       cycle: { id: "c1", name: "ינואר–יוני 2027" },
       before: 101.1, credit: 0, points: 34, target: 3.6, counted: 4, weekends: 1, tolerance_pct: 20, min_gap_days: 7,
-      // the demo's own duties, so "משימות" shows their breakdown; the first gets a holiday's value
-      duties: (await this.myDuties()).map((d, i) => ({
-        ...duty(d.starts_at.slice(0, 10), d.task_name, d.points, i === 0 && d.points > 5 ? d.points - 5 : d.points, {
+      // the demo's own duties, so "משימות" shows their breakdown; a heavy one carries a holiday's value
+      duties: (await this.myDuties()).map((d) => ({
+        ...duty(d.starts_at.slice(0, 10), d.task_name, d.points, d.points > 5 ? d.points - 5 : d.points, {
           reserve: d.role === "reserve",
-          ...(i === 0 && d.points > 5 ? { added: 5, added_name: "ט״ו בשבט", added_day: d.starts_at.slice(0, 10) } : {}),
+          ...(d.points > 5 ? { added: 5, added_name: "ט״ו בשבט", added_day: d.starts_at.slice(0, 10) } : {}),
         }),
         assignment_id: d.assignment_id, starts_at: d.starts_at, ends_at: d.ends_at,
       })),

@@ -230,7 +230,15 @@ function DutyRow({ d, open, onToggle, onSwap, onAck, why }: { d: MyDuty; open: b
             ראיתי ✓
           </Button>
         )}
-        <RoleChip d={d} />
+        {/* a duty he performs: its points at the end, tap for how they're made (3.0); a reserve: the chip */}
+        {d.role === "performer" ? (
+          <Stack direction="row" sx={{ alignItems: "center", whiteSpace: "nowrap" }}>
+            <Typography variant="body2">{`${Math.round(d.points * 10) / 10} נק׳`}</Typography>
+            <ExpandMoreIcon fontSize="small" sx={{ color: "text.secondary", transform: open ? "rotate(180deg)" : undefined }} />
+          </Stack>
+        ) : (
+          <RoleChip d={d} />
+        )}
       </Stack>
       <Collapse in={open}>
         <Box sx={{ mt: 1, ps: 6.5 }}>
@@ -239,7 +247,6 @@ function DutyRow({ d, open, onToggle, onSwap, onAck, why }: { d: MyDuty; open: b
           <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mt: 0.5 }}>
             <Typography variant="caption" color="text.secondary">
               {d.cycle_name}
-              {d.role === "performer" ? ` · ${d.points.toFixed(1)} נק׳` : ""}
             </Typography>
             {onSwap && canAskSwap(d, Date.now()) && (
               <Button

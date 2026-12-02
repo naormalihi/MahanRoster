@@ -1,6 +1,5 @@
 import CycleIcon from "@mui/icons-material/EventAvailableOutlined";
 import FairIcon from "@mui/icons-material/BalanceOutlined";
-import RulesIcon from "@mui/icons-material/GppGoodOutlined";
 import { Box, Chip, Paper, Stack, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { IconSection } from "./IconBadge";
@@ -114,19 +113,5 @@ export function CycleScore({ m, profile }: { m: MyCycle; profile: MyProfile }) {
         )}
       </IconSection>
     </>
-  );
-}
-
-/** The rules that touch him (3.0), for "כרטיס אישי": the gap between duties, a holiday eve a year. */
-export function MyRules({ m }: { m: MyCycle }) {
-  return (
-    <IconSection title="כללים שחלים עליך" icon={<RulesIcon />} tone="primary">
-      {m.min_gap_days > 0 && <Line title="בין משימה למשימה" value={`לפחות ${m.min_gap_days} ימים`} />}
-      <Line
-        title="ערב חג"
-        sub={m.holiday_last ? `האחרון שלך: ${m.holiday_last.name ?? "חג"}, ${shortDay(m.holiday_last.day)}.${m.holiday_last.day.slice(0, 4)}` : "לא עשית בשנה האחרונה"}
-        value="פעם אחת בשנה"
-      />
-    </IconSection>
   );
 }
