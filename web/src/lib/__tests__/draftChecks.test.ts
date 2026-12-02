@@ -60,4 +60,15 @@ describe("draft checks", () => {
     expect(r.stats[0]).toMatchObject({ max: 3, mean: 0.8, heavy: [{ soldier_id: "A", weekends: 3 }] });
     expect(r.consecutive.map((c) => [c.first.k.id, c.second.k.id])).toEqual([["s1", "s2"]]);
   });
+
+  it("a week is counted on the wall clock – across the change to summer time too (2.96.3)", () => {
+    // summer time begins 26.3.2027: 24.3 08:00 to 31.3 08:00 is 167 real hours, yet 7 days
+    const ws = [
+      { id: "a", task_type_id: "wk", starts_at: "2027-03-17T08:00:00+02:00", ends_at: "2027-03-24T08:00:00+02:00" },
+      { id: "b", task_type_id: "wk", starts_at: "2027-03-31T08:00:00+03:00", ends_at: "2027-04-07T08:00:00+03:00" },
+    ];
+    const by2 = dutiesBySoldier([a("1", "a", "S", "reserve"), a("2", "b", "S", "reserve")], ws);
+    expect(closePairs(by2, () => 0, 7)).toEqual([]);
+    expect(closePairs(by2, () => 0, 8).map((p) => p.gapHours)).toEqual([168]);
+  });
 });

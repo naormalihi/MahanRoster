@@ -4335,3 +4335,21 @@ def test_take_the_runs_schedule_anyway(conn):
         with pytest.raises(psycopg.errors.RaiseException):
             conn.execute("select public.apply_job_alternative(%s)", (job,))
         raise psycopg.Rollback()
+
+
+def test_min_gap_on_the_wall_clock(conn):
+    # 2.96.3: a week after a duty, at the same hour, across the change to summer time – no conflict
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        conn.execute("update settings set value = '7' where key = 'min_gap_days'")
+        task = conn.execute("select id from task_types where is_active and not is_weekend_type order by code limit 1").fetchone()[0]
+        mk = lambda a, b: conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values (%s, %s, %s, %s) returning id",
+                                       (cycle, task, a, b)).fetchone()[0]
+        k1 = mk("2027-03-17 08:00 Asia/Jerusalem", "2027-03-24 08:00 Asia/Jerusalem")
+        k2 = mk("2027-03-31 08:00 Asia/Jerusalem", "2027-04-07 08:00 Asia/Jerusalem")
+        sid = conn.execute("select soldier_id from app.slot_candidates_for(%s, null) where cardinality(reasons) = 0 order by 1 limit 1", (k1,)).fetchone()[0]
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, points, normalized_points) "
+                     "select %s, id, gaf_id, 'reserve', 'draft', 'solver', 0, 0 from soldiers where id = %s", (k1, sid))
+        assert conn.execute("select conflicts from app.slot_candidates_for(%s, %s)", (k2, sid)).fetchone()[0] == []
+        raise psycopg.Rollback()
