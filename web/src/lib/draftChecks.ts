@@ -169,6 +169,20 @@ export function weekendChecks(ls: SoldierLoad[], bySoldier: Map<string, Duty[]>)
   return { stats: stats.sort((a, b) => b.heavy.length - a.heavy.length), consecutive };
 }
 
+/**
+ * The fewest anomalies any schedule of the cycle can have, from the last full run (2.99): the
+ * engine proved it can't do with fewer. What the draft has up to these is unavoidable.
+ */
+export interface AnomalyFloor {
+  proven: boolean;
+  balance_outliers: number;
+  count_off: number;
+  heavy_weekends: number;
+  consecutive_weekends: number;
+  /** why a soldier stays off his duty target, where it is plain */
+  reasons: Record<string, string>;
+}
+
 /** A holiday-eve duty of someone who did another eve in the year before it (2.97, from the server). */
 export interface HolidayRepeat {
   soldier_id: string;
