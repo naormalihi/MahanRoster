@@ -866,6 +866,7 @@ export function SoldiersPage() {
   const [nxt, setNxt] = useState<Ref | null>(null);
   // enters career inside the current or the next cycle
   const switchTag = (s: SoldierDetail) => {
+    if (s.with_career) return null; // an officer: measured with the קבע already (3.0.1)
     const sw = [cur?.cycle, nxt?.cycle].map((c) => (c ? careerSwitch(s.career_start_date, c.start_date, c.end_date) : null)).find(Boolean);
     return sw ? (
       <Chip size="small" variant="outlined" color="secondary" label={`עובר לקבע ${fmt(s.career_start_date)}`}

@@ -377,17 +377,18 @@ export class SupabaseApi implements Api {
       await this.sb
         .from("soldiers")
         .select(
-          "id, soldier_key, full_name, service_type, gender, enlistment_date, release_date, career_start_date, unit_join_date, range_valid_until, range_self_updated_at, parent_status, home_nightly, tash_level, phone, is_active, gaf:org_units!soldiers_gaf_id_fkey(name), rank:ranks!soldiers_computed_rank_id_fkey(name)",
+          "id, soldier_key, full_name, service_type, gender, enlistment_date, release_date, career_start_date, unit_join_date, range_valid_until, range_self_updated_at, parent_status, home_nightly, tash_level, phone, is_active, gaf:org_units!soldiers_gaf_id_fkey(name), rank:ranks!soldiers_computed_rank_id_fkey(name, balance_with_career)",
         ),
     ) as unknown as (Omit<ExistingSoldier, "gaf_name" | "rank_name"> & {
       gaf: { name: string };
-      rank: { name: string } | null;
+      rank: { name: string; balance_with_career: boolean } | null;
     })[];
     const full = rows.map(({ gaf, rank, ...s }) => ({
       ...s,
       tash_level: s.tash_level ?? 0,
       gaf_name: gaf.name,
       rank_name: rank?.name ?? "",
+      with_career: !!rank?.balance_with_career,
     }));
     // a gaf commander reads the details of his own gaf only; everyone else comes by name
     // (draft, board, potential), with no personal details
@@ -662,7 +663,8 @@ export class SupabaseApi implements Api {
   async soldierDetails(): Promise<SoldierDetail[]> {
     type Row = Omit<SoldierDetail, "gaf_name" | "rank_name" | "load_roles"> & {
       gaf: { name: string };
-      rank: { name: string } | null;
+      rank: { name: string; balance_with_career: boolean } | null;
+      appt: { balance_with_career: boolean } | null;
       soldier_load_roles: {
         load_role_id: string;
         valid_from: string;
@@ -678,15 +680,22 @@ export class SupabaseApi implements Api {
            career_start_date, range_valid_until, range_self_updated_at, is_shachar, shachar_start_date, parent_status, parent_override,
            parent_override_reason, parent_override_until, second_role_signed_at, is_active,
            home_nightly, home_nightly_override, home_nightly_override_reason, home_nightly_override_until, tash_level, unit_join_date, opening_score, service_switch_at, service_switch_score, service_switch_to, service_switch_drops_correction, phone, last_holiday_eve,
-           gaf:org_units!soldiers_gaf_id_fkey(name), rank:ranks!soldiers_computed_rank_id_fkey(name),
+           gaf:org_units!soldiers_gaf_id_fkey(name), rank:ranks!soldiers_computed_rank_id_fkey(name, balance_with_career),
+           appt:ranks!soldiers_appointment_rank_id_fkey(balance_with_career),
            soldier_load_roles(load_role_id, valid_from, valid_to, load_roles(name, factor))`,
         )
         .order("full_name"),
     ) as unknown as Row[];
-    return rows.map(({ gaf, rank, soldier_load_roles, ...s }) => ({
+    const today = new Date().toISOString().slice(0, 10);
+    return rows.map(({ gaf, rank, appt, soldier_load_roles, ...s }) => ({
       ...s,
       gaf_name: gaf.name,
       rank_name: rank?.name ?? "",
+      // an officer: the rank he holds (an appointment rank while it lasts) is measured with the קבע
+      with_career:
+        s.appointment_rank_id && appt && (!s.appointment_rank_until || s.appointment_rank_until >= today)
+          ? appt.balance_with_career
+          : !!rank?.balance_with_career,
       load_roles: soldier_load_roles.map((r) => ({
         load_role_id: r.load_role_id,
         valid_from: r.valid_from,

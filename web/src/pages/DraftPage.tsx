@@ -214,7 +214,7 @@ export function AssignDialog(props: { ctx: Ctx; slot: SlotRow; role: Role; curre
                           </Typography>
                           {c.in_slot && <Chip size="small" label={`כבר ${ROLE_LABEL[c.in_slot]}`} />}
                           {newcomer && <Chip size="small" color="info" variant="outlined" label="חדש ביחידה" />}
-                          {s?.career_start_date && careerSwitch(s.career_start_date, ctx.cycle.start_date, ctx.cycle.end_date) && (
+                          {s?.career_start_date && !s.with_career && careerSwitch(s.career_start_date, ctx.cycle.start_date, ctx.cycle.end_date) && (
                             <Chip size="small" color="secondary" variant="outlined" label={`עובר לקבע ${s.career_start_date.slice(8, 10)}/${s.career_start_date.slice(5, 7)}`} />
                           )}
                           {priority.has(c.soldier_id) && <Chip size="small" color="success" variant="outlined" label="עדיפות – זכאי" />}

@@ -21,6 +21,8 @@ export interface SoldierDetail {
   enlistment_date: string | null;
   release_date: string | null;
   career_start_date: string | null;
+  /** an officer (3.0.1): measured with the קבע all along – entering קבע splits nothing for him */
+  with_career?: boolean;
   range_valid_until: string | null;
   /** the employee updated their own range validity (cleared when anyone else changes it) */
   range_self_updated_at?: string | null;
