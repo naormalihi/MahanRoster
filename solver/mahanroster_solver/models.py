@@ -338,6 +338,11 @@ class Problem:
     # Soldiers taken off a duty (removed with a reason, replaced by an activated reserve, released
     # by an exemption): not proposed for that duty again.
     excluded: list[SlotExclusion] = field(default_factory=list)
+    # Annual tasks (3.1, אמ״ת/הגנ״ש): the slots of a task marked "once a year", and each soldier's
+    # last one before this run (the date entered for before the system, or any cycle's – the draft's
+    # too). Not twice within a year unless no one else fits; whoever did one longest ago first.
+    annual_slots: list[str] = field(default_factory=list)
+    annual_last: dict[str, date] = field(default_factory=dict)
 
     def eve_days(self) -> set[date]:
         """The days the "one holiday a year" fairness looks at."""

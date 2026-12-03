@@ -50,7 +50,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDaysIso } from "../lib/cycles";
 import { useNavigate, Link as RouterLink, useSearchParams } from "react-router-dom";
-import type { NamedRef, ScoreCorrection } from "../lib/api";
+import type { AnnualLast, NamedRef, ScoreCorrection } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { isStaff } from "../lib/api";
 import { accountLabel, type SoldierAccount } from "../lib/me";
@@ -245,6 +245,8 @@ function EditDialog(props: {
   score?: { cycleId: string; cycleName: string; now: number; corrections: ScoreCorrection[]; onChanged: () => void };
   /** "צפייה כעובד": see the app as this employee (staff; a gaf commander – his own people) */
   onViewAs?: () => void;
+  /** annual tasks (3.1): their names ("אמ״ת/הגנ״ש"), and his last one in the system */
+  annual?: { label: string; last?: AnnualLast };
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -289,6 +291,7 @@ function EditDialog(props: {
     phone: s.phone ?? null,
     unit_join_date: s.unit_join_date ?? null,
     last_holiday_eve: s.last_holiday_eve ?? null,
+    last_annual_task: s.last_annual_task ?? null,
     is_active: s.is_active,
   });
   const [phoneText, setPhoneText] = useState(formatPhone(s.phone));
@@ -419,6 +422,28 @@ function EditDialog(props: {
               helperText="למשימות שבוצעו לפני המערכת. שנה מהתאריך הוא לא יקבל ערב חג נוסף, אלא אם אין ברירה. מה שבוצע במערכת נספר לבד"
             />
           </Box>
+          {props.annual && (
+            <>
+              <Divider />
+              <Box>
+                <Typography variant="h3" gutterBottom>
+                  {props.annual.label} – ביצוע אחרון
+                </Typography>
+                <DateField
+                  label="ביצע בתאריך"
+                  value={p.last_annual_task}
+                  onChange={(v) => set("last_annual_task", v)}
+                  helperText="למה שבוצע לפני המערכת. מה שמשובץ במערכת נספר לבד – גם בטיוטה. שנה מהתאריך לא יקבל משימה שנתית נוספת, אלא אם אין מתאים אחר"
+                />
+                {props.annual.last && props.annual.last.last_day !== p.last_annual_task && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    במערכת: {props.annual.last.last_task} {fmt(props.annual.last.last_day)}
+                    {props.annual.last.draft ? " (טיוטה)" : ""} · פעמים בשנה האחרונה: {props.annual.last.in_year}
+                  </Typography>
+                )}
+              </Box>
+            </>
+          )}
           <Divider />
           <Box>
             <Typography variant="h3" gutterBottom>
@@ -974,6 +999,22 @@ export function SoldiersPage() {
       .then((l) => setHolidayDuty(new Map(l.map((h) => [h.soldier_id, h]))))
       .catch(() => setHolidayDuty(new Map()));
   }, [api]);
+  // annual tasks (3.1): their names, and each one's last – a draft's too
+  const [annual, setAnnual] = useState<Map<string, AnnualLast>>(new Map());
+  const [annualLabel, setAnnualLabel] = useState<string | null>(null);
+  useEffect(() => {
+    api!
+      .annualSummary()
+      .then((l) => setAnnual(new Map(l.map((a) => [a.soldier_id, a]))))
+      .catch(() => setAnnual(new Map()));
+    api!
+      .taskTypes()
+      .then((ts) => {
+        const names = ts.filter((t) => t.is_annual).map((t) => t.name);
+        setAnnualLabel(names.length ? names.join("/") : null);
+      })
+      .catch(() => setAnnualLabel(null));
+  }, [api]);
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(
     null,
   );
@@ -1106,6 +1147,9 @@ export function SoldiersPage() {
       by: (s) => holidayDuty.get(s.id)?.day ?? "",
       first: "desc",
     },
+    ...(annualLabel
+      ? [{ label: `${annualLabel} בשנה האחרונה`, key: "annual", by: (s: SoldierDetail) => annual.get(s.id)?.last_day ?? "", first: "desc" as const }]
+      : []),
     { label: "מטווח", key: "range", by: (s) => s.range_valid_until ?? "" },
     {
       label: "הורה",
@@ -1642,6 +1686,7 @@ export function SoldiersPage() {
                       {n ? ` (${n.opening ? (n.duties ? `פתיחה + ${n.duties} משימות` : "פתיחה") : `${n.duties} משימות`}${n.correction ? ` · ✎ ${signed(n.correction)}` : ""})` : ""}
                       {nextScore(s) ? ` · הבא ${nextScore(s)!.points.toFixed(1)}` : ""}
                       {h ? ` · ${h.day <= today ? "ביצע" : "משובץ"} ערב חג` : ""}
+                      {annualLabel && annual.get(s.id) ? ` · ${annual.get(s.id)!.last_task} ${fmt(annual.get(s.id)!.last_day)}${annual.get(s.id)!.draft ? " (טיוטה)" : ""}` : ""}
                     </>,
                     (
                       <Stack direction="row" sx={{ gap: 0.5, flexWrap: "wrap", mt: 0.25 }} component="span">
@@ -1911,6 +1956,24 @@ export function SoldiersPage() {
                             );
                           })()}
                       </TableCell>
+                      {annualLabel && (
+                        <TableCell sx={{ whiteSpace: "nowrap" }}>
+                          {annual.has(s.id) ? (
+                            <Tooltip title={annual.get(s.id)!.last_task}>
+                              <span>
+                                {fmt(annual.get(s.id)!.last_day)}
+                                {annual.get(s.id)!.draft && (
+                                  <Typography component="span" variant="caption" color="text.secondary">
+                                    {" "}· טיוטה
+                                  </Typography>
+                                )}
+                              </span>
+                            </Tooltip>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell>
                         <RangeChip until={s.range_valid_until} />
                         {s.range_self_updated_at && (
@@ -2030,6 +2093,7 @@ export function SoldiersPage() {
           loadRoles={loadRoles}
           mode={staffUser ? "full" : manages(editing) ? "admin" : "view"}
           onViewAs={manages(editing) ? () => void viewAs(editing.id) : undefined}
+          annual={annualLabel ? { label: annualLabel, last: annual.get(editing.id) } : undefined}
           score={
             staffUser && (cur ?? nxt)
               ? {

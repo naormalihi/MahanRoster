@@ -54,6 +54,8 @@ export interface SoldierDetail {
   is_active: boolean;
   /** ערב חג done before the system, entered by hand – counts for a year from its date (2.81) */
   last_holiday_eve?: string | null;
+  /** an annual task (אמ״ת/הגנ״ש) done before the system, entered by hand (3.1) */
+  last_annual_task?: string | null;
   load_roles: SoldierLoadRole[];
 }
 
@@ -78,6 +80,7 @@ export type SoldierPatch = Partial<
     | "phone"
     | "unit_join_date"
     | "last_holiday_eve"
+    | "last_annual_task"
     | "is_active"
   >
 >;
