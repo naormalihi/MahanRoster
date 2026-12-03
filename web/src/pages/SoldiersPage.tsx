@@ -104,21 +104,11 @@ const stick = (offset: number) => ({ position: "sticky" as const, insetInlineSta
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}`;
 
 /** "ניקוד": the current score, its hand corrections (with who and why), and a new one – saved at once. */
-function ScoreSection({
-  soldierId,
-  score,
-  officer,
-}: {
-  soldierId: string;
-  score: NonNullable<Parameters<typeof EditDialog>[0]["score"]>;
-  /** an officer: may be marked "the opening score is from חובה" (3.0.3) */
-  officer?: { marked: boolean };
-}) {
+function ScoreSection({ soldierId, score }: { soldierId: string; score: NonNullable<Parameters<typeof EditDialog>[0]["score"]> }) {
   const { api } = useAuth();
   const [form, setForm] = useState<{ how: "total" | "delta"; value: string; reason: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [marked, setMarked] = useState(!!officer?.marked);
   const v = form ? Number(form.value.replace(",", ".")) : NaN;
   const delta = form && form.value.trim() !== "" && Number.isFinite(v) ? Math.round((form.how === "total" ? v - score.now : v) * 100) / 100 : null;
 
@@ -203,31 +193,6 @@ function ScoreSection({
           </Typography>
         </Stack>
       )}
-      {officer && (
-        <>
-          <FormControlLabel
-            sx={{ mt: 1 }}
-            control={
-              <Checkbox
-                checked={marked}
-                disabled={busy}
-                onChange={(e) => {
-                  const on = e.target.checked;
-                  void run(async () => {
-                    await api!.updateSoldiers([soldierId], { opening_on_mandatory_scale: on });
-                    setMarked(on);
-                  });
-                }}
-              />
-            }
-            label="ניקוד הפתיחה מלפני הקצונה (סולם החובה)"
-          />
-          <Typography variant="caption" color="text.secondary" component="div">
-            קצין שנטען עם ניקוד מתקופת חובה 1–4 (למשל לפני קורס קצינים): במחזור הראשון הניקוד מוחלף בממוצע הקבע. בלי סימון – ניקוד של
-            קצין נשמר. מתעדכן ב"חישוב מחדש" בפוטנציאל או בהרצת שיבוץ.
-          </Typography>
-        </>
-      )}
       {!form && error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
     </Box>
   );
@@ -306,8 +271,7 @@ function EditDialog(props: {
       setBusy(false);
     }
   }
-  // the score section saves its own mark at once (3.0.3) – not part of this form
-  const [p, setP] = useState<Required<Omit<SoldierPatch, "opening_on_mandatory_scale">>>({
+  const [p, setP] = useState<Required<SoldierPatch>>({
     range_valid_until: s.range_valid_until,
     appointment_rank_id: s.appointment_rank_id,
     appointment_rank_until: s.appointment_rank_until,
@@ -590,13 +554,7 @@ function EditDialog(props: {
           <Divider />
           </>
           )}
-          {props.score && (
-            <ScoreSection
-              soldierId={s.id}
-              score={props.score}
-              officer={s.with_career ? { marked: !!s.opening_on_mandatory_scale } : undefined}
-            />
-          )}
+          {props.score && <ScoreSection soldierId={s.id} score={props.score} />}
           <Box>
             <Stack direction="row" sx={{ alignItems: "center", mb: 1 }}>
               <Typography variant="h3" sx={{ flex: 1 }}>

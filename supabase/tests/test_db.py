@@ -4155,22 +4155,11 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
         mand = [r[0] for r in conn.execute("select id from task_types where service_restriction = 'mandatory'")]
         elig = conn.execute("select app.eligible_task_types(%s, %s)", (sol, start)).fetchone()[0]
         assert mand and not set(mand) & set(elig)
-        # 3.0.1/3.0.3: an officer's opening score is on the קבע's scale already – kept, no switch to the average
+        # 3.0.1: an officer's opening score is on the קבע's scale already – kept, no switch to the average
         assert conn.execute("select service_switch_at from soldiers where id = %s", (sol,)).fetchone()[0] is None
         base = conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
                             (cycle, sol)).fetchone()[0]
         assert base >= 300
-        # 3.0.3: marked "the opening score is from חובה" (before he was an officer) – the קבע average
-        conn.execute("update soldiers set opening_on_mandatory_scale = true where id = %s", (sol,))
-        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
-        assert conn.execute("select service_switch_at = %s and service_switch_to = 'career' and service_switch_drops_correction "
-                            "from soldiers where id = %s", (start, sol)).fetchone()[0]
-        base = conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
-                            (cycle, sol)).fetchone()[0]
-        assert base < 300
-        conn.execute("update soldiers set opening_on_mandatory_scale = false where id = %s", (sol,))
-        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
-        assert conn.execute("select service_switch_at from soldiers where id = %s", (sol,)).fetchone()[0] is None
         # a מוביל (officer) in חובה too
         sol2 = conn.execute("select id from soldiers where service_type = 'mandatory' and career_start_date is null and is_active "
                             "and id <> %s order by full_name limit 1", (sol,)).fetchone()[0]
