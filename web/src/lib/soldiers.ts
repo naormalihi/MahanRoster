@@ -51,6 +51,8 @@ export interface SoldierDetail {
   service_switch_to?: string | null;
   /** the first cycle: the average replaced the opening score given for it */
   service_switch_drops_correction?: boolean;
+  /** an officer loaded with a score from before he was one (חובה 1–4): first cycle – the קבע's average (3.0.3) */
+  opening_on_mandatory_scale?: boolean;
   is_active: boolean;
   /** ערב חג done before the system, entered by hand – counts for a year from its date (2.81) */
   last_holiday_eve?: string | null;
@@ -78,6 +80,7 @@ export type SoldierPatch = Partial<
     | "phone"
     | "unit_join_date"
     | "last_holiday_eve"
+    | "opening_on_mandatory_scale"
     | "is_active"
   >
 >;
