@@ -847,7 +847,8 @@ export function SoldiersPage() {
     const last = addDaysIso(s.unit_join_date, graceDays - 1);
     return last >= todayIso() ? last : null;
   };
-  const [rank, setRank] = useState("");
+  // several ranks at once (3.1.2): none chosen – all
+  const [ranksPicked, setRanksPicked] = useState<string[]>([]);
   const [relief, setRelief] = useState(""); // "" all · "any" · "none" · a load role id
   // exemptions from today on (approved and pending), shown like the relief roles
   const [exemptions, setExemptions] = useState<Exemption[]>([]);
@@ -858,7 +859,7 @@ export function SoldiersPage() {
   const narrow = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const activeFilters = [gaf, rank, relief, exFilter, service, range].filter(Boolean).length;
+  const activeFilters = [gaf, ranksPicked.length ? "r" : "", relief, exFilter, service, range].filter(Boolean).length;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<SoldierDetail | null>(null);
   // "?edit=<id>" (from "הוספת טלפון" elsewhere): open that soldier's card once the list is in
@@ -1106,9 +1107,9 @@ export function SoldiersPage() {
       (!dashSet || dashSet.ids.has(s.id)) &&
       (!gaf || s.gaf_name === gaf) &&
       (!service || effectiveService(s) === service) &&
-      (!rank ||
-        s.rank_name === rank ||
-        (appointedNow(s) && rankName.get(s.appointment_rank_id!) === rank)) &&
+      (!ranksPicked.length ||
+        ranksPicked.includes(s.rank_name) ||
+        (appointedNow(s) && ranksPicked.includes(rankName.get(s.appointment_rank_id!) ?? ""))) &&
       exMatch(s.id) &&
       (!relief ||
         (relief === "any"
@@ -1410,12 +1411,27 @@ export function SoldiersPage() {
           <TextField
             select
             label="דרגה"
-            value={rank}
-            onChange={(e) => setRank(e.target.value)}
+            value={ranksPicked}
+            onChange={(e) => {
+              const v = e.target.value as unknown as string[];
+              setRanksPicked(v.includes("") ? [] : v);
+            }}
+            slotProps={{
+              inputLabel: { shrink: true },
+              select: {
+                multiple: true,
+                displayEmpty: true,
+                renderValue: (v) => {
+                  const l = v as string[];
+                  return !l.length ? "כל הדרגות" : l.length <= 2 ? l.join(", ") : `${l[0]} ועוד ${l.length - 1}`;
+                },
+              },
+            }}
           >
             <MenuItem value="">כל הדרגות</MenuItem>
             {rankOptions.map((r) => (
               <MenuItem key={r} value={r}>
+                <Checkbox size="small" checked={ranksPicked.includes(r)} sx={{ p: 0.5, me: 1 }} />
                 {r}
               </MenuItem>
             ))}

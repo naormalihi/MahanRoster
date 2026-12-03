@@ -4472,3 +4472,32 @@ def test_annual_tasks(conn):
         summ = conn.execute("select last_day, draft, in_year from public.annual_summary() where soldier_id = %s", (sid,)).fetchall()
         assert summ and summ[0][1] is True and summ[0][2] >= 1
         raise psycopg.Rollback()
+
+
+def test_holiday_eve_in_a_draft_counts(conn):
+    """3.1.2: a holiday eve a draft gives someone counts for the history, as a published one does."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        start, end = conn.execute("select start_date, end_date from cycles where id = %s", (cycle,)).fetchone()
+        # a draft cycle (an earlier test may have published it – rolled back at the end)
+        conn.execute("update cycles set status = 'slots' where id = %s", (cycle,))
+        eve = conn.execute("select day from calendar_days where day between %s and %s and app.is_holiday_eve(day) order by day limit 1",
+                           (start, end)).fetchone()
+        if eve is None:
+            eve = (start + timedelta(days=3),)
+            conn.execute("insert into calendar_days (day, day_type, holiday, holiday_kind) values (%s, 'holiday_eve', 'pesach', 'eve') "
+                         "on conflict (day) do update set day_type = 'holiday_eve', holiday = 'pesach', holiday_kind = 'eve'", (eve[0],))
+        day = eve[0]
+        t = conn.execute("select id from task_types where is_active order by code limit 1").fetchone()[0]
+        k = conn.execute("""insert into slots (cycle_id, task_type_id, starts_at, ends_at)
+                            values (%s, %s, (%s::timestamp + interval '10 hours') at time zone 'Asia/Jerusalem',
+                                    (%s::timestamp + interval '14 hours') at time zone 'Asia/Jerusalem') returning id""",
+                         (cycle, t, day, day)).fetchone()[0]
+        sid = conn.execute("select id from soldiers where is_active order by full_name limit 1").fetchone()[0]
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, points, normalized_points) "
+                     "select %s, id, gaf_id, 'performer', 'draft', 1, 1 from soldiers where id = %s", (k, sid))
+        assert conn.execute("select app.is_holiday_eve(%s)", (day,)).fetchone()[0]
+        got = conn.execute("select count(*) from app.holiday_duties(%s, %s) where soldier_id = %s and day = %s",
+                           (day, day, sid, day)).fetchone()[0]
+        assert got == 1
+        raise psycopg.Rollback()
