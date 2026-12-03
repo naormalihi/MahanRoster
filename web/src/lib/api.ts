@@ -239,6 +239,27 @@ export interface ApplyResult {
   gafimCreated: number;
 }
 
+/** Each one's annual tasks in the year back and on (3.1): the last – a draft's too – and how many. */
+export interface AnnualLast {
+  soldier_id: string;
+  last_day: string;
+  last_task: string;
+  draft: boolean;
+  in_year: number;
+}
+
+/** An annual task to one who did one within the year before it (3.1, the board's check). */
+export interface AnnualRepeat {
+  soldier_id: string;
+  slot_id: string;
+  day: string;
+  task_name: string;
+  prev_day: string;
+  prev_task: string;
+  /** no one else fitted: the only way to staff it */
+  no_other: boolean;
+}
+
 export interface HolidayDuty {
   soldier_id: string;
   day: string;
@@ -486,6 +507,9 @@ export interface Api {
   snapshotSoldiers(cycleId: string): Promise<SnapshotSoldier[]>;
   /** The last duty on a holiday (or its eve) per soldier since a date, in published cycles. */
   recentHolidayDuties(sinceIso: string): Promise<HolidayDuty[]>;
+  /** annual tasks (3.1): each one's last, for personnel; a cycle's repeats, for the board */
+  annualSummary(): Promise<AnnualLast[]>;
+  draftAnnualRepeats(cycleId: string): Promise<AnnualRepeat[]>;
   setPotentialOverride(
     cycleId: string,
     soldierId: string,

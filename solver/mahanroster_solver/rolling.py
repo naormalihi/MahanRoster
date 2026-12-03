@@ -116,6 +116,9 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
     # a holiday eve taken in an earlier month counts as "in the past year" for the later ones (2.98)
     eves = problem.eve_days()
     had_eve = {s.id for s in problem.soldiers if s.recent_holiday}
+    # an annual task taken in an earlier month is his last one for the later months (3.1)
+    annual_set = set(problem.annual_slots)
+    annual_last = dict(problem.annual_last)
     unfilled, warnings, statuses = [], [], []
     diagnoses: list = []
     credit_days: dict[str, int] = defaultdict(int)
@@ -137,6 +140,7 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
                 for s in problem.soldiers
             ],
             slots=slots,
+            annual_last=dict(annual_last),
             fixed=[f for f in problem.fixed if f.slot_id in ids],
             busy=list(problem.busy) + [b for b in carried if b.ends_at > window_start],
             settings=replace(problem.settings, time_limit_seconds=per_window_time),
@@ -195,6 +199,9 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
             carried.append(Absence(a.soldier_id, k.starts_at, k.ends_at + rest))
             if not k.is_penalty and is_holiday_slot(k, eves):
                 had_eve.add(a.soldier_id)
+            if a.role == ROLE_PERFORMER and k.id in annual_set:
+                day = k.starts_at.date()
+                annual_last[a.soldier_id] = max(annual_last.get(a.soldier_id, day), day)
 
     if on_progress:
         on_progress(len(groups), len(groups), staffed, total_slots, "polishing")
@@ -283,6 +290,17 @@ def _unevenness(score: dict[str, float]) -> tuple[float, float]:
     return round(max(v), 2), round(sum(abs(x - m) for x in v), 2)
 
 
+def _annual_last(problem: Problem, slots, chosen) -> dict:
+    """Each one's last annual task: before the run, or among these duties (3.1)."""
+    out = dict(problem.annual_last)
+    annual = set(problem.annual_slots)
+    for sid, kid, role in chosen:
+        if role == ROLE_PERFORMER and kid in annual:
+            day = slots[kid].starts_at.date()
+            out[sid] = max(out.get(sid, day), day)
+    return out
+
+
 def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float], budget: float, log: bool = False,
            targets: dict[str, float] | None = None, goals: dict[str, float] | None = None,
            t_shares: dict[str, dict[str, float]] | None = None):
@@ -293,6 +311,7 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
     Returns the (possibly) improved schedule and how many pools were improved. targets: each
     soldier's duty-count target (2.87) – a polished schedule may not spread the counts more.
     """
+    annual_set = set(problem.annual_slots)
     targets = targets or {}
     goals = goals or {}
     t_shares = t_shares or {}
@@ -380,6 +399,8 @@ def polish(problem: Problem, chosen: list[tuple[str, str, str]], credit_pts: dic
             ],
             fixed=[f for f in problem.fixed if f.slot_id in own],
             busy=busy,
+            # his annual task outside these slots is his last one here (3.1)
+            annual_last=_annual_last(problem, slots, [c for c in chosen if c[1] not in own]),
             settings=replace(problem.settings, time_limit_seconds=min(left, max(5.0, budget / 4))),
         )
         hint = {c for c in chosen if c[1] in own}
@@ -433,6 +454,7 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
     either soldier's duty count further outside ±1 of his target (2.87), leave the giver with none of
     a task type due to him, or put the duty within half his ideal gap of another of the taker's (2.88).
     """
+    annual_set = set(problem.annual_slots)
     targets = targets or {}
     goals = goals or {}
     t_shares = t_shares or {}
@@ -510,7 +532,7 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
                 if (h, kid, ROLE_PERFORMER) in fixed or (h, ROLE_PERFORMER) not in holders[kid]:
                     continue
                 k = slots[kid]
-                if k.is_penalty or k.prefer_home_nightly:
+                if k.is_penalty or k.prefer_home_nightly or kid in annual_set:  # an annual task stays (3.1)
                     continue
                 for l in low:
                     if l == h or score[l] >= score[h] or (l, kid) not in prep.pts or kid in held[l]:
@@ -583,6 +605,7 @@ def diversify(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit
     Published, manual and penalty duties, holiday duties and ת"ש 7 slots stay where they are.
     Returns the schedule and how many swaps were made.
     """
+    annual_set = set(problem.annual_slots)
     from .eligibility import base_nights, is_holiday_slot, max_base_nights, nights_by_week
 
     w = problem.settings.weights
@@ -651,7 +674,8 @@ def diversify(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit
 
     def movable(sid, kid) -> bool:
         k = slots[kid]
-        return (sid, kid) not in fixed and not k.is_penalty and not k.prefer_home_nightly and not is_holiday_slot(k, eves)
+        return (sid, kid) not in fixed and not k.is_penalty and not k.prefer_home_nightly and not is_holiday_slot(k, eves) \
+            and kid not in annual_set  # an annual task stays where the model put it (3.1)
 
     def spread(sid, kids) -> float:
         return _spread_cost(problem, w, goals.get(sid, 0.0), t_shares.get(sid, {}), [j for j in kids if not slots[j].is_penalty], slots)

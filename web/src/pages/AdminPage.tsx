@@ -488,6 +488,19 @@ export function TaskDialog(props: {
               }
             />
             <FormControlLabel
+              control={<Switch checked={!!t.is_annual} onChange={(e) => set("is_annual", e.target.checked)} />}
+              label={
+                <span>
+                  משימה שנתית – פעם בשנה לכל עובד
+                  <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                    המנוע משבץ קודם את מי שעשה משימה שנתית לפני הכי הרבה זמן (או אף פעם), ולא משבץ פעמיים בתוך 12 חודשים – אלא
+                    אם אין אף מתאים אחר, ואז הלוח מסמן באדום. כל המשימות השנתיות חולקות תור אחד. בכרטיס העובד – "ביצוע אחרון"
+                    להיסטוריה שלפני המערכת.
+                  </Typography>
+                </span>
+              }
+            />
+            <FormControlLabel
               control={<Switch checked={t.qualifying_duty} onChange={(e) => set("qualifying_duty", e.target.checked)} />}
               label="משימה מזכה (פתוחה גם למשרתי הורה ולבעלי פטור מזכה)"
             />
@@ -576,6 +589,7 @@ function CatalogTab() {
     <>
       {t.is_weekend_type && <Chip size="small" label="שבת" />}
       {t.includes_holidays && <Chip size="small" label="כולל חג" />}
+      {t.is_annual && <Chip size="small" color="primary" variant="outlined" label="שנתית" />}
       {t.qualifying_duty && <Chip size="small" color="primary" variant="outlined" label="מזכה" />}
       {t.requires_weapon && <Chip size="small" variant="outlined" label="נשק" />}
       {t.second_role_allowed && <Chip size="small" variant="outlined" label="גם תפקיד שני" />}

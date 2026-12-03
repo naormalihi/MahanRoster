@@ -23,7 +23,7 @@ import type { MyDuty, UnackedDuty } from "../lib/me";
 import type { MySwap, SwapLogRow, SwapOptions } from "../lib/swaps";
 import type { NaatBoard, NaatInput, NaatRow } from "../lib/naat";
 import { addMonths, monthStart, rotaDays, rotaGaf, type FrameRota, type FrameRotaInput, type FrameRotaMonth, type MyFrameRota } from "../lib/frameRota";
-import type { Api, ApplyResult, BoardRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson, SpecDocument } from "../lib/api";
+import type { AnnualLast, AnnualRepeat, Api, ApplyResult, BoardRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson, SpecDocument } from "../lib/api";
 import { DAY_TYPE_LABEL, HOLIDAY_KIND_NAME, HOLIDAY_NAME, israeliHolidays, type HolidayKey, type HolidayKind, type CalendarDay, type DayTypeRef, type Population, type ScoreMultiplier, type ScoreMultiplierInput, type ScoringSettings, type TaskType, type TaskTypeInput } from "../lib/catalog";
 import {
   absenceSpan,
@@ -104,13 +104,13 @@ const tt = (code: string, name: string, cat: number, weight: number, o: Partial<
 }) as TaskType;
 // the unit's duty catalog (names, weights and what a weight covers) – a catalog, not personal data
 const DEMO_TASKS: TaskType[] = [
-  tt("hagnash", "הגנ\"ש", 0, 9, { includes_holidays: true, is_weekend_type: true, allowed_rank_ids: ["r4", "r5", "r6", "r7", "r8", "r9"], requires_weapon: true, color: "#2f7d5b" }),
+  tt("hagnash", "הגנ\"ש", 0, 9, { is_annual: true, includes_holidays: true, is_weekend_type: true, allowed_rank_ids: ["r4", "r5", "r6", "r7", "r8", "r9"], requires_weapon: true, color: "#2f7d5b" }),
   tt("katzin_toran", "קצין תורן", 1, 1, { allowed_rank_ids: ["r7", "r8", "r9"], color: "#3b6ea8" }),
   tt("katzin_toran_shabbat", "קצין הגנ\"ק", 1, 2.6, { allowed_rank_ids: ["r7", "r8", "r9"], is_weekend_type: true, color: "#3b6ea8" }),
   tt("mamlachat_yom", "ממלכת יום", 3, 1, { qualifying_duty: true, shachar_compatible: true, default_end_time: "17:00", color: "#6a7ab0" }),
   tt("shmirot_chova", "שמירות חובה", 4, 1, { service_restriction: "mandatory", allowed_rank_ids: ["r0", "r1", "r2", "r3"], requires_weapon: true, min_rest_hours: 24, default_start_time: "13:00", default_end_time: "13:00", color: "#9a6a1f" }),
   tt("mefaked_shaar", "מפקד שער | ש.ג קבע", 2, 2.6, { allowed_rank_ids: ["r4", "r5", "r6", "r7", "r8", "r9"], requires_weapon: true, color: "#9a6a1f" }),
-  tt("mesimot_chayliyot", "אמ\"ת", 5, 13, { includes_holidays: true, is_weekend_type: true, allowed_rank_ids: ["r7", "r8", "r9", "r10"], requires_weapon: true, min_rest_hours: 24, default_start_time: "10:00", default_end_time: "10:00", color: "#7a3e9d" }),
+  tt("mesimot_chayliyot", "אמ\"ת", 5, 13, { is_annual: true, includes_holidays: true, is_weekend_type: true, allowed_rank_ids: ["r7", "r8", "r9", "r10"], requires_weapon: true, min_rest_hours: 24, default_start_time: "10:00", default_end_time: "10:00", color: "#7a3e9d" }),
   tt("rasar", "רס\"ר", 6, 7, { service_restriction: "mandatory", allowed_rank_ids: ["r0", "r1", "r2", "r3"], default_end_time: "17:00", color: "#a04f5e" }),
   tt("rasar_tash", "רס\"ר הקלת ת\"ש", 6, 5, { service_restriction: "mandatory", allowed_rank_ids: ["r0", "r1", "r2", "r3"], tash_rule: "home", color: "#a04f5e" }),
   tt("mitbach", "מטבח", 8, 4, { color: "#b0603a" }),
@@ -1133,6 +1133,19 @@ export class DemoApi implements Api {
         out.push({ day: d, category_id: cat.id, available: Math.max(0, base - ((k * 7 + cat.id.length) % 5) - (k > 20 && k < 34 ? 3 : 0)) });
       }
     return out;
+  }
+
+  async annualSummary(): Promise<AnnualLast[]> {
+    // two of the demo's people: one done, one only in a draft (3.1)
+    const [a, b] = await this.soldierDetails();
+    return [
+      { soldier_id: a.id, last_day: "2026-05-14", last_task: "אמ\"ת", draft: false, in_year: 1 },
+      { soldier_id: b.id, last_day: "2027-04-20", last_task: "הגנ\"ש", draft: true, in_year: 1 },
+    ];
+  }
+
+  async draftAnnualRepeats(_cycleId: string): Promise<AnnualRepeat[]> {
+    return [];
   }
 
   async recentHolidayDuties(sinceIso: string) {

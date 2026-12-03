@@ -27,6 +27,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
 import { slotName, type SlotRow } from "../lib/baseSchedule";
+import type { AnnualRepeat } from "../lib/api";
 import type { TaskType } from "../lib/catalog";
 import { TZ } from "../lib/dates";
 import { ROLE_LABEL, type DraftAssignment, type Role, type SoldierLoad } from "../lib/draft";
@@ -47,7 +48,7 @@ import { reasonText } from "../lib/potential";
 import { poolName } from "../lib/schedule";
 
 export type Tone = "error" | "warning" | "success" | "secondary" | "default";
-type Open = "gap" | "count" | "weekend" | "invalid" | "eve" | null;
+type Open = "gap" | "count" | "weekend" | "invalid" | "eve" | "annual" | null;
 
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
 const day = (iso: string) => dm.format(new Date(iso)).replace("/", ".");
@@ -76,6 +77,8 @@ export function useDraftChecks(p: {
   const weekends = useMemo(() => weekendChecks(p.ls, by), [p.ls, by]);
   const [invalid, setInvalid] = useState<InvalidAssignment[] | null>(null);
   const [eves, setEves] = useState<HolidayRepeat[] | null>(null);
+  // an annual task within the year of the last one (3.1)
+  const [annual, setAnnual] = useState<AnnualRepeat[] | null>(null);
   // the fewest anomalies possible, as the last run proved (2.99)
   const [floor, setFloor] = useState<AnomalyFloor | null>(null);
   useEffect(() => {
@@ -91,6 +94,7 @@ export function useDraftChecks(p: {
   useEffect(() => {
     if (!p.assignments.length) {
       setEves([]);
+      setAnnual([]);
       return setInvalid([]);
     }
     let on = true;
@@ -103,6 +107,10 @@ export function useDraftChecks(p: {
         (r) => on && setEves(r),
         () => on && setEves([]),
       );
+      api!.draftAnnualRepeats(p.cycleId).then(
+        (r) => on && setAnnual(r),
+        () => on && setAnnual([]),
+      );
     }, 500);
     return () => {
       on = false;
@@ -113,7 +121,8 @@ export function useDraftChecks(p: {
   const heavy = weekends.stats.reduce((n, s) => n + s.heavy.length, 0);
   /** what must be fixed before publishing (red) */
   // a holiday eve once a year is a hard rule (2.98): red like the gap
-  const blocking = ready ? close.length + (invalid?.length ?? 0) + (eves?.length ?? 0) : 0;
+  // an annual task twice a year (3.1): red too – also when no one else fitted, so it is seen
+  const blocking = ready ? close.length + (invalid?.length ?? 0) + (eves?.length ?? 0) + (annual?.length ?? 0) : 0;
   const eveSoldiers = new Set((eves ?? []).map((e) => e.soldier_id)).size;
   // anomalies no schedule can avoid: no more than the proven floor – grey, not amber (2.99)
   const proven = floor?.proven ? floor : null;
@@ -123,7 +132,7 @@ export function useDraftChecks(p: {
     heavy + weekends.consecutive.length > 0 &&
     heavy <= proven.heavy_weekends &&
     weekends.consecutive.length <= proven.consecutive_weekends;
-  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, blocking, ready, floor: proven, countJustified, wkJustified };
+  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, annual, blocking, ready, floor: proven, countJustified, wkJustified };
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
@@ -263,7 +272,7 @@ export function DraftChecksBoard(p: {
 
   const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
-  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) : 0;
+  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) + (c.annual?.length ?? 0) : 0;
   const amber = [c.countOff && !c.countJustified, wkCount && !c.wkJustified].filter(Boolean).length;
   const summary: { tone: Tone; text: string } = !c.ready
     ? { tone: "default", text: "בודק…" }
@@ -306,6 +315,12 @@ export function DraftChecksBoard(p: {
             title="ערב חג שוב"
             value={c.eves === null || !c.ready ? "בודק…" : c.eveSoldiers ? `${c.eveSoldiers} עובדים` : "✓ אין"}
             onClick={c.ready && c.eves?.length ? () => setOpen("eve") : undefined}
+          />
+          <CheckRow
+            tone={c.annual === null || !c.ready ? "default" : c.annual.length ? "error" : "success"}
+            title="משימה שנתית"
+            value={c.annual === null || !c.ready ? "בודק…" : c.annual.length ? `${c.annual.length} פעמיים בשנה` : "✓ אין"}
+            onClick={c.ready && c.annual?.length ? () => setOpen("annual") : undefined}
           />
         </Box>
       </ChecksCard>
@@ -369,6 +384,33 @@ export function DraftChecksBoard(p: {
                   <Typography variant="caption" color="text.secondary">
                     כבר עשה: {e.prev_name || "ערב חג"} {day(e.prev_day)} · {e.prev_task}
                   </Typography>
+                </Box>
+              ))}
+            </DialogContent>
+          </>
+        )}
+        {open === "annual" && c.annual && (
+          <>
+            <DialogTitle>משימה שנתית</DialogTitle>
+            <DialogContent dividers>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                משימה שנתית – פעם בשנה לכל עובד. מי שמופיע כאן עשה כבר משימה שנתית בשנה שלפניה (לפי ההיסטוריה, תאריך שהוזן
+                בכרטיס, או מוקדם יותר בטיוטה). המנוע עושה את זה רק כשאין מתאים אחר; אחרי שינוי ידני – כדאי להחליף.
+              </Typography>
+              {c.annual.map((e, i) => (
+                <Box key={i} sx={{ py: 1, borderBottom: 1, borderColor: "divider" }}>
+                  {who(e.soldier_id)}
+                  <Typography variant="body2">
+                    {e.task_name} {day(e.day)}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" component="div">
+                    כבר עשה: {e.prev_task} {day(e.prev_day)}
+                  </Typography>
+                  {e.no_other && (
+                    <Typography variant="caption" color="text.secondary" component="div">
+                      אין מתאים אחר – זו הדרך היחידה לאייש
+                    </Typography>
+                  )}
                 </Box>
               ))}
             </DialogContent>
@@ -510,6 +552,7 @@ export function PublishChecksDialog(p: { checks: DraftChecks; onCancel: () => vo
           {c.close.length > 0 && <Typography>• {c.close.length} זוגות של משימות קרובות מדי</Typography>}
           {(c.invalid?.length ?? 0) > 0 && <Typography>• {c.invalid!.length} שיבוצים שכבר לא חוקיים</Typography>}
           {(c.eves?.length ?? 0) > 0 && <Typography>• {c.eves!.length} שיבוצים בערב חג שני בשנה</Typography>}
+          {(c.annual?.length ?? 0) > 0 && <Typography>• {c.annual!.length} משימות שנתיות שניות בשנה</Typography>}
           <Typography variant="body2" color="text.secondary">
             אחרי הפרסום כל תיקון הוא שינוי ידני שהעובדים מקבלים עליו הודעה. לפרסם בכל זאת?
           </Typography>

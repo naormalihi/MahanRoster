@@ -34,6 +34,8 @@ import type {
   Api,
   ApplyResult,
   BoardRow,
+  AnnualLast,
+  AnnualRepeat,
   HolidayDuty,
   Me,
   MfaState,
@@ -679,7 +681,7 @@ export class SupabaseApi implements Api {
           `id, full_name, service_type, gender, gaf_id, appointment_rank_id, appointment_rank_until, enlistment_date, release_date,
            career_start_date, range_valid_until, range_self_updated_at, is_shachar, shachar_start_date, parent_status, parent_override,
            parent_override_reason, parent_override_until, second_role_signed_at, is_active,
-           home_nightly, home_nightly_override, home_nightly_override_reason, home_nightly_override_until, tash_level, unit_join_date, opening_score, service_switch_at, service_switch_score, service_switch_to, service_switch_drops_correction, phone, last_holiday_eve,
+           home_nightly, home_nightly_override, home_nightly_override_reason, home_nightly_override_until, tash_level, unit_join_date, opening_score, service_switch_at, service_switch_score, service_switch_to, service_switch_drops_correction, phone, last_holiday_eve, last_annual_task,
            gaf:org_units!soldiers_gaf_id_fkey(name), rank:ranks!soldiers_computed_rank_id_fkey(name, balance_with_career),
            appt:ranks!soldiers_appointment_rank_id_fkey(balance_with_career),
            soldier_load_roles(load_role_id, valid_from, valid_to, load_roles(name, factor))`,
@@ -1384,6 +1386,14 @@ export class SupabaseApi implements Api {
         .order("category_id")
         .range(from, to),
     );
+  }
+
+  async annualSummary(): Promise<AnnualLast[]> {
+    return check(await this.sb.rpc("annual_summary")) as AnnualLast[];
+  }
+
+  async draftAnnualRepeats(cycleId: string): Promise<AnnualRepeat[]> {
+    return check(await this.sb.rpc("draft_annual_repeats", { p_cycle: cycleId })) as AnnualRepeat[];
   }
 
   async recentHolidayDuties(sinceIso: string): Promise<HolidayDuty[]> {

@@ -4440,3 +4440,35 @@ def test_my_cycle_after_publish_only(conn):
             added = conn.execute("select added from app.slot_added_value(%s)", (w,)).fetchone()
             assert float(raw) == pytest.approx(float(weight) + float(added[0] if added else 0), abs=0.01)
         raise psycopg.Rollback()
+
+
+def test_annual_tasks(conn):
+    """3.1: a task marked annual – the engine gets its slots and each one's last before the cycle
+    (the card's date, or an earlier cycle's); the board finds a repeat within the year; personnel
+    gets the last one, a draft's too."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        start = conn.execute("select start_date from cycles where id = %s", (cycle,)).fetchone()[0]
+        k, t = conn.execute("select id, task_type_id from slots where cycle_id = %s and cancelled_at is null and not is_penalty_slot "
+                            "order by starts_at limit 1", (cycle,)).fetchone()
+        conn.execute("update task_types set is_annual = true where id = %s", (t,))
+        sid = conn.execute("select id from soldiers where is_active order by full_name limit 1").fetchone()[0]
+        conn.execute("update soldiers set last_annual_task = %s where id = %s", (start - timedelta(days=100), sid))
+        conn.execute("delete from assignments where slot_id = %s", (k,))
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, points, normalized_points) "
+                     "select %s, id, gaf_id, 'performer', 'draft', 4, 4 from soldiers where id = %s", (k, sid))
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        inp = conn.execute("select public.build_solver_input(%s)", (cycle,)).fetchone()[0]
+        assert str(k) in inp["annual_slots"]
+        assert inp["annual_last"][str(sid)] == str(start - timedelta(days=100))
+        # the engine reads it
+        from mahanroster_solver.models import load_problem
+        p = load_problem(json.dumps(inp))
+        assert p.annual_last[str(sid)] == start - timedelta(days=100)
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        rows = conn.execute("select soldier_id, prev_day, prev_task from public.draft_annual_repeats(%s)", (cycle,)).fetchall()
+        assert (sid, start - timedelta(days=100), "סומן ידנית") in rows
+        summ = conn.execute("select last_day, draft, in_year from public.annual_summary() where soldier_id = %s", (sid,)).fetchall()
+        assert summ and summ[0][1] is True and summ[0][2] >= 1
+        raise psycopg.Rollback()

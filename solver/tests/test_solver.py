@@ -720,3 +720,52 @@ def test_anomaly_floor_unavoidable_with_a_reason():
         assert f and f["proven"] and f["count_off"] == q.count_off
         if "A" in out.duty_targets and abs(sum(1 for a in out.assignments if a.soldier_id == "A") - out.duty_targets["A"]) > 1:
             assert "רק הוא כשיר" in f["reasons"].get("A", "")
+
+
+def test_annual_task_goes_to_who_did_it_longest_ago():
+    """3.1: an annual task (אמ״ת/הגנ״ש) – not to one who did one within the year while another fits;
+    among the rest, the one whose last was longest ago (or never) first."""
+    from datetime import date
+    from mahanroster_solver.best import solve_best
+    from mahanroster_solver.quality import quality
+
+    amat = TaskType("a", "אמ״ת", 4.0, min_rest_hours=0)
+    people = [soldier(c, baseline_score=0) for c in "ABC"]
+    k = slot("k1", "a", "2027-01-10T08:00", "2027-01-10T20:00", r=0)
+    last = {"A": date(2026, 6, 1), "B": date(2025, 2, 1)}   # A: within the year; B: long ago; C: just past
+    last["C"] = date(2025, 12, 1)
+    p = problem(people, [k], tasks=(amat,), annual_slots=["k1"], annual_last=last,
+                settings=replace(FAST, attempts=1, total_seconds=30))
+    out = solve_best(p)
+    who = [a.soldier_id for a in out.assignments if a.role == "performer"]
+    assert who == ["B"], who
+    assert quality(p, out).annual_repeats == 0
+
+
+def test_annual_task_repeat_only_when_no_one_else_fits():
+    """3.1: hard with a fallback – when the only one who fits did one within the year, he still gets
+    it (the slot is not left empty), and the quality counts it."""
+    from datetime import date
+    from mahanroster_solver.best import solve_best
+    from mahanroster_solver.quality import quality
+
+    amat = TaskType("a", "אמ״ת", 4.0, min_rest_hours=0)
+    k = slot("k1", "a", "2027-01-10T08:00", "2027-01-10T20:00", r=0)
+    p = problem([soldier("A", baseline_score=0)], [k], tasks=(amat,), annual_slots=["k1"],
+                annual_last={"A": date(2026, 9, 1)}, settings=replace(FAST, attempts=1, total_seconds=30))
+    out = solve_best(p)
+    assert [a.soldier_id for a in out.assignments] == ["A"] and not out.unfilled
+    assert quality(p, out).annual_repeats == 1
+
+
+def test_annual_task_twice_in_a_cycle_goes_to_two():
+    """3.1: two annual tasks in one cycle go to two people, even when one is far behind in score."""
+    from mahanroster_solver.best import solve_best
+
+    amat = TaskType("a", "אמ״ת", 4.0, min_rest_hours=0)
+    people = [soldier("A", baseline_score=0), soldier("B", baseline_score=50)]
+    ks = [slot("k1", "a", "2027-01-05T08:00", "2027-01-05T20:00", r=0),
+          slot("k2", "a", "2027-01-20T08:00", "2027-01-20T20:00", r=0)]
+    p = problem(people, ks, tasks=(amat,), annual_slots=["k1", "k2"], settings=replace(FAST, attempts=1, total_seconds=30))
+    out = solve_best(p)
+    assert sorted(a.soldier_id for a in out.assignments if a.role == "performer") == ["A", "B"]

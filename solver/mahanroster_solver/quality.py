@@ -26,13 +26,14 @@ class Quality:
     heavy_weekends: int  # 2+ weekends and at least 1.5 above the pool's mean
     consecutive_weekends: int  # weekend duties in two weeks in a row
     spread: float  # tiebreak: total distance from the pool means
+    annual_repeats: int = 0  # an annual task to one who did one within the year (3.1)
 
     def key(self) -> tuple:
-        return (self.violations, self.missing_performers, self.missing_reserves, self.balance_outliers,
+        return (self.violations, self.missing_performers, self.missing_reserves, self.annual_repeats, self.balance_outliers,
                 self.count_off, self.heavy_weekends, self.consecutive_weekends, self.spread)
 
     def perfect(self) -> bool:
-        return self.key()[:-1] == (0,) * 7
+        return self.key()[:-1] == (0,) * 8
 
     def better_than(self, other: "Quality") -> bool:
         return self.key() < other.key()
@@ -45,6 +46,8 @@ class Quality:
         missing = self.missing_performers + self.missing_reserves
         if missing:
             parts.append(f"{missing} חסרים")
+        if self.annual_repeats:
+            parts.append(f"{self.annual_repeats} משימה שנתית שוב")
         if self.balance_outliers:
             parts.append(f"{self.balance_outliers} עם פער")
         if self.count_off:
@@ -142,7 +145,20 @@ def quality(problem: Problem, solution: Solution, prep: Prepared | None = None,
         weeks = sorted(set(days))
         consecutive += sum(1 for a, b in zip(weeks, weeks[1:]) if (b - a).days == 7)
 
+    # annual tasks (3.1): one within a year of his last – before the run or in it
+    annual = set(problem.annual_slots)
+    repeats = 0
+    last = dict(problem.annual_last)
+    for a in sorted((a for a in solution.assignments if a.role == ROLE_PERFORMER and a.slot_id in annual and a.slot_id in slots),
+                    key=lambda a: slots[a.slot_id].starts_at):
+        day = slots[a.slot_id].starts_at.date()
+        prev = last.get(a.soldier_id)
+        if prev is not None and 0 <= (day - prev).days < 365:
+            repeats += 1
+        last[a.soldier_id] = day
+
     return Quality(
+        annual_repeats=repeats,
         violations=len(violations(problem, solution)),
         missing_performers=miss_p,
         missing_reserves=miss_r,

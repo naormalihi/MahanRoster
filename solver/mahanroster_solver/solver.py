@@ -60,6 +60,16 @@ UNFILLED_RESERVE_PENALTY = 10**8
 # A qualifying duty (ממלכ"ת יום) given to one without priority: only when no one with priority can –
 # above every fairness term, below leaving the slot empty.
 NON_PRIORITY_PENALTY = 10**7
+# An annual task (3.1) to one who did one within the year: only when no one else fits – above every
+# fairness term, below a qualifying duty without priority and leaving the slot empty.
+ANNUAL_REPEAT_PENALTY = NON_PRIORITY_PENALTY // 2
+ANNUAL_YEAR = 365
+
+
+def annual_recent(problem, sid: str, day) -> bool:
+    """Did he do an annual task within the year before this day (before the run)?"""
+    last = problem.annual_last.get(sid)
+    return last is not None and 0 <= (day - last).days < ANNUAL_YEAR
 
 
 @dataclass
@@ -767,9 +777,35 @@ def solve(
             if len(vs) > 1 and not held:
                 m.Add(sum(vs) <= 1)
 
+    # Annual tasks (3.1): not twice within a year – a soft rule above every fairness term, broken
+    # only when no one else fits – and among the rest, whoever did one longest ago (or never) first.
+    annual = [k for k in problem.slots if k.id in set(problem.annual_slots) and not k.is_penalty]
+    annual_rep = []  # the repeats – ranked above the anomalies by the anomaly stage too
+    if annual:
+        for s in problem.soldiers:
+            mine = [(k, x[s.id, k.id]) for k in annual if (s.id, k.id) in x]
+            if not mine:
+                continue
+            for k, v in mine:
+                day = k.starts_at.date()
+                if annual_recent(problem, s.id, day):
+                    annual_rep.append(v)
+                else:
+                    last = problem.annual_last.get(s.id)
+                    # 0 for never or two years ago and more, up to 10 just past a year
+                    since = (day - last).days if last else 2 * ANNUAL_YEAR
+                    lean = max(0, round(10 * (2 * ANNUAL_YEAR - since) / ANNUAL_YEAR))
+                    if lean:
+                        objective.append(coef(lean * SCALE) * v)
+            if len(mine) > 1:  # two in the run (a cycle is shorter than a year)
+                extra = m.NewIntVar(0, len(mine) - 1, f"annual_extra_{s.id}")
+                m.Add(extra >= sum(v for _, v in mine) - 1)
+                annual_rep.append(extra)
+        objective += [ANNUAL_REPEAT_PENALTY * v for v in annual_rep]
+
     stage = _anomaly_terms(m, anomalies, problem, prep, x, fixed, pools, by_soldier, slots, unfilled_p, unfilled_r, expected) if anomalies else None
     if stage is not None and anomalies.floor is None:
-        objective = [stage["objective"]]
+        objective = [stage["objective"]] + [stage["top"] * v for v in annual_rep]
     m.Minimize(sum(objective))
 
     # Start from a full, valid greedy schedule.
@@ -989,6 +1025,7 @@ def _anomaly_terms(m, a: Anomalies, problem: Problem, prep: Prepared, x, fixed, 
     w_o = len(heavy) * w_h + w_h
     w_b = len(off) * w_o + w_o
     return {"outliers": outliers, "off": off, "heavy": heavy, "consecutive": consecutive,
+            "top": len(outliers) * w_b + w_b,  # above them all: an annual task's repeat (3.1)
             "objective": w_b * sum(outliers) + w_o * sum(off) + w_h * sum(heavy) + sum(consecutive)}
 
 
