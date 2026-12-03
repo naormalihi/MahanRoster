@@ -39,6 +39,8 @@ import { FrameRotaDuty, FrameRotaLine, useMyFrameRotas } from "../components/Fra
 import { NextCycleCard, type NextCycleInfo } from "../components/NextCycleCard";
 import { nextCycleInfo } from "../lib/me";
 import { todayIso } from "../lib/soldiers";
+import { breakdownText } from "../components/MyCycleCards";
+import type { MyCycle } from "../lib/profile";
 
 const ROLE: Record<MyDuty["role"], string> = { performer: "מבצע", reserve: "עתודה" };
 
@@ -129,8 +131,24 @@ const RoleChip = ({ d }: { d: MyDuty }) => (
   />
 );
 
+type Why = ReturnType<typeof breakdownText>;
+
+/** How the duty's points are made (3.0) – one quiet line, and a note when it needs one. */
+function Points({ why }: { why: Why }) {
+  return (
+    <Box sx={{ bgcolor: "action.hover", borderRadius: 1, px: 1.25, py: 0.75, my: 0.75 }}>
+      <Typography variant="body2">{why.line}</Typography>
+      {why.note && (
+        <Typography variant="caption" color="text.secondary" component="div">
+          {why.note}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
 /** The next duty, open: the date block, the stripe, the details, and "ראיתי" / "בקשת החלפה" side by side. */
-function NextDuty({ d, onSwap, onAck }: { d: MyDuty; onSwap?: (d: MyDuty) => void; onAck?: (ids: string[]) => void }) {
+function NextDuty({ d, onSwap, onAck, why }: { d: MyDuty; onSwap?: (d: MyDuty) => void; onAck?: (ids: string[]) => void; why?: Why }) {
   const waiting = !!onAck && needsAck(d, Date.now());
   const swap = !!onSwap && canAskSwap(d, Date.now());
   return (
@@ -150,6 +168,7 @@ function NextDuty({ d, onSwap, onAck }: { d: MyDuty; onSwap?: (d: MyDuty) => voi
             {spanLabel(d.starts_at, d.ends_at)}
             {d.role === "performer" ? ` · ${d.points.toFixed(1)} נק׳` : ""}
           </Typography>
+          {why?.special && <Points why={why} />}
           <DutyNote note={d.note} size={14} />
           <DutyDetails d={d} />
         </Box>
@@ -176,7 +195,7 @@ function NextDuty({ d, onSwap, onAck }: { d: MyDuty; onSwap?: (d: MyDuty) => voi
 }
 
 /** One duty in a list: the day, the stripe, what and as what; tap to see the details. */
-function DutyRow({ d, open, onToggle, onSwap, onAck }: { d: MyDuty; open: boolean; onToggle: () => void; onSwap?: (d: MyDuty) => void; onAck?: (ids: string[]) => void }) {
+function DutyRow({ d, open, onToggle, onSwap, onAck, why }: { d: MyDuty; open: boolean; onToggle: () => void; onSwap?: (d: MyDuty) => void; onAck?: (ids: string[]) => void; why?: Why }) {
   const waiting = !!onAck && needsAck(d, Date.now());
   return (
     <Box
@@ -211,15 +230,23 @@ function DutyRow({ d, open, onToggle, onSwap, onAck }: { d: MyDuty; open: boolea
             ראיתי ✓
           </Button>
         )}
-        <RoleChip d={d} />
+        {/* a duty he performs: its points at the end, tap for how they're made (3.0); a reserve: the chip */}
+        {d.role === "performer" ? (
+          <Stack direction="row" sx={{ alignItems: "center", whiteSpace: "nowrap" }}>
+            <Typography variant="body2">{`${Math.round(d.points * 10) / 10} נק׳`}</Typography>
+            <ExpandMoreIcon fontSize="small" sx={{ color: "text.secondary", transform: open ? "rotate(180deg)" : undefined }} />
+          </Stack>
+        ) : (
+          <RoleChip d={d} />
+        )}
       </Stack>
       <Collapse in={open}>
         <Box sx={{ mt: 1, ps: 6.5 }}>
           <DutyDetails d={d} />
+          {why && <Points why={why} />}
           <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mt: 0.5 }}>
             <Typography variant="caption" color="text.secondary">
               {d.cycle_name}
-              {d.role === "performer" ? ` · ${d.points.toFixed(1)} נק׳` : ""}
             </Typography>
             {onSwap && canAskSwap(d, Date.now()) && (
               <Button
@@ -258,6 +285,15 @@ export function MyPage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [swaps, setSwaps] = useState<MySwap[]>([]);
+  // how each duty's points are made, from the published cycle (3.0)
+  const [cyc, setCyc] = useState<MyCycle | null>(null);
+  useEffect(() => {
+    api!.myCycle().then(setCyc, () => setCyc(null));
+  }, [api]);
+  const whyOf = (d: MyDuty) => {
+    const x = d.role === "performer" ? cyc?.duties.find((y) => y.assignment_id === d.assignment_id) : undefined;
+    return x && !x.penalty ? breakdownText(x) : undefined;
+  };
   const [swapping, setSwapping] = useState<MyDuty | null>(null);
   const [tick, setTick] = useState(0);
   const [nextCycle, setNextCycle] = useState<NextCycleInfo | null>(null);
@@ -355,7 +391,7 @@ export function MyPage() {
       <RangeDueAlert />
       <FrameRotaDuty rotas={rotas} />
       {next ? (
-        <NextDuty d={next} onSwap={stale ? undefined : setSwapping} onAck={stale ? undefined : ack} />
+        <NextDuty d={next} why={whyOf(next)} onSwap={stale ? undefined : setSwapping} onAck={stale ? undefined : ack} />
       ) : (
         <EmptyState pose="sleep" title="אין לך משימות קרובות" text="כשיתפרסם לוח חדש, המשימות שלך יופיעו כאן ותקבל התראה." />
       )}
@@ -367,7 +403,7 @@ export function MyPage() {
           </Typography>
           <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
             {upcoming.slice(1).map((d) => (
-              <DutyRow key={d.assignment_id} d={d} open={open === d.assignment_id} onToggle={() => toggle(d.assignment_id)} onSwap={stale ? undefined : setSwapping} onAck={stale ? undefined : ack} />
+              <DutyRow key={d.assignment_id} d={d} why={whyOf(d)} open={open === d.assignment_id} onToggle={() => toggle(d.assignment_id)} onSwap={stale ? undefined : setSwapping} onAck={stale ? undefined : ack} />
             ))}
           </Stack>
         </Paper>
@@ -381,7 +417,7 @@ export function MyPage() {
           <AccordionDetails>
             <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
               {past.map((d) => (
-                <DutyRow key={d.assignment_id} d={d} open={open === d.assignment_id} onToggle={() => toggle(d.assignment_id)} />
+                <DutyRow key={d.assignment_id} d={d} why={whyOf(d)} open={open === d.assignment_id} onToggle={() => toggle(d.assignment_id)} />
               ))}
             </Stack>
           </AccordionDetails>

@@ -4381,3 +4381,44 @@ def test_draft_holiday_repeats(conn):
         conn.execute("reset role")
         assert rows == [(sid, k2, "reserve", d2, d1)]
         raise psycopg.Rollback()
+
+
+def test_my_cycle_after_publish_only(conn):
+    """3.0: the employee's own published cycle – the score, his duties with the points of each,
+    against his group (no names), nothing before the board is published."""
+    uid, sid = _soldier_account(conn, "my.cycle")
+    today = date.today()
+    with conn.transaction():
+        cyc = conn.execute("insert into cycles (name, start_date, end_date, status) values ('עכשיו', %s, %s, 'slots') returning id",
+                           (today - timedelta(days=2000), today + timedelta(days=1))).fetchone()[0]
+        conn.execute("select public.snapshot_cycle(%s)", (cyc,))
+        task, weight = conn.execute("select id, weight from task_types where not is_weekend_type order by code limit 1").fetchone()
+        k = conn.execute(
+            """insert into slots (cycle_id, task_type_id, starts_at, ends_at)
+               values (%s, %s, (%s::timestamp at time zone 'Asia/Jerusalem'), (%s::timestamp at time zone 'Asia/Jerusalem') + interval '4 hours')
+               returning id""", (cyc, task, today - timedelta(days=1500), today - timedelta(days=1500))).fetchone()[0]
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, points, normalized_points) "
+                     "select %s, id, gaf_id, 'performer', 'assigned', 4, 4 from soldiers where id = %s", (k, sid))
+        with session_as(conn, uid, aal="aal1") as c:
+            assert c.execute("select public.my_cycle()").fetchone()[0] is None   # not published yet
+        conn.execute("update cycles set status = 'published' where id = %s", (cyc,))
+        with session_as(conn, uid, aal="aal1") as c:
+            m = c.execute("select public.my_cycle()").fetchone()[0]
+        assert m["cycle"]["name"] == "עכשיו" and m["counted"] == 1 and float(m["points"]) == 4
+        d, = m["duties"]
+        assert not d["reserve"] and float(d["points"]) == 4 and float(d["weight"]) == float(weight)
+        if "group" in m:
+            assert m["group"]["size"] >= 3 and "soldier_id" not in str(m["group"])
+        assert m["min_gap_days"] >= 0 and "tolerance_pct" in m
+        # the breakdown adds up as the points do: weight + the highest value added, on any day
+        fri = today - timedelta(days=(today.weekday() - 4) % 7 + 700)
+        for t_id, in conn.execute("select id from task_types where is_active").fetchall():
+            w = conn.execute(
+                """insert into slots (cycle_id, task_type_id, starts_at, ends_at)
+                   values (%s, %s, (%s::timestamp at time zone 'Asia/Jerusalem'), (%s::timestamp at time zone 'Asia/Jerusalem') + interval '3 days')
+                   returning id""", (cyc, t_id, fri, fri)).fetchone()[0]
+            raw, = conn.execute("select raw from app.slot_points_units(%s, %s, null, null)", (w, sid)).fetchone()
+            weight, = conn.execute("select weight from task_types where id = %s", (t_id,)).fetchone()
+            added = conn.execute("select added from app.slot_added_value(%s)", (w,)).fetchone()
+            assert float(raw) == pytest.approx(float(weight) + float(added[0] if added else 0), abs=0.01)
+        raise psycopg.Rollback()

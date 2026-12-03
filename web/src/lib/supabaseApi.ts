@@ -6,7 +6,7 @@ import type {
   FrameRotaStatus,
   MyFrameRota,
 } from "./frameRota";
-import type { MyProfile, StaffFixRequest } from "./profile";
+import type { MyCycle, MyProfile, StaffFixRequest } from "./profile";
 import type { MyRange, PlannedRange, PlannedRangeInput } from "./range";
 import type { Inversion } from "./fairness";
 import type { AnomalyFloor, HolidayRepeat, InvalidAssignment } from "./draftChecks";
@@ -2090,6 +2090,10 @@ export class SupabaseApi implements Api {
 
   async myRequests(): Promise<MyRequests> {
     return check(await this.sb.rpc("my_requests")) as MyRequests;
+  }
+
+  async myCycle(): Promise<MyCycle | null> {
+    return (check(await this.sb.rpc("my_cycle")) as MyCycle | null) ?? null;
   }
 
   async myProfile(): Promise<MyProfile | null> {

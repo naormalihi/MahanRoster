@@ -1,6 +1,6 @@
 import type { UnitKpis } from "../lib/dashboard";
 import { maxDaysError, needsApproval } from "../lib/requestList";
-import type { MyProfile, StaffFixRequest } from "../lib/profile";
+import type { MyCycle, MyProfile, StaffFixRequest } from "../lib/profile";
 import { validUntil, type MyRange, type PlannedRange, type PlannedRangeInput } from "../lib/range";
 import type { Inversion } from "../lib/fairness";
 import type { AnomalyFloor, HolidayRepeat, InvalidAssignment } from "../lib/draftChecks";
@@ -1784,6 +1784,10 @@ export class DemoApi implements Api {
       { assignment_id: "demo-d2", cycle_id: "demo", cycle_name: "מחזור הדגמה", task_name: "מפקד שער | ש.ג קבע", starts_at: at(11, 20), ends_at: at(12, 8),
         role: "reserve", status: "reserve_idle", points: 0, explanation: "עתודה לפי תור", report_at: null, report_place: null,
         briefing_at: null, briefing_place: null, equipment: null, task_color: "#c77d2e" },
+      // a week over a special day: its points carry a value added (3.0)
+      { assignment_id: "demo-d3", cycle_id: "demo", cycle_name: "מחזור הדגמה", task_name: "אבטחה חובה", starts_at: at(18, 8), ends_at: at(25, 8),
+        role: "performer", status: "assigned", points: 12, explanation: "הניקוד שלך מתחת לממוצע", report_at: null, report_place: null,
+        briefing_at: null, briefing_place: null, equipment: null },
     ];
     return this.demoDutyList.filter((d) => d.status === "assigned" || d.status === "reserve_idle");
   }
@@ -1972,6 +1976,30 @@ export class DemoApi implements Api {
 
   async sendTestNotification() {
     await delay();
+  }
+
+  async myCycle(): Promise<MyCycle | null> {
+    await delay();
+    if (!this.mySoldier()) return null;
+    // a published cycle, as the employee sees it (3.0)
+    const duty = (day: string, task: string, points: number, weight: number, extra: Partial<MyCycle["duties"][number]> = {}) => ({
+      slot_id: `demo-${day}`, assignment_id: `demo-${day}`, starts_at: `${day}T08:00:00+02:00`, ends_at: `${day}T08:00:00+02:00`, task, reserve: false, activated: false,
+      penalty: false, points, weight, added: null, added_name: null, added_day: null, fixed: false, surprise: false, weekend: false, ...extra,
+    });
+    return {
+      cycle: { id: "c1", name: "ינואר–יוני 2027" },
+      before: 101.1, credit: 0, points: 34, target: 3.6, counted: 4, weekends: 1, tolerance_pct: 20, min_gap_days: 7,
+      // the demo's own duties, so "משימות" shows their breakdown; a heavy one carries a holiday's value
+      duties: (await this.myDuties()).map((d) => ({
+        ...duty(d.starts_at.slice(0, 10), d.task_name, d.points, d.points > 5 ? d.points - 5 : d.points, {
+          reserve: d.role === "reserve",
+          ...(d.points > 5 ? { added: 5, added_name: "ט״ו בשבט", added_day: d.starts_at.slice(0, 10) } : {}),
+        }),
+        assignment_id: d.assignment_id, starts_at: d.starts_at, ends_at: d.ends_at,
+      })),
+      holiday_last: { day: "2026-09-21", name: "ערב יום כיפור", task: "אבטחה חובה" },
+      group: { label: "עובדי חובה", size: 38, avg: 135.4, weekends_avg: 1.2 },
+    };
   }
 
   async myProfile(): Promise<MyProfile | null> {

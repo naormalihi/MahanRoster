@@ -1,5 +1,6 @@
 import { AccountPage } from "./pages/AccountPage";
 import { MyProfilePage } from "./pages/MyProfilePage";
+import { MyScorePage } from "./pages/MyScorePage";
 import { Alert, Box, CircularProgress } from "@mui/material";
 import { lazy, Suspense, useEffect, type ReactElement } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -73,6 +74,7 @@ function Gate() {
           <Route path="/account" element={<AccountPage />} />
           {isSoldier(me) && <Route path="/requests" element={<RequestsPage />} />}
           {isSoldier(me) && <Route path="/my/profile" element={<MyProfilePage />} />}
+          {isSoldier(me) && <Route path="/my/score" element={<MyScorePage />} />}
           {/* staff and commanders who do duties too: their own duties, next to the unit's home */}
           {isSoldier(me) && <Route path="/my" element={<MyPage />} />}
           {reader && (
