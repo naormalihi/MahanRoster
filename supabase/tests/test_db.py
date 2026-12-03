@@ -4155,12 +4155,11 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
         mand = [r[0] for r in conn.execute("select id from task_types where service_restriction = 'mandatory'")]
         elig = conn.execute("select app.eligible_task_types(%s, %s)", (sol, start)).fetchone()[0]
         assert mand and not set(mand) & set(elig)
-        # first cycle: the opening score given as חובה gives way to the קבע average
-        assert conn.execute("select service_switch_at = %s and service_switch_to = 'career' and service_switch_drops_correction "
-                            "from soldiers where id = %s", (start, sol)).fetchone()[0]
+        # 3.0.1: an officer's opening score is on the קבע's scale already – kept, no switch to the average
+        assert conn.execute("select service_switch_at from soldiers where id = %s", (sol,)).fetchone()[0] is None
         base = conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
                             (cycle, sol)).fetchone()[0]
-        assert base < 300
+        assert base >= 300
         # a מוביל (officer) in חובה too
         sol2 = conn.execute("select id from soldiers where service_type = 'mandatory' and career_start_date is null and is_active "
                             "and id <> %s order by full_name limit 1", (sol,)).fetchone()[0]
@@ -4170,6 +4169,25 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
         assert conn.execute("select balance_population from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
                             (cycle, sol2)).fetchone()[0] == "career"
+        # 3.0.1: the officer enters קבע mid-cycle – measured with the קבע all along: no part of the cycle
+        # off, no credit for it, no switch of his score
+        end = conn.execute("select end_date from cycles where id = %s", (cycle,)).fetchone()[0]
+        mid = start + (end - start) / 2
+        conn.execute("update soldiers set service_type = 'career', career_start_date = %s where id = %s", (mid, sol2))
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        assert conn.execute("select balance_population from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
+                            (cycle, sol2)).fetchone()[0] == "career"
+        assert conn.execute("select service_switch_at from soldiers where id = %s", (sol2,)).fetchone()[0] is None
+        periods = conn.execute("select app.credit_periods(s, %s, %s) from soldiers s where s.id = %s", (start, end, sol2)).fetchone()[0]
+        assert not any(p["start"] <= str(mid) <= p["end"] or p["end"] == str(mid - timedelta(days=1)) for p in periods), periods
+        slot = conn.execute("select id from slots where cycle_id = %s and cancelled_at is null order by starts_at limit 1", (cycle,)).fetchone()[0]
+        reasons = conn.execute("select reasons from app.slot_candidates_for(%s, %s)", (slot, sol2)).fetchone()[0]
+        assert "before_career" not in reasons and "after_career" not in reasons
+        # without the officer rank the same dates split the cycle, as before
+        conn.execute("update soldiers set computed_rank_id = (select id from ranks where not ('officer' = any(population_tags)) "
+                     "order by sort_order desc limit 1) where id = %s", (sol2,))
+        periods = conn.execute("select app.credit_periods(s, %s, %s) from soldiers s where s.id = %s", (start, end, sol2)).fetchone()[0]
+        assert periods, "a non-officer entering קבע mid-cycle still gets the part off"
         # a soldier without an officer rank stays with the חובה
         assert conn.execute("""select count(*) from cycle_soldier_snapshot sn join soldiers s on s.id = sn.soldier_id
                                left join ranks r on r.id = coalesce(s.appointment_rank_id, s.computed_rank_id)

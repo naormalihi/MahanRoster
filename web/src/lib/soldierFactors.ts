@@ -192,7 +192,7 @@ export function soldierFactors(x: FactorInput): Factor[] {
   // service dates inside the cycle
 
   if (outsideItem) out.push(outsideItem);
-  const sw = careerSwitch(s.career_start_date, x.cycle.start, x.cycle.end);
+  const sw = s.with_career ? null : careerSwitch(s.career_start_date, x.cycle.start, x.cycle.end);
   if (sw && s.career_start_date)
     out.push({
       icon: "service",
