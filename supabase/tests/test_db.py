@@ -4155,11 +4155,12 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
         mand = [r[0] for r in conn.execute("select id from task_types where service_restriction = 'mandatory'")]
         elig = conn.execute("select app.eligible_task_types(%s, %s)", (sol, start)).fetchone()[0]
         assert mand and not set(mand) & set(elig)
-        # 3.0.1: an officer's opening score is on the קבע's scale already – kept, no switch to the average
-        assert conn.execute("select service_switch_at from soldiers where id = %s", (sol,)).fetchone()[0] is None
+        # first cycle: the opening score given as חובה gives way to the קבע average (3.0.2, as before 3.0.1)
+        assert conn.execute("select service_switch_at = %s and service_switch_to = 'career' and service_switch_drops_correction "
+                            "from soldiers where id = %s", (start, sol)).fetchone()[0]
         base = conn.execute("select baseline_score from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
                             (cycle, sol)).fetchone()[0]
-        assert base >= 300
+        assert base < 300
         # a מוביל (officer) in חובה too
         sol2 = conn.execute("select id from soldiers where service_type = 'mandatory' and career_start_date is null and is_active "
                             "and id <> %s order by full_name limit 1", (sol,)).fetchone()[0]
@@ -4177,7 +4178,8 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
         assert conn.execute("select balance_population from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s",
                             (cycle, sol2)).fetchone()[0] == "career"
-        assert conn.execute("select service_switch_at from soldiers where id = %s", (sol2,)).fetchone()[0] is None
+        # his switch is the one from the opening score given in חובה – not one for entering קבע
+        assert conn.execute("select service_switch_drops_correction from soldiers where id = %s", (sol2,)).fetchone()[0] is not False
         periods = conn.execute("select app.credit_periods(s, %s, %s) from soldiers s where s.id = %s", (start, end, sol2)).fetchone()[0]
         assert not any(p["start"] <= str(mid) <= p["end"] or p["end"] == str(mid - timedelta(days=1)) for p in periods), periods
         slot = conn.execute("select id from slots where cycle_id = %s and cancelled_at is null order by starts_at limit 1", (cycle,)).fetchone()[0]
