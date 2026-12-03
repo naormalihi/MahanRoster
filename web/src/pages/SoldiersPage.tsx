@@ -14,6 +14,9 @@ import { CardList, RowCard } from "../components/CardList";
 import { TONE } from "../components/IconBadge";
 import { Initials } from "../components/Initials";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -51,6 +54,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDaysIso } from "../lib/cycles";
 import { useNavigate, Link as RouterLink, useSearchParams } from "react-router-dom";
 import type { AnnualLast, NamedRef, ScoreCorrection } from "../lib/api";
+import type { TaskType } from "../lib/catalog";
 import { useAuth } from "../lib/auth";
 import { isStaff } from "../lib/api";
 import { accountLabel, type SoldierAccount } from "../lib/me";
@@ -245,8 +249,8 @@ function EditDialog(props: {
   score?: { cycleId: string; cycleName: string; now: number; corrections: ScoreCorrection[]; onChanged: () => void };
   /** "צפייה כעובד": see the app as this employee (staff; a gaf commander – his own people) */
   onViewAs?: () => void;
-  /** annual tasks (3.1): their names ("אמ״ת/הגנ״ש"), and his last one in the system */
-  annual?: { label: string; last?: AnnualLast };
+  /** annual tasks (3.1): their names ("אמ״ת/הגנ״ש"), whether one fits him, and his last one in the system */
+  annual?: { label: string; eligible: boolean; last?: AnnualLast };
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -411,38 +415,44 @@ function EditDialog(props: {
             />
           </Box>
           <Divider />
-          <Box>
-            <Typography variant="h3" gutterBottom>
-              ערב חג אחרון
-            </Typography>
-            <DateField
-              label="ביצע ערב חג בתאריך"
-              value={p.last_holiday_eve}
-              onChange={(v) => set("last_holiday_eve", v)}
-              helperText="למשימות שבוצעו לפני המערכת. שנה מהתאריך הוא לא יקבל ערב חג נוסף, אלא אם אין ברירה. מה שבוצע במערכת נספר לבד"
-            />
-          </Box>
-          {props.annual && (
-            <>
-              <Divider />
+          {/* history from before the system (3.1.1): entered once, then out of the way – folded, with what it holds */}
+          <Accordion disableGutters variant="outlined" sx={{ borderRadius: 2, "&:before": { display: "none" } }}>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
               <Box>
-                <Typography variant="h3" gutterBottom>
-                  {props.annual.label} – ביצוע אחרון
+                <Typography variant="subtitle2">היסטוריה מלפני המערכת</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  ערב חג {p.last_holiday_eve ? fmt(p.last_holiday_eve) : "—"}
+                  {props.annual?.eligible ? ` · ${props.annual.label} ${p.last_annual_task ? fmt(p.last_annual_task) : "—"}` : ""}
                 </Typography>
-                <DateField
-                  label="ביצע בתאריך"
-                  value={p.last_annual_task}
-                  onChange={(v) => set("last_annual_task", v)}
-                  helperText="למה שבוצע לפני המערכת. מה שמשובץ במערכת נספר לבד – גם בטיוטה. שנה מהתאריך לא יקבל משימה שנתית נוספת, אלא אם אין מתאים אחר"
-                />
-                {props.annual.last && props.annual.last.last_day !== p.last_annual_task && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                    במערכת: {props.annual.last.last_task} {fmt(props.annual.last.last_day)}
-                    {props.annual.last.draft ? " (טיוטה)" : ""} · פעמים בשנה האחרונה: {props.annual.last.in_year}
-                  </Typography>
-                )}
               </Box>
-            </>
+            </AccordionSummary>
+            <AccordionDetails>
+              <Stack spacing={2}>
+                <DateField
+                  label="ערב חג אחרון"
+                  value={p.last_holiday_eve}
+                  onChange={(v) => set("last_holiday_eve", v)}
+                  helperText="שנה מהתאריך לא יקבל ערב חג נוסף, אלא אם אין ברירה"
+                />
+                {props.annual?.eligible && (
+                  <DateField
+                    label={`${props.annual.label} אחרון`}
+                    value={p.last_annual_task}
+                    onChange={(v) => set("last_annual_task", v)}
+                    helperText="שנה מהתאריך לא יקבל משימה שנתית נוספת, אלא אם אין מתאים אחר"
+                  />
+                )}
+                <Typography variant="caption" color="text.secondary">
+                  רק למה שבוצע לפני המערכת – מה שמשובץ במערכת נספר לבד, גם בטיוטה.
+                </Typography>
+              </Stack>
+            </AccordionDetails>
+          </Accordion>
+          {props.annual?.last && (
+            <Typography variant="body2" color="text.secondary">
+              {props.annual.label} במערכת: {props.annual.last.last_task} {fmt(props.annual.last.last_day)}
+              {props.annual.last.draft ? " (טיוטה)" : ""} · בשנה האחרונה: {props.annual.last.in_year}
+            </Typography>
           )}
           <Divider />
           <Box>
@@ -1002,6 +1012,7 @@ export function SoldiersPage() {
   // annual tasks (3.1): their names, and each one's last – a draft's too
   const [annual, setAnnual] = useState<Map<string, AnnualLast>>(new Map());
   const [annualLabel, setAnnualLabel] = useState<string | null>(null);
+  const [annualTypes, setAnnualTypes] = useState<TaskType[]>([]);
   useEffect(() => {
     api!
       .annualSummary()
@@ -1010,11 +1021,22 @@ export function SoldiersPage() {
     api!
       .taskTypes()
       .then((ts) => {
-        const names = ts.filter((t) => t.is_annual).map((t) => t.name);
-        setAnnualLabel(names.length ? names.join("/") : null);
+        const ann = ts.filter((t) => t.is_annual && t.is_active);
+        setAnnualTypes(ann);
+        setAnnualLabel(ann.length ? ann.map((t) => t.name).join("/") : null);
       })
       .catch(() => setAnnualLabel(null));
   }, [api]);
+  // an annual task may be his: his rank (an appointment's while it lasts), service and gender fit one
+  const annualFits = (s: SoldierDetail) => {
+    const rank = s.appointment_rank_id && (!s.appointment_rank_until || s.appointment_rank_until >= todayIso()) ? s.appointment_rank_id : s.computed_rank_id;
+    return annualTypes.some(
+      (t) =>
+        (!t.allowed_rank_ids || (!!rank && t.allowed_rank_ids.includes(rank))) &&
+        (t.service_restriction === "any" || t.service_restriction === effectiveService(s)) &&
+        (!t.gender || t.gender === s.gender),
+    ) || !!annual.get(s.id) || !!s.last_annual_task;
+  };
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(
     null,
   );
@@ -2093,7 +2115,7 @@ export function SoldiersPage() {
           loadRoles={loadRoles}
           mode={staffUser ? "full" : manages(editing) ? "admin" : "view"}
           onViewAs={manages(editing) ? () => void viewAs(editing.id) : undefined}
-          annual={annualLabel ? { label: annualLabel, last: annual.get(editing.id) } : undefined}
+          annual={annualLabel ? { label: annualLabel, eligible: annualFits(editing), last: annual.get(editing.id) } : undefined}
           score={
             staffUser && (cur ?? nxt)
               ? {

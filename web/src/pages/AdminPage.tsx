@@ -1,3 +1,4 @@
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { RangesTab } from "../components/RangesTab";
 import { FrameRotasTab } from "../components/FrameRotasTab";
 import { NaatTab } from "../components/NaatTab";
@@ -8,6 +9,7 @@ import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import BriefingIcon from "@mui/icons-material/RecordVoiceOverOutlined";
 import {
+  Collapse,
   Alert,
   Box,
   Button,
@@ -463,52 +465,48 @@ export function TaskDialog(props: {
               <MenuItem value="closed">לא מתאימה לת"ש</MenuItem>
             </TextField>
           </Stack>
-          <FormGroup>
-            <FormControlLabel
-              control={<Switch checked={!!t.second_role_allowed} onChange={(e) => set("second_role_allowed", e.target.checked)} />}
-              label="פתוחה גם למי שבתפקיד שני (משימות חיליות)"
+          {/* the task's yes/no settings (3.1.1): a short name each, the explanation behind ⓘ */}
+          <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, px: 1.5 }}>
+            <SwitchRow
+              label="פתוחה גם לתפקיד שני"
+              info="משימות חיליות: גם מי שחתם על תפקיד שני משובץ אליה, אחרי תאריך החתימה."
+              checked={!!t.second_role_allowed}
+              onChange={(v) => set("second_role_allowed", v)}
             />
-            <FormControlLabel
-              control={<Switch checked={t.requires_weapon} onChange={(e) => set("requires_weapon", e.target.checked)} />}
-              label="דורשת נשק (ומטווח בתוקף)"
+            <SwitchRow
+              label="דורשת נשק"
+              info="רק מי שהמטווח שלו בתוקף בתאריך המשימה."
+              checked={t.requires_weapon}
+              onChange={(v) => set("requires_weapon", v)}
             />
-            <FormControlLabel
-              control={<Switch checked={t.is_weekend_type} onChange={(e) => set("is_weekend_type", e.target.checked)} />}
-              label="משימת שבת (המשקל כבר כולל את סוף השבוע, בלי תוספת סוף שבוע)"
+            <SwitchRow
+              label="משימת שבת"
+              info="המשקל כבר כולל את סוף השבוע – בלי תוספת סוף שבוע."
+              checked={t.is_weekend_type}
+              onChange={(v) => set("is_weekend_type", v)}
             />
-            <FormControlLabel
-              control={<Switch checked={t.includes_holidays} onChange={(e) => set("includes_holidays", e.target.checked)} />}
-              label={
-                <span>
-                  המשקל כבר כולל חגים (בלי תוספת חג)
-                  <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                    התוספות של לוח החגים לא חלות עליה. החג עדיין נחשב לה כ"משימת חג".
-                  </Typography>
-                </span>
+            <SwitchRow
+              label="המשקל כולל חגים"
+              info={'בלי תוספת חג: התוספות של לוח החגים לא חלות עליה. החג עדיין נחשב לה כ"משימת חג".'}
+              checked={t.includes_holidays}
+              onChange={(v) => set("includes_holidays", v)}
+            />
+            <SwitchRow
+              label="משימה שנתית"
+              info={
+                'פעם בשנה לכל עובד: המנוע משבץ קודם את מי שעשה משימה שנתית לפני הכי הרבה זמן (או אף פעם), ולא משבץ פעמיים בתוך 12 חודשים – אלא אם אין אף מתאים אחר, ואז הלוח מסמן באדום. כל המשימות השנתיות חולקות תור אחד. בכרטיס העובד – "היסטוריה מלפני המערכת".'
               }
+              checked={!!t.is_annual}
+              onChange={(v) => set("is_annual", v)}
             />
-            <FormControlLabel
-              control={<Switch checked={!!t.is_annual} onChange={(e) => set("is_annual", e.target.checked)} />}
-              label={
-                <span>
-                  משימה שנתית – פעם בשנה לכל עובד
-                  <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                    המנוע משבץ קודם את מי שעשה משימה שנתית לפני הכי הרבה זמן (או אף פעם), ולא משבץ פעמיים בתוך 12 חודשים – אלא
-                    אם אין אף מתאים אחר, ואז הלוח מסמן באדום. כל המשימות השנתיות חולקות תור אחד. בכרטיס העובד – "ביצוע אחרון"
-                    להיסטוריה שלפני המערכת.
-                  </Typography>
-                </span>
-              }
+            <SwitchRow
+              label="משימה מזכה"
+              info="פתוחה גם למשרתי הורה ולבעלי פטור מזכה."
+              checked={t.qualifying_duty}
+              onChange={(v) => set("qualifying_duty", v)}
             />
-            <FormControlLabel
-              control={<Switch checked={t.qualifying_duty} onChange={(e) => set("qualifying_duty", e.target.checked)} />}
-              label="משימה מזכה (פתוחה גם למשרתי הורה ולבעלי פטור מזכה)"
-            />
-            <FormControlLabel
-              control={<Switch checked={t.is_active} onChange={(e) => set("is_active", e.target.checked)} />}
-              label="פעילה (משימה לא פעילה לא תשובץ)"
-            />
-          </FormGroup>
+            <SwitchRow label="פעילה" info="משימה לא פעילה לא משובצת." checked={t.is_active} onChange={(v) => set("is_active", v)} last />
+          </Box>
         </Stack>
       </DialogContent>
       {/* outside the scrolling content, so a refusal (e.g. a duty in use) is always seen */}
@@ -2094,6 +2092,29 @@ const TABS = [
   { key: "contacts", label: "אנשי קשר לעובדים", about: "למי עובדים פונים" },
   { key: "feedback", label: "הצעות ומשוב", about: "מה משתמשים הציעו" },
 ] as const;
+
+/** A yes/no setting in a list: its name, ⓘ that opens the explanation under it, the switch at the end. */
+function SwitchRow(p: { label: string; info: string; checked: boolean; onChange: (v: boolean) => void; last?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Box sx={{ py: 0.5, borderBottom: p.last ? 0 : 1, borderColor: "divider" }}>
+      <Stack direction="row" sx={{ alignItems: "center", gap: 0.5 }}>
+        <Typography variant="body2" sx={{ flex: 1 }}>
+          {p.label}
+        </Typography>
+        <IconButton size="small" aria-label={`הסבר – ${p.label}`} onClick={() => setOpen((o) => !o)} sx={{ color: open ? "primary.main" : "text.secondary" }}>
+          <InfoOutlinedIcon fontSize="small" />
+        </IconButton>
+        <Switch checked={p.checked} onChange={(e) => p.onChange(e.target.checked)} slotProps={{ input: { "aria-label": p.label } }} />
+      </Stack>
+      <Collapse in={open}>
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ pb: 1 }}>
+          {p.info}
+        </Typography>
+      </Collapse>
+    </Box>
+  );
+}
 
 export function AdminPage() {
   const [params, setParams] = useSearchParams();

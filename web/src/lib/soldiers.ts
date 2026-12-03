@@ -17,6 +17,8 @@ export interface SoldierDetail {
   gaf_name: string;
   rank_name: string;
   appointment_rank_id: string | null;
+  /** his own rank, by the HR file (an appointment rank may stand in for it) */
+  computed_rank_id?: string | null;
   appointment_rank_until: string | null;
   enlistment_date: string | null;
   release_date: string | null;
