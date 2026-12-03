@@ -678,7 +678,7 @@ export class SupabaseApi implements Api {
       await this.sb
         .from("soldiers")
         .select(
-          `id, full_name, service_type, gender, gaf_id, appointment_rank_id, appointment_rank_until, enlistment_date, release_date,
+          `id, full_name, service_type, gender, gaf_id, appointment_rank_id, appointment_rank_until, computed_rank_id, enlistment_date, release_date,
            career_start_date, range_valid_until, range_self_updated_at, is_shachar, shachar_start_date, parent_status, parent_override,
            parent_override_reason, parent_override_until, second_role_signed_at, is_active,
            home_nightly, home_nightly_override, home_nightly_override_reason, home_nightly_override_until, tash_level, unit_join_date, opening_score, service_switch_at, service_switch_score, service_switch_to, service_switch_drops_correction, phone, last_holiday_eve, last_annual_task,
