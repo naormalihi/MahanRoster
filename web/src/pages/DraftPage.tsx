@@ -51,7 +51,7 @@ import type { SlotRow } from "../lib/baseSchedule";
 import { israeliHolidays, type TaskType } from "../lib/catalog";
 import { slotName } from "../lib/baseSchedule";
 import { absenceDays, type Cycle } from "../lib/cycles";
-import { TZ, dayKey, dayLabel } from "../lib/dates";
+import { TZ, dayKey, dayLabel, spanLabel } from "../lib/dates";
 import { fairRows, oneDutyByCategory, shortGroupName, verdicts, type FairRow, type Inversion } from "../lib/fairness";
 import { SlotActionsDialog } from "../components/SlotActions";
 import { NoAccountDialog } from "../components/NoAccountDialog";
@@ -81,12 +81,9 @@ import { careerSwitch } from "../lib/soldiers";
 import { useLiveTick } from "../lib/live";
 
 const dayFmt = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, weekday: "long", day: "numeric", month: "numeric" });
-const hm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
-const span = (a: string, b: string) => {
-  const sameDay = dayKey(a) === dayKey(b);
-  return `${hm.format(new Date(a))} – ${sameDay ? "" : dm.format(new Date(b)) + " "}${hm.format(new Date(b))}`;
-};
+/** "08:00 – 17:00", "09:00 – 09:00 למחרת", "08:00 – 08:00, יום ג׳ 13.1" – reads right in RTL (3.1.2) */
+const span = spanLabel;
 
 function Loading() {
   return (
@@ -455,10 +452,8 @@ function BoardView({
                   onClick={ctx.operate ? () => setActing(k.id) : undefined}
                   sx={{ p: 1.25, borderInlineStart: `4px solid ${t?.color ?? "#999"}`, minWidth: 0, cursor: ctx.operate ? "pointer" : undefined }}
                 >
-                  <Stack direction="row" spacing={1} sx={{ alignItems: "baseline", mb: 0.75 }}>
-                    <Typography sx={{ fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>
-                      {t?.name}
-                    </Typography>
+                  <Stack direction="row" sx={{ alignItems: "baseline", mb: 0.75, flexWrap: "wrap", columnGap: 1 }}>
+                    <Typography sx={{ fontWeight: 600, flex: 1, minWidth: 0 }}>{t?.name}</Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
                       {span(k.starts_at, k.ends_at)}
                     </Typography>
