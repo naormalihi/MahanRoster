@@ -95,6 +95,9 @@ export function useDraftChecks(p: {
   const [annual, setAnnual] = useState<AnnualRepeat[] | null>(null);
   // the fewest anomalies possible, as the last run proved (2.99)
   const [floor, setFloor] = useState<AnomalyFloor | null>(null);
+  // a server check that failed (a timeout…) is "לא נבדק", never "✓ אין" (3.2.2); retry asks again
+  const [failed, setFailed] = useState<Set<"invalid" | "eve" | "annual">>(new Set());
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let on = true;
     api!.anomalyFloor(p.cycleId).then(
@@ -112,31 +115,33 @@ export function useDraftChecks(p: {
       return setInvalid([]);
     }
     let on = true;
+    const mark = (k: "invalid" | "eve" | "annual", bad: boolean) =>
+      on && setFailed((f) => (f.has(k) === bad ? f : bad ? new Set([...f, k]) : new Set([...f].filter((x) => x !== k))));
     const t = setTimeout(() => {
       api!.draftInvalid(p.cycleId).then(
-        (r) => on && setInvalid(r),
-        () => on && setInvalid([]),
+        (r) => on && (setInvalid(r), mark("invalid", false)),
+        () => on && (setInvalid([]), mark("invalid", true)),
       );
       api!.draftHolidayRepeats(p.cycleId).then(
-        (r) => on && setEves(r),
-        () => on && setEves([]),
+        (r) => on && (setEves(r), mark("eve", false)),
+        () => on && (setEves([]), mark("eve", true)),
       );
       api!.draftAnnualRepeats(p.cycleId).then(
-        (r) => on && setAnnual(r),
-        () => on && setAnnual([]),
+        (r) => on && (setAnnual(r), mark("annual", false)),
+        () => on && (setAnnual([]), mark("annual", true)),
       );
     }, 500);
     return () => {
       on = false;
       clearTimeout(t);
     };
-  }, [api, p.cycleId, p.assignments, live]);
+  }, [api, p.cycleId, p.assignments, live, retry]);
   const countOff = counts.reduce((n, c) => n + c.off.length, 0);
   const heavy = weekends.stats.reduce((n, s) => n + s.heavy.length, 0);
   /** what must be fixed before publishing (red) */
   // a holiday eve once a year is a hard rule (2.98): red like the gap
   // an annual task twice a year (3.1): red too – also when no one else fitted, so it is seen
-  const blocking = ready ? close.length + (invalid?.length ?? 0) + (eves?.length ?? 0) + (annual?.length ?? 0) + loadAbove : 0;
+  const blocking = ready ? close.length + (invalid?.length ?? 0) + (eves?.length ?? 0) + (annual?.length ?? 0) + loadAbove + failed.size : 0;
   const eveSoldiers = new Set((eves ?? []).map((e) => e.soldier_id)).size;
   // anomalies no schedule can avoid: no more than the proven floor – grey, not amber (2.99)
   const proven = floor?.proven ? floor : null;
@@ -146,7 +151,10 @@ export function useDraftChecks(p: {
     heavy + weekends.consecutive.length > 0 &&
     heavy <= proven.heavy_weekends &&
     weekends.consecutive.length <= proven.consecutive_weekends;
-  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, annual, load, loadAbove, cap, blocking, ready, floor: proven, countJustified, wkJustified };
+  return {
+    close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, annual, load, loadAbove, cap, blocking, ready,
+    floor: proven, countJustified, wkJustified, failed, retry: () => setRetry((n) => n + 1),
+  };
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
@@ -312,7 +320,8 @@ export function DraftChecksBoard(p: {
 
   const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
-  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) + (c.annual?.length ?? 0) + c.loadAbove : 0;
+  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) + (c.annual?.length ?? 0) + c.loadAbove + c.failed.size : 0;
+  const NOT_CHECKED = "לא נבדק · לחץ לנסות שוב";
   const amber = [c.countOff && !c.countJustified, wkCount && !c.wkJustified].filter(Boolean).length;
   const summary: { tone: Tone; text: string } = !c.ready
     ? { tone: "default", text: "בודק…" }
@@ -334,10 +343,10 @@ export function DraftChecksBoard(p: {
             info={c.minGapDays ? `בין סוף משימה לתחילת הבאה של אותו עובד – לפחות ${c.minGapDays} ימים. עתודה נספרת כמשימה.` : "משימה שמסתיימת לא נצמדת למשימה הבאה של אותו עובד."}
           />
           <CheckRow
-            tone={c.invalid === null || !c.ready ? "default" : c.invalid.length ? "error" : "success"}
+            tone={c.failed.has("invalid") ? "error" : c.invalid === null || !c.ready ? "default" : c.invalid.length ? "error" : "success"}
             title="שיבוצים שכבר לא חוקיים"
-            value={c.invalid === null || !c.ready ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
-            onClick={c.invalid?.length ? () => setOpen("invalid") : undefined}
+            value={c.failed.has("invalid") ? NOT_CHECKED : c.invalid === null || !c.ready ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
+            onClick={c.failed.has("invalid") ? c.retry : c.invalid?.length ? () => setOpen("invalid") : undefined}
             info="שיבוץ שהיה תקין כשנעשה, ומאז השתנה משהו – היעדרות, דרגה, מטווח, הגדרות המשימה – כך שהכללים כבר לא מתירים אותו."
           />
           <CheckRow
@@ -362,17 +371,17 @@ export function DraftChecksBoard(p: {
             info="סופי השבוע של כל עובד מול ממוצע הקבוצה. כתום – חצי סוף שבוע וחצי ויותר מעל הממוצע (ולפחות 2), או סופי שבוע בשני שבועות רצופים."
           />
           <CheckRow
-            tone={c.eves === null || !c.ready ? "default" : c.eveSoldiers ? "error" : "success"}
+            tone={c.failed.has("eve") ? "error" : c.eves === null || !c.ready ? "default" : c.eveSoldiers ? "error" : "success"}
             title="ערב חג שוב"
-            value={c.eves === null || !c.ready ? "בודק…" : c.eveSoldiers ? `${c.eveSoldiers} עובדים` : "✓ אין"}
-            onClick={c.ready && c.eves?.length ? () => setOpen("eve") : undefined}
+            value={c.failed.has("eve") ? NOT_CHECKED : c.eves === null || !c.ready ? "בודק…" : c.eveSoldiers ? `${c.eveSoldiers} עובדים` : "✓ אין"}
+            onClick={c.failed.has("eve") ? c.retry : c.ready && c.eves?.length ? () => setOpen("eve") : undefined}
             info="ערב חג – פעם בשנה לכל עובד. אדום – משובץ לערב חג ועשה כבר ערב חג בשנה שלפניו (עתודה נספרת כאילו הופעלה)."
           />
           <CheckRow
-            tone={c.annual === null || !c.ready ? "default" : c.annual.length ? "error" : "success"}
+            tone={c.failed.has("annual") ? "error" : c.annual === null || !c.ready ? "default" : c.annual.length ? "error" : "success"}
             title="משימה שנתית"
-            value={c.annual === null || !c.ready ? "בודק…" : c.annual.length ? `${c.annual.length} פעמיים בשנה` : "✓ אין"}
-            onClick={c.ready && c.annual?.length ? () => setOpen("annual") : undefined}
+            value={c.failed.has("annual") ? NOT_CHECKED : c.annual === null || !c.ready ? "בודק…" : c.annual.length ? `${c.annual.length} פעמיים בשנה` : "✓ אין"}
+            onClick={c.failed.has("annual") ? c.retry : c.ready && c.annual?.length ? () => setOpen("annual") : undefined}
             info="משימות שנתיות (אמ״ת/הגנ״ש) – פעם בשנה לכל עובד, קודם מי שעשה לפני הכי הרבה זמן. אדום – משובץ ועשה כבר משימה שנתית בשנה שלפניה."
           />
         </Box>
@@ -639,6 +648,7 @@ export function PublishChecksDialog(p: { checks: DraftChecks; onCancel: () => vo
           {(c.eves?.length ?? 0) > 0 && <Typography>• {c.eves!.length} שיבוצים בערב חג שני בשנה</Typography>}
           {(c.annual?.length ?? 0) > 0 && <Typography>• {c.annual!.length} משימות שנתיות שניות בשנה</Typography>}
           {c.loadAbove > 0 && <Typography>• {c.loadAbove} עובדים מעל תקרת העומס</Typography>}
+          {c.failed.size > 0 && <Typography>• {c.failed.size === 1 ? "בדיקה אחת לא הושלמה" : `${c.failed.size} בדיקות לא הושלמו`} – לא ידוע אם יש בעיה</Typography>}
           <Typography variant="body2" color="text.secondary">
             אחרי הפרסום כל תיקון הוא שינוי ידני שהעובדים מקבלים עליו הודעה. לפרסם בכל זאת?
           </Typography>

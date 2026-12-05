@@ -418,6 +418,7 @@ export function TaskDialog(props: {
               value={t.service_restriction}
               onChange={(e) => set("service_restriction", e.target.value as ServiceRestriction)}
               fullWidth
+              helperText="קצין בחובה נחשב קבע במשימות"
             >
               {(Object.keys(SERVICE_LABEL) as ServiceRestriction[]).map((k) => (
                 <MenuItem key={k} value={k}>
