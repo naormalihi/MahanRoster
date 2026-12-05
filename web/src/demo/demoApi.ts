@@ -1100,7 +1100,7 @@ export class DemoApi implements Api {
     return [];
   }
 
-  async draftInvalid(_cycleId: string): Promise<InvalidAssignment[]> {
+  async draftInvalid(_cycleId: string, _slotIds?: string[]): Promise<InvalidAssignment[]> {
     await delay(200);
     return [];
   }

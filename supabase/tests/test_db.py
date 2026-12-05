@@ -4282,6 +4282,12 @@ def test_draft_invalid_lists_assignments_the_rules_no_longer_allow(conn):
         conn.execute("update task_types set service_restriction = %s where id = %s", ("career" if svc == "mandatory" else "mandatory", task))
         rows = invalid()
         assert rows and "service" in rows[0][1]
+        # in parts (3.2.3): only the slots asked for
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        assert conn.execute("select count(*) from public.draft_invalid(%s, array[%s]::uuid[])", (cycle, slot)).fetchone()[0] == 1
+        assert conn.execute("select count(*) from public.draft_invalid(%s, array[gen_random_uuid()])", (cycle,)).fetchone()[0] == 0
+        conn.execute("reset role")
         raise psycopg.Rollback()
 
 

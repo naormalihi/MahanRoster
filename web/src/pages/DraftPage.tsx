@@ -1605,7 +1605,7 @@ function DraftBody(props: {
 
   return (
     <Stack spacing={2} sx={{ minWidth: 0 }}>
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 1.5, alignItems: "start" }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1.5, alignItems: "start" }}>
         <ChecksCard title="מצב הטיוטה" summary={status}>
           <CheckRow
             tone={gaps ? "error" : "success"}

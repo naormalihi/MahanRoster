@@ -57,6 +57,9 @@ type Open = "gap" | "count" | "weekend" | "invalid" | "eve" | "annual" | "load" 
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
 const day = (iso: string) => dm.format(new Date(iso)).replace("/", ".");
 
+/** slots per request of the "no longer valid" check */
+const INVALID_PART = 25;
+
 export function useDraftChecks(p: {
   cycleId: string;
   assignments: DraftAssignment[];
@@ -98,6 +101,8 @@ export function useDraftChecks(p: {
   // a server check that failed (a timeout…) is "לא נבדק", never "✓ אין" (3.2.2); retry asks again
   const [failed, setFailed] = useState<Set<"invalid" | "eve" | "annual">>(new Set());
   const [retry, setRetry] = useState(0);
+  // "שיבוצים שכבר לא חוקיים" goes in parts (3.2.3): slots done / all, while it runs
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   useEffect(() => {
     let on = true;
     api!.anomalyFloor(p.cycleId).then(
@@ -118,9 +123,26 @@ export function useDraftChecks(p: {
     const mark = (k: "invalid" | "eve" | "annual", bad: boolean) =>
       on && setFailed((f) => (f.has(k) === bad ? f : bad ? new Set([...f, k]) : new Set([...f].filter((x) => x !== k))));
     const t = setTimeout(() => {
-      api!.draftInvalid(p.cycleId).then(
-        (r) => on && (setInvalid(r), mark("invalid", false)),
-        () => on && (setInvalid([]), mark("invalid", true)),
+      // in parts of a few dozen slots, two at a time, each part tried twice: as long as it takes,
+      // and no single request runs into the server's time limit
+      const slotIds = [...new Set(p.assignments.map((a) => a.slot_id))];
+      const parts: string[][] = [];
+      for (let i = 0; i < slotIds.length; i += INVALID_PART) parts.push(slotIds.slice(i, i + INVALID_PART));
+      const found: InvalidAssignment[] = [];
+      let next = 0;
+      let done = 0;
+      setProgress({ done: 0, total: parts.length });
+      const worker = async (): Promise<void> => {
+        while (on && next < parts.length) {
+          const part = parts[next++];
+          const r = await api!.draftInvalid(p.cycleId, part).catch(() => api!.draftInvalid(p.cycleId, part));
+          found.push(...r);
+          if (on) setProgress({ done: ++done, total: parts.length });
+        }
+      };
+      Promise.all([worker(), worker()]).then(
+        () => on && (setInvalid(found), mark("invalid", false), setProgress(null)),
+        () => on && (setInvalid([]), mark("invalid", true), setProgress(null)),
       );
       api!.draftHolidayRepeats(p.cycleId).then(
         (r) => on && (setEves(r), mark("eve", false)),
@@ -151,9 +173,16 @@ export function useDraftChecks(p: {
     heavy + weekends.consecutive.length > 0 &&
     heavy <= proven.heavy_weekends &&
     weekends.consecutive.length <= proven.consecutive_weekends;
+  const retryChecks = () => {
+    setFailed(new Set());
+    setInvalid(null);
+    setEves(null);
+    setAnnual(null);
+    setRetry((n) => n + 1);
+  };
   return {
     close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, annual, load, loadAbove, cap, blocking, ready,
-    floor: proven, countJustified, wkJustified, failed, retry: () => setRetry((n) => n + 1),
+    floor: proven, countJustified, wkJustified, failed, retry: retryChecks, progress,
   };
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
@@ -321,7 +350,7 @@ export function DraftChecksBoard(p: {
   const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
   const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) + (c.annual?.length ?? 0) + c.loadAbove + c.failed.size : 0;
-  const NOT_CHECKED = "לא נבדק · לחץ לנסות שוב";
+  const NOT_CHECKED = "לא נבדק · שוב";
   const amber = [c.countOff && !c.countJustified, wkCount && !c.wkJustified].filter(Boolean).length;
   const summary: { tone: Tone; text: string } = !c.ready
     ? { tone: "default", text: "בודק…" }
@@ -334,7 +363,7 @@ export function DraftChecksBoard(p: {
   return (
     <>
       <ChecksCard title="בדיקות הטיוטה" summary={summary}>
-        <Box sx={{ display: "grid", gridTemplateColumns: "1fr" }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
           <CheckRow
             tone={!c.ready ? "default" : c.close.length ? "error" : "success"}
             title={gapTitle}
@@ -345,7 +374,7 @@ export function DraftChecksBoard(p: {
           <CheckRow
             tone={c.failed.has("invalid") ? "error" : c.invalid === null || !c.ready ? "default" : c.invalid.length ? "error" : "success"}
             title="שיבוצים שכבר לא חוקיים"
-            value={c.failed.has("invalid") ? NOT_CHECKED : c.invalid === null || !c.ready ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
+            value={c.failed.has("invalid") ? NOT_CHECKED : c.invalid === null || !c.ready ? (c.progress && c.progress.total > 1 ? `בודק… ${c.progress.done}/${c.progress.total}` : "בודק…") : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
             onClick={c.failed.has("invalid") ? c.retry : c.invalid?.length ? () => setOpen("invalid") : undefined}
             info="שיבוץ שהיה תקין כשנעשה, ומאז השתנה משהו – היעדרות, דרגה, מטווח, הגדרות המשימה – כך שהכללים כבר לא מתירים אותו."
           />

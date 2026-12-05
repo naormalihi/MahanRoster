@@ -492,7 +492,8 @@ export interface Api {
   /** a run that kept the draft: take the run's own best schedule anyway (2.96.1) */
   applyJobAlternative(jobId: string): Promise<void>;
   /** draft checks (2.90): assignments the rules no longer allow, with the reasons */
-  draftInvalid(cycleId: string): Promise<InvalidAssignment[]>;
+  /** only these slots when given (3.2.3: the screen asks in parts, so no request runs too long) */
+  draftInvalid(cycleId: string, slotIds?: string[]): Promise<InvalidAssignment[]>;
   /** draft checks (2.97): eve duties of someone who did another eve in the year before */
   draftHolidayRepeats(cycleId: string): Promise<HolidayRepeat[]>;
   /** draft checks (2.99): the fewest anomalies possible, as the last finished run proved it */
