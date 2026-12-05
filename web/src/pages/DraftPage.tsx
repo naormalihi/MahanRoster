@@ -569,8 +569,21 @@ function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell
   useEffect(() => {
     if (!ctx.assignments.length) return setInversions([]);
     let on = true;
-    const t = setTimeout(() => {
+    const t = setTimeout(async () => {
       const now = Date.now();
+      const current = (r: Inversion[]) => r.filter((i) => Date.parse(i.ends_at) > now);
+      // 3.3: the server keeps the check (the worker computes it after each run) – shown at once
+      const kept = await api!.inversionCache(ctx.cycle.id).catch(() => null);
+      if (!on) return;
+      if (kept?.rows) {
+        const r = current(kept.rows);
+        inversionCache.set(ctx.cycle.id, r);
+        setInversions(r);
+        setInvFailed(false);
+      }
+      if (kept?.fresh) return setInvProgress(null);
+      // the draft changed since (or nothing kept yet): checked again in parts, the kept result shown
+      // meanwhile, and the new one kept for the next time
       const future = new Set(ctx.slots.filter((k) => Date.parse(k.ends_at) > now).map((k) => k.id));
       const slotIds = [...new Set(ctx.assignments.filter((a) => a.role === "performer" && future.has(a.slot_id)).map((a) => a.slot_id))];
       inParts(slotIds, INVERSION_PART, (part) => api!.orderInversions(ctx.cycle.id, part), {
@@ -584,12 +597,16 @@ function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell
           setInversions(r);
           setInvFailed(false);
           setInvProgress(null);
+          if (kept) void api!.saveInversionCache(ctx.cycle.id, kept.stamp, r).catch(() => undefined);
         },
         () => {
           if (!on) return;
-          setInversions([]);
-          setInvFailed(true);
           setInvProgress(null);
+          // a kept result stays on screen; with none, it is "לא נבדק", never "✓ תקין"
+          if (!kept?.rows) {
+            setInversions([]);
+            setInvFailed(true);
+          }
         },
       );
     }, 400);
@@ -1718,9 +1735,8 @@ function DraftBody(props: {
                   ? fair.invProgress && fair.invProgress.total > 1
                     ? `בודק… ${fair.invProgress.done}/${fair.invProgress.total}`
                     : "בודק…"
-                  : fair.problems
-                    ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}`
-                    : "✓ תקין"
+                  : (fair.problems ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}` : "✓ תקין") +
+                    (fair.invProgress ? ` · מתעדכן${fair.invProgress.total > 1 ? ` ${fair.invProgress.done}/${fair.invProgress.total}` : "…"}` : "")
             }
             onClick={() => {
               if (fair.invFailed) return fair.retryInversions();

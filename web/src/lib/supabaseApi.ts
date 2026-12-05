@@ -1336,6 +1336,19 @@ export class SupabaseApi implements Api {
     ) as Inversion[];
   }
 
+  async inversionCache(cycleId: string) {
+    return check(await this.sb.rpc("inversion_cache", { p_cycle: cycleId })) as {
+      stamp: string;
+      fresh: boolean;
+      rows: Inversion[] | null;
+      computed_at: string | null;
+    };
+  }
+
+  async saveInversionCache(cycleId: string, stamp: string, rows: Inversion[]) {
+    check(await this.sb.rpc("save_inversion_cache", { p_cycle: cycleId, p_stamp: stamp, p_rows: rows }));
+  }
+
   async anomalyFloor(cycleId: string): Promise<AnomalyFloor | null> {
     // the last run that changed the draft: an update run carries no floor
     const rows = check(

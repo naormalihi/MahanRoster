@@ -490,6 +490,10 @@ export interface Api {
   /** duties given out of turn: a lower-scored soldier of the group was free and allowed */
   /** only these slots when given (3.2.4: asked in parts) */
   orderInversions(cycleId: string, slotIds?: string[]): Promise<Inversion[]>;
+  /** the check kept on the server (3.3): fresh = the draft is still the one checked */
+  inversionCache(cycleId: string): Promise<{ stamp: string; fresh: boolean; rows: Inversion[] | null; computed_at: string | null }>;
+  /** keep what the screen computed – ignored when the draft changed meanwhile */
+  saveInversionCache(cycleId: string, stamp: string, rows: Inversion[]): Promise<void>;
   /** a run that kept the draft: take the run's own best schedule anyway (2.96.1) */
   applyJobAlternative(jobId: string): Promise<void>;
   /** draft checks (2.90): assignments the rules no longer allow, with the reasons */

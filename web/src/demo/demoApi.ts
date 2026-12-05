@@ -1106,6 +1106,12 @@ export class DemoApi implements Api {
   }
 
   // one fictitious example, to show what it looks like
+  async inversionCache(_cycleId: string) {
+    return { stamp: "demo", fresh: false, rows: null, computed_at: null };
+  }
+
+  async saveInversionCache(_cycleId: string, _stamp: string, _rows: Inversion[]) {}
+
   async orderInversions(cycleId: string, slotIds?: string[]): Promise<Inversion[]> {
     await delay(300);
     const slots = (this.slotsByCycle.get(cycleId) ?? []).filter((k) => !slotIds || slotIds.includes(k.id));

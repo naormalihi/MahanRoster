@@ -31,7 +31,7 @@ declare
     -- cycles
     'cycles', 'slots', 'schedule_jobs', 'assignments', 'cycle_soldier_snapshot', 'cycle_credits',
     'potential_overrides', 'gaf_constraint_submissions', 'draft_comments', 'briefing_attendance',
-    'swap_requests', 'penalties', 'appeals', 'notifications',
+    'swap_requests', 'penalties', 'appeals', 'notifications', 'draft_inversion_cache',
     -- soldiers
     'soldier_gaf_history', 'soldier_load_roles', 'exemptions', 'absences', 'date_blocks',
     'personal_constraints', 'score_adjustments', 'roster_imports', 'blobs', 'soldier_invites',

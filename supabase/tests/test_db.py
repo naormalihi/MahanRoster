@@ -3219,6 +3219,32 @@ def test_commander_framework_follows_his_employee_or_is_chosen(conn):
         conn.commit()
 
 
+def test_inversion_cache_kept_by_the_worker_and_the_screen(conn):
+    """3.3: the out-of-turn check is kept on the server; it holds while the draft is unchanged."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        n = conn.execute("select public.refresh_inversion_cache(%s)", (cycle,)).fetchone()[0]   # as the worker does
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        kept = conn.execute("select public.inversion_cache(%s)", (cycle,)).fetchone()[0]
+        assert kept["fresh"] is True and len(kept["rows"]) == n
+        # the draft's scores change (a new snapshot): the kept result no longer holds
+        conn.execute("reset role")
+        conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + 1 where cycle_id = %s "
+                     "and soldier_id = (select soldier_id from cycle_soldier_snapshot where cycle_id = %s limit 1)", (cycle, cycle))
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        after = conn.execute("select public.inversion_cache(%s)", (cycle,)).fetchone()[0]
+        assert after["fresh"] is False and after["stamp"] != kept["stamp"]
+        # the screen keeps its result only for the draft it checked
+        assert conn.execute("select public.save_inversion_cache(%s, %s, '[]')", (cycle, kept["stamp"])).fetchone()[0] is False
+        assert conn.execute("select public.save_inversion_cache(%s, %s, '[]')", (cycle, after["stamp"])).fetchone()[0] is True
+        assert conn.execute("select public.inversion_cache(%s)", (cycle,)).fetchone()[0]["fresh"] is True
+        conn.execute("reset role")
+        raise psycopg.Rollback()
+
+
 def test_order_inversions_only_beyond_one_duty(conn):
     cycle = conn.cycle_id
     with conn.transaction():
