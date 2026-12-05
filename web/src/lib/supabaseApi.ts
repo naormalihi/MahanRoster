@@ -1355,9 +1355,9 @@ export class SupabaseApi implements Api {
     return check(await this.sb.rpc("draft_holiday_repeats", { p_cycle: cycleId })) as HolidayRepeat[];
   }
 
-  async draftInvalid(cycleId: string): Promise<InvalidAssignment[]> {
+  async draftInvalid(cycleId: string, slotIds?: string[]): Promise<InvalidAssignment[]> {
     return check(
-      await this.sb.rpc("draft_invalid", { p_cycle: cycleId }),
+      await this.sb.rpc("draft_invalid", { p_cycle: cycleId, p_slots: slotIds ?? null }),
     ) as InvalidAssignment[];
   }
 
