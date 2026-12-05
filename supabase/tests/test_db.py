@@ -1347,7 +1347,12 @@ def test_recent_holiday_duties(conn):
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
         slot_id, day = conn.execute("select id, (starts_at at time zone 'Asia/Jerusalem')::date from slots "
                                     "where cycle_id = %s and not is_penalty_slot order by starts_at limit 1", (cycle,)).fetchone()
-        sid, other = [r[0] for r in conn.execute("select soldier_id from cycle_soldier_snapshot where cycle_id = %s order by soldier_id limit 2", (cycle,))]
+        # two soldiers with no other duty near that day: drafts of unpublished cycles count too (3.1.2)
+        sid, other = [r[0] for r in conn.execute(
+            "select sn.soldier_id from cycle_soldier_snapshot sn where sn.cycle_id = %s and not exists ("
+            " select 1 from assignments a join slots x on x.id = a.slot_id where a.soldier_id = sn.soldier_id and x.id <> %s"
+            " and x.starts_at < (%s::date + 2) and x.ends_at > (%s::date - 1)) order by sn.soldier_id limit 2",
+            (cycle, slot_id, day, day))]
         conn.execute("delete from assignments where slot_id = %s", (slot_id,))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) "
                      "select %s, id, gaf_id, 'performer', 'assigned' from soldiers where id = %s", (slot_id, sid))
