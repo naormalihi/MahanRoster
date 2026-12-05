@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.2.1",
+    date: "2026-12-05",
+    items: ["עומס משימות: בחלון – שמות הקבוצות במקום מזהים, ובלי קבוצות ריקות"],
+  },
+  {
     version: "3.2.0",
     date: "2026-12-05",
     items: [
