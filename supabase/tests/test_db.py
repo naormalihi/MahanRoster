@@ -2033,12 +2033,13 @@ def test_soldier_is_notified_of_his_board_changes_and_decisions(conn):
     cycle = conn.cycle_id
     with conn.transaction():
         conn.execute("update cycles set status = 'review', published_at = null where id = %s", (cycle,))
+        # slots he isn't on (an engine run of an earlier test may have put him on some)
         k1, k2, k3 = [r[0] for r in conn.execute(
-            "select id from slots where cycle_id = %s and cancelled_at is null order by starts_at limit 3", (cycle,)).fetchall()]
+            "select id from slots x where cycle_id = %s and cancelled_at is null "
+            "and not exists (select 1 from assignments a where a.slot_id = x.id and a.soldier_id = %s) order by starts_at limit 3",
+            (cycle, sid)).fetchall()]
         # the duties are in the future
         conn.execute("update slots set starts_at = now() + interval '1 day', ends_at = now() + interval '2 days' where id in (%s, %s, %s)", (k1, k2, k3))
-        # an engine run of an earlier test may have put him on these slots already (rolled back below)
-        conn.execute("delete from assignments where soldier_id = %s and slot_id in (%s, %s, %s)", (sid, k1, k2, k3))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) select %s, id, gaf_id, 'performer', 'draft' from soldiers where id = %s", (k1, sid))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) select %s, id, gaf_id, 'reserve', 'draft' from soldiers where id = %s", (k2, sid))
         # publishing: one notification, not one per duty
