@@ -3,6 +3,7 @@
  * duties, duty counts against the target, bunched duties, weekends, and assignments the rules no
  * longer allow. Each tile opens the list behind it; a name opens the employee's window.
  */
+import { inParts } from "../lib/parts";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import {
   Box,
@@ -126,22 +127,11 @@ export function useDraftChecks(p: {
       // in parts of a few dozen slots, two at a time, each part tried twice: as long as it takes,
       // and no single request runs into the server's time limit
       const slotIds = [...new Set(p.assignments.map((a) => a.slot_id))];
-      const parts: string[][] = [];
-      for (let i = 0; i < slotIds.length; i += INVALID_PART) parts.push(slotIds.slice(i, i + INVALID_PART));
-      const found: InvalidAssignment[] = [];
-      let next = 0;
-      let done = 0;
-      setProgress({ done: 0, total: parts.length });
-      const worker = async (): Promise<void> => {
-        while (on && next < parts.length) {
-          const part = parts[next++];
-          const r = await api!.draftInvalid(p.cycleId, part).catch(() => api!.draftInvalid(p.cycleId, part));
-          found.push(...r);
-          if (on) setProgress({ done: ++done, total: parts.length });
-        }
-      };
-      Promise.all([worker(), worker()]).then(
-        () => on && (setInvalid(found), mark("invalid", false), setProgress(null)),
+      inParts(slotIds, INVALID_PART, (part) => api!.draftInvalid(p.cycleId, part), {
+        onProgress: (done, total) => on && setProgress({ done, total }),
+        cancelled: () => !on,
+      }).then(
+        (found) => on && (setInvalid(found), mark("invalid", false), setProgress(null)),
         () => on && (setInvalid([]), mark("invalid", true), setProgress(null)),
       );
       api!.draftHolidayRepeats(p.cycleId).then(

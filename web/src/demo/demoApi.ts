@@ -1106,9 +1106,9 @@ export class DemoApi implements Api {
   }
 
   // one fictitious example, to show what it looks like
-  async orderInversions(cycleId: string): Promise<Inversion[]> {
+  async orderInversions(cycleId: string, slotIds?: string[]): Promise<Inversion[]> {
     await delay(300);
-    const slots = this.slotsByCycle.get(cycleId) ?? [];
+    const slots = (this.slotsByCycle.get(cycleId) ?? []).filter((k) => !slotIds || slotIds.includes(k.id));
     const a = this.draft.find((x) => x.role === "performer" && slots.some((k) => k.id === x.slot_id && Date.parse(k.ends_at) > Date.now()));
     const k = a && slots.find((x) => x.id === a.slot_id);
     const other = a && this.soldierList.find((x) => x.id !== a.soldier_id && x.is_active);

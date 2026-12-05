@@ -3246,6 +3246,12 @@ def test_order_inversions_only_beyond_one_duty(conn):
         conn.execute("update cycle_soldier_snapshot set baseline_score = %s where cycle_id = %s and soldier_id = %s", (base_a - 50 - 1, cycle, b))
         rows = inversions()
         assert rows and rows[0][0] == a and rows[0][1] == b and float(rows[0][2]) == 2
+        # in parts (3.2.4): only the slots asked for
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        assert conn.execute("select count(*) from public.order_inversions(%s, array[%s]::uuid[])", (cycle, slot)).fetchone()[0] == len(rows)
+        assert conn.execute("select count(*) from public.order_inversions(%s, array[gen_random_uuid()])", (cycle,)).fetchone()[0] == 0
+        conn.execute("reset role")
         # within one duty: noise, not shown
         b_cycle = conn.execute("select c.cycle_points from app.slot_candidates_for(%s, %s) c", (slot, b)).fetchone()[0]
         conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 1.5 where cycle_id = %s and soldier_id = %s",
