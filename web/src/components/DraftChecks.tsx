@@ -449,14 +449,13 @@ export function DraftChecksBoard(p: {
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                 תקרה: ממוצע הקבוצה + {c.cap.over} משימות, ולפחות {c.cap.min}. עובד עם ניקוד נמוך משלים את הפער לאורך כמה מחזורים.
               </Typography>
-              {c.load.map((l) => (
+              {/* the groups with someone above the cap first; a group with no duties at all says nothing */}
+              {c.load.filter((l) => l.max > 0).map((l) => (
                 <Box key={l.pool} sx={{ py: 1, borderBottom: 1, borderColor: "divider" }}>
-                  <Stack direction="row" sx={{ justifyContent: "space-between", gap: 1 }}>
-                    <Typography variant="subtitle2">{l.pool}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      מקס׳ {l.max} · ממוצע {l.mean} · תקרה {l.cap}
-                    </Typography>
-                  </Stack>
+                  <Typography variant="subtitle2">{poolName(p.groupNames, l.pool)}</Typography>
+                  <Typography variant="caption" color="text.secondary" component="div">
+                    מקס׳ {l.max} · ממוצע {l.mean} · תקרה {l.cap}
+                  </Typography>
                   {l.above.map((a) => (
                     <Stack key={a.soldier_id} direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1, pt: 0.75 }}>
                       <Box sx={{ minWidth: 0 }}>
