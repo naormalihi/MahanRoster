@@ -1626,6 +1626,7 @@ function DraftBody(props: {
                   }
                 : undefined
             }
+            info="האם לכל משבצת יש מבצעים ועתודות כנדרש. אדום – חסרים; בלחיצה – המשבצות החסרות בלוח."
           />
           <CheckRow
             tone={!fair.ready ? "default" : fair.problems ? "warning" : "success"}
@@ -1636,6 +1637,7 @@ function DraftBody(props: {
               setOnlyOut(fair.outliers > 0);
               jump();
             }}
+            info="הניקוד הצפוי בסוף המחזור של כל עובד מול ממוצע מי שזכאים לאותן משימות. חורג – רחוק יותר מהטווח שבהגדרות (כללי שיבוץ)."
           />
           <CheckRow
             // all of them for a reason (not qualified, away all cycle, only duties with no slots) – shown, not a problem
@@ -1643,6 +1645,7 @@ function DraftBody(props: {
             title="בלי משימה במחזור"
             value={!fair.ready ? "בודק…" : idleCount ? `${idleCount} · מוסבר` : "✓ אין"}
             onClick={fair.ready && idleCount ? () => setIdleOpen(true) : undefined}
+            info="עובדים שלא קיבלו אף משימה במחזור, וכל אחד עם הסיבה (היעדרות, כשירות, ניקוד גבוה). מוסבר – לא בעיה."
           />
           <CheckRow
             tone={manual ? "secondary" : "default"}
@@ -1658,6 +1661,7 @@ function DraftBody(props: {
                   }
                 : undefined
             }
+            info="שיבוצים שנעשו או שונו ידנית בטיוטה, אחרי הרצת המנוע."
           />
           {noAccount && noAccount.total > 0 && (
             <CheckRow
@@ -1665,6 +1669,7 @@ function DraftBody(props: {
               title="בלי חשבון – וואטסאפ"
               value={noAccount.left ? `${noAccount.left} לא נשלחו` : "✓ נשלח לכולם"}
               onClick={() => setNoAccountOpen(true)}
+              info="עובדים משובצים שאין להם חשבון במערכת – לא יקבלו התראה. בלחיצה – שליחה בוואטסאפ."
             />
           )}
         </ChecksCard>

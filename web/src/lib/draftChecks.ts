@@ -124,6 +124,42 @@ export function countStats(ls: SoldierLoad[]): CountStats[] {
   return out.sort((a, b) => b.off.length - a.off.length || b.soldiers - a.soldiers);
 }
 
+export interface LoadStats {
+  pool: string;
+  mean: number;
+  max: number;
+  /** the most duties one may get: the group's mean + "over", never below "min" */
+  cap: number;
+  above: { soldier_id: string; duties: number; score: number }[];
+}
+
+/**
+ * The load cap (3.2): a soldier's duties in the cycle against his group's mean + "over" (at least
+ * "min") – as the engine holds it. A low score is made up over several cycles, not in one.
+ */
+export function loadChecks(ls: SoldierLoad[], over: number, min: number): LoadStats[] {
+  if (over <= 0) return [];
+  const pools = new Map<string, SoldierLoad[]>();
+  for (const l of ls) if (l.dutyTarget == null || l.dutyTarget > 0 || l.duties > 0) pools.set(l.pool, [...(pools.get(l.pool) ?? []), l]);
+  const out: LoadStats[] = [];
+  for (const [pool, list] of pools) {
+    if (list.length < 2) continue;
+    const mean = list.reduce((s, l) => s + l.duties, 0) / list.length;
+    const cap = Math.max(mean + over, min);
+    out.push({
+      pool,
+      mean: Math.round(mean * 10) / 10,
+      max: Math.max(...list.map((l) => l.duties)),
+      cap: Math.floor(cap + 1e-9),
+      above: list
+        .filter((l) => l.duties > cap + 1e-9)
+        .map((l) => ({ soldier_id: l.soldier_id, duties: l.duties, score: l.baseline }))
+        .sort((a, b) => b.duties - a.duties),
+    });
+  }
+  return out.sort((a, b) => b.above.length - a.above.length);
+}
+
 /** Sunday (local) of the week a time falls in, as YYYY-MM-DD. */
 function weekOf(iso: string): string {
   const d = new Date(iso);

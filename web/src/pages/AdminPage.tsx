@@ -1,5 +1,6 @@
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { RangesTab } from "../components/RangesTab";
+import { RemindersTab, RulesTab } from "../components/SettingsTabs";
 import { FrameRotasTab } from "../components/FrameRotasTab";
 import { NaatTab } from "../components/NaatTab";
 import { DateTextField } from "../components/DateTextField";
@@ -58,7 +59,6 @@ import {
   mergeHolidays,
   newTaskCode,
   rankListLabel,
-  scoringProblems,
   taskTypeProblems,
   EMPTY_MULTIPLIER,
   ISO_WEEK,
@@ -1345,7 +1345,6 @@ function ScoringTab() {
   const [s, setS] = useState<ScoringSettings | null>(null);
   const [saved, setSaved] = useState<ScoringSettings | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [surprise, setSurprise] = useState<{ mult: string; hours: string } | null>(null);
   const [calendar, setCalendar] = useState<CalendarDay[]>([]);
 
@@ -1385,22 +1384,6 @@ function ScoringTab() {
   const typeName = useCallback((code: string) => types.find((t) => t.code === code)?.name ?? DAY_TYPE_LABEL[code] ?? code, [types]);
 
   if (!s || !list) return msg ? <Alert severity="error">{msg.text}</Alert> : <Loading />;
-  const [nightFrom, nightTo] = s.night_window.split("-");
-  const problems = scoringProblems(s);
-  const dirty = JSON.stringify(s) !== JSON.stringify(saved);
-
-  async function save() {
-    if (problems.length) return setMsg({ ok: false, text: problems[0] });
-    setBusy(true);
-    try {
-      await api!.saveScoringSettings(s!);
-      setSaved(s);
-      setMsg({ ok: true, text: "נשמר." });
-    } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message });
-    }
-    setBusy(false);
-  }
 
   return (
     <Stack spacing={3} sx={{ maxWidth: 900 }}>
@@ -1496,173 +1479,7 @@ function ScoringTab() {
 
       <LoadRolesCard />
 
-      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-        <Stack spacing={2}>
-          <Typography variant="h3">הגדרות כלליות</Typography>
-          <Box>
-            <Typography variant="subtitle2">ימי סוף שבוע (לאיזון סופי השבוע בין העובדים)</Typography>
-            <FormGroup row>
-              {ISO_WEEK.map((d) => (
-                <FormControlLabel
-                  key={d}
-                  label={ISO_DAY_LABEL[d]}
-                  control={
-                    <Checkbox
-                      checked={s.weekend_weekdays.includes(d)}
-                      onChange={(e) =>
-                        setS({
-                          ...s,
-                          weekend_weekdays: e.target.checked ? [...s.weekend_weekdays, d].sort() : s.weekend_weekdays.filter((x) => x !== d),
-                        })
-                      }
-                    />
-                  }
-                />
-              ))}
-            </FormGroup>
-          </Box>
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              שעות לילה (מי שלן בבית לא משובץ בהן)
-            </Typography>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField type="time" label="לילה – מ" value={nightFrom} onChange={(e) => setS({ ...s, night_window: `${e.target.value}-${nightTo}` })} slotProps={{ inputLabel: { shrink: true } }} fullWidth />
-              <TextField type="time" label="לילה – עד" value={nightTo} onChange={(e) => setS({ ...s, night_window: `${nightFrom}-${e.target.value}` })} slotProps={{ inputLabel: { shrink: true } }} fullWidth />
-            </Stack>
-          </Box>
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              הוגנות בטיוטה
-            </Typography>
-            <TextField
-              type="number"
-              label="טווח מותר מהממוצע (%)"
-              value={s.fairness_tolerance_pct}
-              onChange={(e) => setS({ ...s, fairness_tolerance_pct: Number(e.target.value) })}
-              slotProps={{ htmlInput: { min: 1, max: 100, step: 1 } }}
-              helperText="במסך העומס, עובד שרחוק יותר מזה מממוצע מי שזכאים לאותן משימות מסומן כחורג (לפחות חצי נקודה)."
-              sx={{ maxWidth: 320 }}
-            />
-          </Box>
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              מרווח בין משימות
-            </Typography>
-            <TextField
-              type="number"
-              label="ימים לפחות בין משימות של עובד"
-              value={s.min_gap_days}
-              onChange={(e) => setS({ ...s, min_gap_days: Math.round(Number(e.target.value)) })}
-              slotProps={{ htmlInput: { min: 0, max: 60, step: 1 } }}
-              helperText={'מסוף משימה עד תחילת המשימה הבאה של אותו עובד. עתודה נספרת כמשימה. המנוע שומר על זה תמיד; בעריכה ידנית משימה קרובה יותר מסומנת "מנוחה". 0 = רק המנוחה שבקטלוג. חל מהשיבוץ הבא.'}
-              sx={{ maxWidth: 320 }}
-            />
-          </Box>
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              שיבוץ מלא – ניסיונות
-            </Typography>
-            <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", gap: 1.5 }}>
-              <TextField
-                type="number"
-                label="ניסיונות"
-                value={s.solver_attempts}
-                onChange={(e) => setS({ ...s, solver_attempts: Math.round(Number(e.target.value)) })}
-                slotProps={{ htmlInput: { min: 1, max: 5, step: 1 } }}
-                sx={{ width: 120 }}
-              />
-              <TextField
-                type="number"
-                label="זמן מרבי (דקות)"
-                value={Math.round(s.solver_total_seconds / 60)}
-                onChange={(e) => setS({ ...s, solver_total_seconds: Math.round(Number(e.target.value)) * 60 })}
-                slotProps={{ htmlInput: { min: 3, max: 25, step: 1 } }}
-                sx={{ width: 160 }}
-              />
-            </Stack>
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-              המנוע מנסה כמה נקודות התחלה ושומר את הטוב ביותר לפי בדיקות הטיוטה; ניסיון נוסף מתחיל רק אם נשאר לו זמן, ועוצרים מוקדם על תוצאה מושלמת.
-              כל הרצה (גם עדכון) מחזירה את הטיוטה הקיימת אם היא טובה יותר.
-            </Typography>
-          </Box>
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              עובד חדש ביחידה
-            </Typography>
-            <TextField
-              type="number"
-              label="תקופת הכשרה (ימים)"
-              value={s.grace_days}
-              onChange={(e) => setS({ ...s, grace_days: Math.round(Number(e.target.value)) })}
-              slotProps={{ htmlInput: { min: 0, max: 365, step: 1 } }}
-              helperText={
-                (s.grace_days >= 30 ? `≈ ${Math.round(s.grace_days / 30)} חודשים. ` : "") +
-                "עובד חדש לא משובץ למשימות בימים הראשונים שלו ביחידה, מתחילת המחזור הראשון שלו, ומקבל עליהם זיכוי. 0 = בלי תקופת הכשרה. חל מהחישוב הבא של הפוטנציאל."
-              }
-              sx={{ maxWidth: 320 }}
-            />
-          </Box>
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              תזכורת לתדריך
-            </Typography>
-            <TextField
-              type="number"
-              label="שעות לפני התדריך"
-              value={s.briefing_reminder_hours}
-              onChange={(e) => setS({ ...s, briefing_reminder_hours: Math.round(Number(e.target.value)) })}
-              slotProps={{ htmlInput: { min: 2, max: 72, step: 1 } }}
-              helperText="תדריך או התייצבות שקודמים למשימה ביותר מ-12 שעות מקבלים תזכורת נפרדת, כמה שעות לפניהם. קרובים יותר – כתובים בתזכורת של יום לפני המשימה."
-              sx={{ maxWidth: 320 }}
-            />
-          </Box>
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              אישור קבלת משימה ("ראיתי")
-            </Typography>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField
-                type="number"
-                label="תזכורת לעובד – שעות לפני"
-                value={s.ack_reminder_hours}
-                onChange={(e) => setS({ ...s, ack_reminder_hours: Math.round(Number(e.target.value)) })}
-                slotProps={{ htmlInput: { min: 0, max: 168, step: 1 } }}
-                helperText='"עוד לא אישרת" למי שלא לחץ "ראיתי". 0 = בלי תזכורת.'
-                sx={{ maxWidth: 320 }}
-              />
-              <TextField
-                type="number"
-                label="עדכון למפקד המסגרת – שעות לפני"
-                value={s.ack_escalation_hours}
-                onChange={(e) => setS({ ...s, ack_escalation_hours: Math.round(Number(e.target.value)) })}
-                slotProps={{ htmlInput: { min: 0, max: 168, step: 1 } }}
-                helperText="מפקד המסגרת מקבל התראה על עובד שלו שעוד לא אישר. 0 = בלי עדכון."
-                sx={{ maxWidth: 320 }}
-              />
-            </Stack>
-          </Box>
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              סגירת אילוצים ופטורים במחזור חדש
-            </Typography>
-            <TextField
-              type="number"
-              label="ימים לפני תחילת המחזור"
-              value={s.exemption_deadline_days}
-              onChange={(e) => setS({ ...s, exemption_deadline_days: Math.round(Number(e.target.value)) })}
-              slotProps={{ htmlInput: { min: 1, max: 180, step: 1 } }}
-              helperText="ברירת המחדל כשיוצרים מחזור. את המועד של כל מחזור אפשר לשנות במסך האילוצים שלו."
-              sx={{ maxWidth: 320 }}
-            />
-          </Box>
-          {msg && <Alert severity={msg.ok ? "success" : "error"}>{msg.text}</Alert>}
-          <Box>
-            <Button variant="contained" onClick={save} disabled={busy || !dirty}>
-              שמירה
-            </Button>
-          </Box>
-        </Stack>
-      </Paper>
+      {msg && <Alert severity={msg.ok ? "success" : "error"}>{msg.text}</Alert>}
 
       {surprise !== null && (
         <Dialog open onClose={() => setSurprise(null)} maxWidth="xs" fullWidth>
@@ -2082,8 +1899,10 @@ function AliasesTab() {
 
 const TABS = [
   { key: "catalog", label: "קטלוג משימות", about: "סוגי המשימות, משקלים ושעות" },
+  { key: "rules", label: "כללי שיבוץ", about: "הוגנות, תקרת עומס, מרווחים והמנוע" },
   { key: "aliases", label: "שמות מהבסיס", about: "שמות המשימות בקובץ לוח המשימות" },
   { key: "scoring", label: "מקדמי ניקוד", about: "מקדמים, ימי חג והקלות" },
+  { key: "reminders", label: "תזכורות ומועדים", about: "תדריך, \"ראיתי\" וסגירת אילוצים" },
   { key: "calendar", label: "לוח חגים", about: "חגים וימים מיוחדים בכל שנה" },
   { key: "users", label: "משתמשים", about: "חשבונות והרשאות" },
   { key: "ranges", label: "מטווחים", about: "מטווחים מתוכננים, תוקף ותזכורות" },
@@ -2140,6 +1959,8 @@ export function AdminPage() {
       )}
       {tab === "catalog" && <CatalogTab />}
       {tab === "scoring" && <ScoringTab />}
+      {tab === "rules" && <RulesTab />}
+      {tab === "reminders" && <RemindersTab />}
       {tab === "calendar" && <CalendarTab />}
       {tab === "aliases" && <AliasesTab />}
       {tab === "users" && <UsersTab />}

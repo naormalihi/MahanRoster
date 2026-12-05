@@ -7,12 +7,14 @@ Smaller is better; a tuple of zeros (but the last, a tiebreak) is a perfect sche
 """
 from __future__ import annotations
 
+import math
+
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 from .models import ROLE_PERFORMER, ROLE_RESERVE, Problem, Solution
-from .solver import Prepared, counted, prepare
+from .solver import Prepared, counted, load_cap, prepare
 from .verify import violations
 
 
@@ -27,13 +29,14 @@ class Quality:
     consecutive_weekends: int  # weekend duties in two weeks in a row
     spread: float  # tiebreak: total distance from the pool means
     annual_repeats: int = 0  # an annual task to one who did one within the year (3.1)
+    load_excess: int = 0  # duties above the load cap – the pool's mean + over (3.2)
 
     def key(self) -> tuple:
-        return (self.violations, self.missing_performers, self.missing_reserves, self.annual_repeats, self.balance_outliers,
+        return (self.violations, self.missing_performers, self.missing_reserves, self.annual_repeats, self.load_excess, self.balance_outliers,
                 self.count_off, self.heavy_weekends, self.consecutive_weekends, self.spread)
 
     def perfect(self) -> bool:
-        return self.key()[:-1] == (0,) * 8
+        return self.key()[:-1] == (0,) * 9
 
     def better_than(self, other: "Quality") -> bool:
         return self.key() < other.key()
@@ -48,6 +51,8 @@ class Quality:
             parts.append(f"{missing} חסרים")
         if self.annual_repeats:
             parts.append(f"{self.annual_repeats} משימה שנתית שוב")
+        if self.load_excess:
+            parts.append(f"{self.load_excess} מעל תקרת העומס")
         if self.balance_outliers:
             parts.append(f"{self.balance_outliers} עם פער")
         if self.count_off:
@@ -132,7 +137,12 @@ def quality(problem: Problem, solution: Solution, prep: Prepared | None = None,
             spread_sum += abs(d)
             if len(members) > 1 and abs(d) > limit + 1e-9:
                 outliers += 1
+    load_excess = 0
     for pool, members in pools.items():
+        if len(members) > 1:
+            cap = load_cap(sum(count[m] for m in members) / len(members), problem.settings)
+            if cap is not None:
+                load_excess += sum(max(0, math.ceil(count[m] - cap - 1e-9)) for m in members)
         for m in members:
             t = targets.get(m)
             if t is not None and t > 0 and abs(count[m] - t) > 1:
@@ -159,6 +169,7 @@ def quality(problem: Problem, solution: Solution, prep: Prepared | None = None,
 
     return Quality(
         annual_repeats=repeats,
+        load_excess=load_excess,
         violations=len(violations(problem, solution)),
         missing_performers=miss_p,
         missing_reserves=miss_r,
