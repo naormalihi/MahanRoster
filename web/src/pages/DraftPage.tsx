@@ -52,7 +52,7 @@ import { israeliHolidays, type TaskType } from "../lib/catalog";
 import { slotName } from "../lib/baseSchedule";
 import { absenceDays, type Cycle } from "../lib/cycles";
 import { TZ, dayKey, dayLabel, spanLabel } from "../lib/dates";
-import { fairRows, oneDutyByCategory, shortGroupName, verdicts, type FairRow, type Inversion } from "../lib/fairness";
+import { barScale, fairRows, oneDutyByCategory, shortGroupName, verdicts, type FairRow, type Inversion } from "../lib/fairness";
 import { SlotActionsDialog } from "../components/SlotActions";
 import { NoAccountDialog } from "../components/NoAccountDialog";
 import { CheckRow, ChecksCard, DraftChecksBoard, PublishChecksDialog, useDraftChecks } from "../components/DraftChecks";
@@ -682,7 +682,8 @@ function LoadTab({
               ? a.duties - b.duties || a.expected - b.expected
               : b.expected - a.expected,
     );
-  const top = Math.max(1, ...inPool.map((r) => Math.max(r.expected, r.ref + r.limit)));
+  // the group's own scale (3.2.5): opening, credit and this cycle's points are visible apart
+  const scale = barScale(inPool);
   const profiles = fair.hasCells ? byProfile(inPool, (id) => [...(openNames.get(id) ?? [])]) : [];
   const notCompared = inPool.filter((r) => !r.compared).length;
   // min / mean / max of the compared ones: the cumulative score and this cycle's duties (2.95)
@@ -995,10 +996,14 @@ function LoadTab({
               label="רק בעיות"
             />
           </Box>
+        <BarLegend />
         <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
           {shown.map((r) => {
             const s = ctx.soldiers.get(r.soldier_id);
-            const pct = (n: number) => `${Math.max(0, Math.min(100, (n / top) * 100))}%`;
+            const pct = (n: number) => `${Math.max(0, Math.min(100, ((n - scale.lo) / (scale.hi - scale.lo)) * 100))}%`;
+            const span = (a: number, b: number) => `calc(${pct(b)} - ${pct(a)})`;
+            const clipped = r.baseline < scale.lo;
+            const cycleColor = !r.compared ? "grey.400" : r.outlier ? (r.diff > 0 ? "warning.main" : "info.main") : "primary.main";
             return (
               <Box
                 key={r.soldier_id}
@@ -1032,7 +1037,8 @@ function LoadTab({
                     {r.reserves ? ` · ${r.reserves} עתודות` : ""}
                   </Typography>
                 </Box>
-                <Box sx={{ position: "relative", height: 14, gridColumn: { xs: "1 / -1", sm: "auto" }, gridRow: { xs: 2, sm: "auto" } }}>
+                <Box sx={{ gridColumn: { xs: "1 / -1", sm: "auto" }, gridRow: { xs: 2, sm: "auto" }, minWidth: 0 }}>
+                <Box sx={{ position: "relative", height: 14 }}>
                   {r.compared && (
                     <Box
                       sx={{
@@ -1046,20 +1052,40 @@ function LoadTab({
                       }}
                     />
                   )}
-                  <Box
-                    sx={{
-                      position: "absolute",
-                      insetInlineStart: 0,
-                      width: pct(r.expected),
-                      top: 3,
-                      bottom: 3,
-                      borderRadius: 0.5,
-                      bgcolor: !r.compared ? "grey.400" : r.outlier ? (r.diff > 0 ? "warning.main" : "info.main") : "primary.main",
-                    }}
-                  />
+                  {/* opening · credit · this cycle (3.2.5) */}
+                  <Box sx={{ position: "absolute", insetInlineStart: 0, width: pct(r.baseline), top: 3, bottom: 3, bgcolor: r.compared ? "grey.600" : "grey.500", borderStartStartRadius: 2, borderEndStartRadius: 2 }} />
+                  {r.credit > 0 && (
+                    <Box sx={{ position: "absolute", insetInlineStart: pct(r.baseline), width: span(r.baseline, r.baseline + r.credit), top: 3, bottom: 3, bgcolor: "success.light" }} />
+                  )}
+                  {r.points > 0 && (
+                    <Box
+                      sx={{
+                        position: "absolute",
+                        insetInlineStart: pct(r.baseline + r.credit),
+                        width: span(r.baseline + r.credit, r.expected),
+                        top: 3,
+                        bottom: 3,
+                        bgcolor: cycleColor,
+                        borderStartEndRadius: 2,
+                        borderEndEndRadius: 2,
+                      }}
+                    />
+                  )}
                   {r.compared && (
                     <Box sx={{ position: "absolute", insetInlineStart: pct(r.ref), top: -2, bottom: -2, width: 2, bgcolor: "text.primary" }} />
                   )}
+                  {/* an opening far below the group: starts off the scale */}
+                  {clipped && (
+                    <Box component="span" sx={{ position: "absolute", insetInlineStart: -9, top: 0, fontSize: 11, lineHeight: "14px", color: "text.secondary" }}>
+                      ▸
+                    </Box>
+                  )}
+                </Box>
+                <Typography variant="caption" component="div" sx={{ color: "text.disabled", fontSize: 11, mt: 0.25 }} noWrap>
+                  {clipped ? "פתיחה מחוץ לסולם · " : ""}
+                  {r.baseline.toFixed(1)}
+                  {r.credit > 0 ? ` + זיכוי ${r.credit.toFixed(1)}` : ""} + מחזור {r.points.toFixed(1)}
+                </Typography>
                 </Box>
                 <Box sx={{ textAlign: "end" }}>
                   <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{r.expected.toFixed(1)}</Typography>
@@ -1079,6 +1105,9 @@ function LoadTab({
             </Typography>
           )}
         </Stack>
+        <Typography variant="caption" component="div" sx={{ color: "text.disabled", textAlign: "center", pt: 0.5 }}>
+          סולם הקבוצה: מ-{scale.lo} עד {scale.hi}
+        </Typography>
         </Paper>
       )}
     </Stack>
@@ -1159,6 +1188,25 @@ function IdleDialog({ fair, ctx, onClose, onOpen }: { fair: Fairness; ctx: Ctx; 
 }
 
 /** The categories in a narrow table (2.96): what he can do first; why – behind an ⓘ, the ones he can't folded. */
+/** What the score bar's parts are (3.2.5). */
+function BarLegend() {
+  const item = (bgcolor: string, label: string, w = 10) => (
+    <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+      <Box sx={{ width: w, height: w === 2 ? 12 : 10, borderRadius: "2px", bgcolor, flexShrink: 0 }} />
+      <span>{label}</span>
+    </Stack>
+  );
+  return (
+    <Stack direction="row" sx={{ flexWrap: "wrap", columnGap: 1.5, rowGap: 0.25, fontSize: 12, color: "text.secondary", pb: 0.75, mb: 0.5, borderBottom: 1, borderColor: "divider" }}>
+      {item("grey.600", "פתיחה")}
+      {item("success.light", "זיכוי")}
+      {item("primary.main", "המחזור")}
+      {item("text.primary", "ממוצע הקבוצה", 2)}
+      {item("action.selected", "טווח תקין", 14)}
+    </Stack>
+  );
+}
+
 function EligibilityRows({ elig }: { elig: EligRow[] }) {
   const [openWhy, setOpenWhy] = useState<Set<string>>(new Set());
   const [showNo, setShowNo] = useState(false);

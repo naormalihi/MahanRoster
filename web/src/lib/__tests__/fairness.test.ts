@@ -85,3 +85,19 @@ describe("why few duties", () => {
     expect(m.get("ר")).toBe(7);
   });
 });
+
+import { barScale } from "../fairness";
+
+describe("barScale", () => {
+  const r = (baseline: number, expected: number) => ({ baseline, expected, ref: 105, limit: 2.5, compared: true });
+  it("starts a little below the lowest opening, ends at the highest end", () => {
+    const s = barScale([r(97, 104.6), r(101.2, 104.8), r(102.2, 104.8)]);
+    expect(s.lo).toBeLessThan(97);
+    expect(s.lo).toBeGreaterThanOrEqual(90);
+    expect(s.hi).toBe(108);
+  });
+  it("an opening far below the rest does not stretch the scale", () => {
+    const s = barScale([r(74.8, 88), r(97, 104.6), r(100, 104), r(101.2, 104.8), r(102.2, 104.8), r(103, 105)]);
+    expect(s.lo).toBeGreaterThan(80);
+  });
+});
