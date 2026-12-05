@@ -84,6 +84,14 @@ def run_one(conn, job_id, payload) -> str:
 
     with conn.transaction():
         conn.execute("select public.apply_solver_result(%s, %s)", (job_id, Jsonb(models._to_jsonable(solution))))
+    # 3.3: keep the "שלא לפי התור" check for the draft screen – here, with no request time limit.
+    # Not part of the run: a failure leaves the screen to check it itself.
+    try:
+        cycle = conn.execute("select cycle_id from schedule_jobs where id = %s", (job_id,)).fetchone()[0]
+        n = conn.execute("select public.refresh_inversion_cache(%s)", (cycle,)).fetchone()[0]
+        log.info("job %s: out-of-turn check kept (%s)", job_id, n)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("job %s: out-of-turn check not kept: %s", job_id, exc)
     return solution.status
 
 
