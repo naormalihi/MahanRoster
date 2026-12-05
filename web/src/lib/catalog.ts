@@ -117,7 +117,8 @@ export function rankListLabel(ids: string[] | null, ranks: { id: string; name: s
   return names.length > 4 ? `${names[0]} … ${names[names.length - 1]} (${names.length})` : names.join(", ");
 }
 
-export const SERVICE_LABEL: Record<ServiceRestriction, string> = { any: "כולם", mandatory: "חובה", career: "קבע" };
+/** a mandatory-service officer (a rank marked מובילים) counts as קבע in duties (2.80/2.83) – the labels say so */
+export const SERVICE_LABEL: Record<ServiceRestriction, string> = { any: "כולם", mandatory: "חובה (בלי קצינים)", career: "קבע וקצינים" };
 
 export function taskTypeProblems(t: TaskTypeInput, others: Pick<TaskType, "id" | "code" | "name">[], selfId?: string): string[] {
   const p: string[] = [];
