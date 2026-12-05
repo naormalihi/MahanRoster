@@ -140,3 +140,22 @@ export interface Inversion {
   skipped_total: number;
   points: number;
 }
+
+/**
+ * The scale of a group's score bars (3.2.5): from a little below the lowest opening score to the
+ * highest end – not from 0, where everyone near 100 looks alike. An opening far below the rest
+ * (beyond 1.5 × the spread of the middle half, under its lower quarter) does not stretch the scale:
+ * his opening starts off the edge, marked; his end – and this cycle's part – is always on it.
+ */
+export function barScale(rows: Pick<FairRow, "baseline" | "expected" | "ref" | "limit" | "compared">[]): { lo: number; hi: number } {
+  if (!rows.length) return { lo: 0, hi: 1 };
+  const base = rows.map((r) => r.baseline).sort((a, b) => a - b);
+  const q = (p: number) => base[Math.min(base.length - 1, Math.max(0, Math.round(p * (base.length - 1))))];
+  const q1 = q(0.25);
+  const fence = q1 - Math.max(5, 1.5 * (q(0.75) - q1));
+  // every bar's end stays on the scale, so this cycle's part is always seen
+  const low = Math.min(Math.max(base[0], fence), ...rows.map((r) => r.expected));
+  const hi = Math.ceil(Math.max(...rows.map((r) => Math.max(r.expected, r.compared ? r.ref + r.limit : 0))));
+  const lo = Math.max(0, Math.floor(low - Math.max(1, (hi - low) * 0.08)));
+  return { lo, hi: Math.max(hi, lo + 1) };
+}
