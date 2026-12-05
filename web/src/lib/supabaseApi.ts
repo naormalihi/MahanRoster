@@ -1330,9 +1330,9 @@ export class SupabaseApi implements Api {
     ) as PotentialWhy[];
   }
 
-  async orderInversions(cycleId: string): Promise<Inversion[]> {
+  async orderInversions(cycleId: string, slotIds?: string[]): Promise<Inversion[]> {
     return check(
-      await this.sb.rpc("order_inversions", { p_cycle: cycleId }),
+      await this.sb.rpc("order_inversions", { p_cycle: cycleId, p_slots: slotIds ?? null }),
     ) as Inversion[];
   }
 

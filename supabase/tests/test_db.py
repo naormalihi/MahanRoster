@@ -346,6 +346,10 @@ def test_worker_processes_a_queued_job(conn):
     cycle = conn.cycle_id
     conn.execute("update settings set value = '20' where key = 'solver_time_limit_seconds'")
     conn.execute("update settings set value = '0' where key = 'min_gap_days'")  # as in the round trip that published this cycle
+    # the slots with a published duty now: stability must keep them as they are
+    live_q = ("select a.slot_id, a.soldier_id, a.role::text from assignments a join slots s on s.id = a.slot_id "
+              "where s.cycle_id = %s and a.status not in ('draft', 'dropped', 'cancelled_approved', 'swapped_out')")
+    before = set(conn.execute(live_q, (cycle,)).fetchall())
     job = conn.execute("select public.request_schedule(%s, 'stability')", (cycle,)).fetchone()[0]
     claimed = worker.claim(conn)
     assert claimed[0] == job
@@ -353,8 +357,9 @@ def test_worker_processes_a_queued_job(conn):
     assert status in ("OPTIMAL", "FEASIBLE")
     row = conn.execute("select status, progress from schedule_jobs where id = %s", (job,)).fetchone()
     assert row == ("done", 100)
-    # stability mode kept every published assignment
-    assert count(conn, "select count(*) from assignments a join slots s on s.id = a.slot_id where s.cycle_id = %s and a.status = 'draft'", cycle) == 0
+    # stability mode kept every published assignment; a draft may only fill a place left open
+    # (an earlier test can leave one – counting drafts made this test flaky)
+    assert before <= set(conn.execute(live_q, (cycle,)).fetchall())
 
 
 def test_range_never_keeps_off_armed_duties(conn):
@@ -3246,6 +3251,12 @@ def test_order_inversions_only_beyond_one_duty(conn):
         conn.execute("update cycle_soldier_snapshot set baseline_score = %s where cycle_id = %s and soldier_id = %s", (base_a - 50 - 1, cycle, b))
         rows = inversions()
         assert rows and rows[0][0] == a and rows[0][1] == b and float(rows[0][2]) == 2
+        # in parts (3.2.4): only the slots asked for
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        assert conn.execute("select count(*) from public.order_inversions(%s, array[%s]::uuid[])", (cycle, slot)).fetchone()[0] == len(rows)
+        assert conn.execute("select count(*) from public.order_inversions(%s, array[gen_random_uuid()])", (cycle,)).fetchone()[0] == 0
+        conn.execute("reset role")
         # within one duty: noise, not shown
         b_cycle = conn.execute("select c.cycle_points from app.slot_candidates_for(%s, %s) c", (slot, b)).fetchone()[0]
         conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 1.5 where cycle_id = %s and soldier_id = %s",

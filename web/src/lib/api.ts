@@ -488,7 +488,8 @@ export interface Api {
   computePotential(cycleId: string): Promise<number>;
   potentialMatrix(cycleId: string): Promise<PotentialCell[]>;
   /** duties given out of turn: a lower-scored soldier of the group was free and allowed */
-  orderInversions(cycleId: string): Promise<Inversion[]>;
+  /** only these slots when given (3.2.4: asked in parts) */
+  orderInversions(cycleId: string, slotIds?: string[]): Promise<Inversion[]>;
   /** a run that kept the draft: take the run's own best schedule anyway (2.96.1) */
   applyJobAlternative(jobId: string): Promise<void>;
   /** draft checks (2.90): assignments the rules no longer allow, with the reasons */

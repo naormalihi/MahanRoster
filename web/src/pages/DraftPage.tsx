@@ -79,6 +79,7 @@ import type { ExistingSoldier } from "../lib/roster";
 import { POOL_LABEL, poolName, poolNames } from "../lib/schedule";
 import { careerSwitch } from "../lib/soldiers";
 import { useLiveTick } from "../lib/live";
+import { inParts } from "../lib/parts";
 
 const dayFmt = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, weekday: "long", day: "numeric", month: "numeric" });
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
@@ -517,6 +518,8 @@ const draftCache = new Map<
 >();
 /** The out-of-turn check, per cycle, likewise. */
 const inversionCache = new Map<string, Inversion[]>();
+/** slots per request of the out-of-turn check – each slot lists every candidate, so few at a time */
+const INVERSION_PART = 6;
 
 /** The fairness picture of the draft – shared by the health tile and the soldiers view. */
 function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell[] | null, categories: Map<string, string>, tolerance: number) {
@@ -558,23 +561,49 @@ function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell
   // duties given out of turn – asked from the server, which checks who was free that day
   const { api } = useAuth();
   const [inversions, setInversions] = useState<Inversion[] | null>(() => inversionCache.get(ctx.cycle.id) ?? null);
+  // asked in parts (3.2.4): a few slots per request – a full cycle at once ran past the time limit;
+  // a part that fails twice is "לא נבדק", never "✓ תקין"
+  const [invProgress, setInvProgress] = useState<{ done: number; total: number } | null>(null);
+  const [invFailed, setInvFailed] = useState(false);
+  const [invRetry, setInvRetry] = useState(0);
   useEffect(() => {
     if (!ctx.assignments.length) return setInversions([]);
-    let live = true;
+    let on = true;
     const t = setTimeout(() => {
-      api!.orderInversions(ctx.cycle.id).then(
+      const now = Date.now();
+      const future = new Set(ctx.slots.filter((k) => Date.parse(k.ends_at) > now).map((k) => k.id));
+      const slotIds = [...new Set(ctx.assignments.filter((a) => a.role === "performer" && future.has(a.slot_id)).map((a) => a.slot_id))];
+      inParts(slotIds, INVERSION_PART, (part) => api!.orderInversions(ctx.cycle.id, part), {
+        parallel: 3,
+        onProgress: (done, total) => on && setInvProgress({ done, total }),
+        cancelled: () => !on,
+      }).then(
         (r) => {
+          if (!on) return;
           inversionCache.set(ctx.cycle.id, r);
-          if (live) setInversions(r);
+          setInversions(r);
+          setInvFailed(false);
+          setInvProgress(null);
         },
-        () => live && setInversions([]),
+        () => {
+          if (!on) return;
+          setInversions([]);
+          setInvFailed(true);
+          setInvProgress(null);
+        },
       );
     }, 400);
     return () => {
-      live = false;
+      on = false;
       clearTimeout(t);
     };
-  }, [api, ctx.cycle.id, ctx.assignments, live]);
+  }, [api, ctx.cycle.id, ctx.assignments, ctx.slots, live, invRetry]);
+  const retryInversions = useCallback(() => {
+    inversionCache.delete(ctx.cycle.id);
+    setInvFailed(false);
+    setInversions(null);
+    setInvRetry((n) => n + 1);
+  }, [ctx.cycle.id]);
   const verdict = useMemo(() => verdicts(rows), [rows]);
   const outliers = useMemo(() => rows.filter((r) => r.outlier).length, [rows]);
   // what each soldier can be given at all: open categories and the slots the cycle has for them
@@ -592,11 +621,14 @@ function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell
     () => noWorkGroups(snapshot.map((s) => s.soldier_id), elig, (id) => rank.get(id) ?? ""),
     [snapshot, elig, rank],
   );
-  const problems = outliers + (inversions?.length ?? 0);
+  const problems = outliers + (inversions?.length ?? 0) + (invFailed ? 1 : 0);
   // the verdict needs every piece: the potential matrix (who is compared with whom, who has no duty) and
   // the server's out-of-turn check – until then it is "בודק…", never a partial count that changes
   const ready = !!cells && inversions !== null;
-  return { ls, groupName, rank, openNames, rows, verdict, outliers, inversions, problems, tolerance, hasCells: !!cells, ready, elig, idle };
+  return {
+    ls, groupName, rank, openNames, rows, verdict, outliers, inversions, problems, tolerance, hasCells: !!cells, ready, elig, idle,
+    invProgress, invFailed, retryInversions,
+  };
 }
 type Fairness = ReturnType<typeof useFairness>;
 
@@ -1629,10 +1661,21 @@ function DraftBody(props: {
             info="האם לכל משבצת יש מבצעים ועתודות כנדרש. אדום – חסרים; בלחיצה – המשבצות החסרות בלוח."
           />
           <CheckRow
-            tone={!fair.ready ? "default" : fair.problems ? "warning" : "success"}
+            tone={fair.invFailed ? "error" : !fair.ready ? "default" : fair.problems ? "warning" : "success"}
             title="איזון"
-            value={!fair.ready ? "בודק…" : fair.problems ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}` : "✓ תקין"}
+            value={
+              fair.invFailed
+                ? "לא נבדק · שוב"
+                : !fair.ready
+                  ? fair.invProgress && fair.invProgress.total > 1
+                    ? `בודק… ${fair.invProgress.done}/${fair.invProgress.total}`
+                    : "בודק…"
+                  : fair.problems
+                    ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}`
+                    : "✓ תקין"
+            }
             onClick={() => {
+              if (fair.invFailed) return fair.retryInversions();
               setView("soldiers");
               setOnlyOut(fair.outliers > 0);
               jump();
@@ -1641,10 +1684,11 @@ function DraftBody(props: {
           />
           <CheckRow
             // all of them for a reason (not qualified, away all cycle, only duties with no slots) – shown, not a problem
-            tone={!fair.ready || idleCount ? "default" : "success"}
+            // needs only the potential matrix, not the out-of-turn check (3.2.4)
+            tone={!fair.hasCells || idleCount ? "default" : "success"}
             title="בלי משימה במחזור"
-            value={!fair.ready ? "בודק…" : idleCount ? `${idleCount} · מוסבר` : "✓ אין"}
-            onClick={fair.ready && idleCount ? () => setIdleOpen(true) : undefined}
+            value={!fair.hasCells ? "בודק…" : idleCount ? `${idleCount} · מוסבר` : "✓ אין"}
+            onClick={fair.hasCells && idleCount ? () => setIdleOpen(true) : undefined}
             info="עובדים שלא קיבלו אף משימה במחזור, וכל אחד עם הסיבה (היעדרות, כשירות, ניקוד גבוה). מוסבר – לא בעיה."
           />
           <CheckRow
