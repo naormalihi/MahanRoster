@@ -769,3 +769,25 @@ def test_annual_task_twice_in_a_cycle_goes_to_two():
     p = problem(people, ks, tasks=(amat,), annual_slots=["k1", "k2"], settings=replace(FAST, attempts=1, total_seconds=30))
     out = solve_best(p)
     assert sorted(a.soldier_id for a in out.assignments if a.role == "performer") == ["A", "B"]
+
+
+def test_load_cap_spreads_a_low_score_over_cycles():
+    """3.2: one far below his group in score doesn't get all the duties at once – at most the group's
+    mean + over (at least min); the rest of his gap waits for the next cycles."""
+    from mahanroster_solver.best import solve_best
+    from mahanroster_solver.quality import quality
+
+    guard = TaskType("g", "שמירה", 1.0, min_rest_hours=0)
+    people = [soldier("A", baseline_score=0)] + [soldier(c, baseline_score=40) for c in "BCDEF"]
+    slots = [slot(f"k{i}", "g", f"2027-01-{3 + 2 * i:02d}T08:00", f"2027-01-{3 + 2 * i:02d}T20:00", r=0) for i in range(8)]
+    base = replace(FAST, attempts=1, total_seconds=40)
+    free = solve_best(problem(people, slots, tasks=(guard,), settings=base))
+    a_free = sum(1 for x in free.assignments if x.soldier_id == "A")
+    capped_p = problem(people, slots, tasks=(guard,), settings=replace(base, load_cap_over=1, load_cap_min=2))
+    capped = solve_best(capped_p)
+    a_cap = sum(1 for x in capped.assignments if x.soldier_id == "A")
+    assert a_free > 3, a_free                     # without the cap he takes most of them
+    assert a_cap <= max(8 / 6 + 1, 2), a_cap     # the group's mean (8/6) + 1
+    q = quality(capped_p, capped)
+    assert q.load_excess == 0 and q.missing_performers == 0
+    assert capped.duty_targets["A"] <= max(8 / 6 + 1, 2) + 0.01  # his target is capped too

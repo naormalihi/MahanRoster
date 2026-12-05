@@ -62,8 +62,17 @@ UNFILLED_RESERVE_PENALTY = 10**8
 NON_PRIORITY_PENALTY = 10**7
 # An annual task (3.1) to one who did one within the year: only when no one else fits – above every
 # fairness term, below a qualifying duty without priority and leaving the slot empty.
-ANNUAL_REPEAT_PENALTY = NON_PRIORITY_PENALTY // 2
+ANNUAL_REPEAT_PENALTY = 30 * NON_PRIORITY_PENALTY
 ANNUAL_YEAR = 365
+# Above the load cap (3.2): per duty over it – above every fairness term, below an annual repeat.
+LOAD_CAP_PENALTY = 15 * NON_PRIORITY_PENALTY
+
+
+def load_cap(mean: float, settings) -> Optional[float]:
+    """The most duties one may get in the cycle: his pool's mean + over, at least min (3.2)."""
+    if settings.load_cap_over <= 0:
+        return None
+    return max(mean + settings.load_cap_over, settings.load_cap_min)
 
 
 def annual_recent(problem, sid: str, day) -> bool:
@@ -683,6 +692,10 @@ def solve(
                 for sid in members:
                     s = soldiers[sid]
                     tgt = round(100 * (s.cycle_duty_target + a[sid] * t_est / total_a))
+                    # never aimed above the load cap (3.2): the rest of his gap waits for the next cycles
+                    cap = load_cap((sum(soldiers[x_].cycle_duties for x_ in members) + t_est) / len(members), settings)
+                    if cap is not None:
+                        tgt = min(tgt, round(100 * cap))
                     top = 100 * (s.cycle_duties + len(n_new[sid])) + abs(tgt)
                     d = 100 * (s.cycle_duties + sum(n_new[sid])) - tgt
                     for band in range(COUNT_FREE, COUNT_FREE + COUNT_BANDS):
@@ -803,9 +816,37 @@ def solve(
                 annual_rep.append(extra)
         objective += [ANNUAL_REPEAT_PENALTY * v for v in annual_rep]
 
+    # The load cap (3.2): no one above his pool's mean + over (at least min) duties in the cycle –
+    # one with a low score makes it up over several cycles, not all at once. Soft: only when no one
+    # else can staff a slot. The mean is the pool's estimated duties (as the count targets'): a
+    # constant cap keeps each soldier's bound his own – sparse and plain, which the search needs.
+    load_rep = []
+    load_hint = []  # (sid, excess var, his count so far, cap) – hinted from the start schedule below
+    if settings.load_cap_over > 0:
+        out_n = defaultdict(int)
+        for (sid, kid), role in fixed.items():
+            if role == ROLE_PERFORMER and kid in slots and (sid, kid) not in x and counted(slots[kid]):
+                out_n[sid] += 1
+        for pool, members in pools.items():
+            n = len(members)
+            if n < 2:
+                continue
+            est = (sum(soldiers[sid].cycle_duties for sid in members) + _pool_count(prep, members, by_soldier, slots)) / n
+            cap = math.floor(load_cap(est, settings) + 1e-9)
+            for sid in members:
+                kids = [kid for kid in by_soldier[sid] if counted(slots[kid])]
+                base = soldiers[sid].cycle_duties + out_n[sid]
+                if base + len(kids) <= cap:
+                    continue  # can't go over it
+                e = m.NewIntVar(0, base + len(kids), f"load_{sid}")
+                m.Add(base + sum(x[sid, kid] for kid in kids) - cap <= e)
+                load_rep.append(e)
+                load_hint.append((sid, e, base, cap))
+        objective += [LOAD_CAP_PENALTY * v for v in load_rep]
+
     stage = _anomaly_terms(m, anomalies, problem, prep, x, fixed, pools, by_soldier, slots, unfilled_p, unfilled_r, expected) if anomalies else None
     if stage is not None and anomalies.floor is None:
-        objective = [stage["objective"]] + [stage["top"] * v for v in annual_rep]
+        objective = [stage["objective"]] + [stage["top"] * v for v in annual_rep + load_rep]
     m.Minimize(sum(objective))
 
     # Start from a full, valid greedy schedule.
@@ -816,6 +857,14 @@ def solve(
         m.AddHint(v, int((key[0], key[1], ROLE_PERFORMER) in start))
     for key, v in r.items():
         m.AddHint(v, int((key[0], key[1], ROLE_RESERVE) in start))
+    # the load cap's excess, as the start schedule sets it (3.2)
+    if load_hint:
+        given = defaultdict(int)
+        for sid, kid, role in start:
+            if role == ROLE_PERFORMER and (sid, kid) in x and counted(slots[kid]):
+                given[sid] += 1
+        for sid, e, base, cap in load_hint:
+            m.AddHint(e, max(0, base + given[sid] - cap))
     if anomalies is not None and hint is not None:
         _complete_hint(m, settings)
 
@@ -902,8 +951,10 @@ def solve(
     sol.credits = [CreditOut(sid, d, round(v / SCALE, 2)) for sid, (d, v) in sorted(credit.items())]
     for members, a, total_a, n_new in count_pools:
         t = sum(solver.Value(v) for vs in n_new.values() for v in vs)
+        cap = load_cap((sum(soldiers[sid].cycle_duties for sid in members) + t) / len(members), settings)
         for sid in members:
-            sol.duty_targets[sid] = round(soldiers[sid].cycle_duty_target + a[sid] * t / total_a, 2)
+            tgt = soldiers[sid].cycle_duty_target + a[sid] * t / total_a
+            sol.duty_targets[sid] = round(min(tgt, cap) if cap is not None else tgt, 2)
     return sol
 
 

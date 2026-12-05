@@ -3,10 +3,13 @@
  * duties, duty counts against the target, bunched duties, weekends, and assignments the rules no
  * longer allow. Each tile opens the list behind it; a name opens the employee's window.
  */
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import {
   Box,
   Button,
   Chip,
+  Collapse,
+  IconButton,
   Dialog,
   DialogActions,
   DialogContent,
@@ -34,6 +37,7 @@ import { ROLE_LABEL, type DraftAssignment, type Role, type SoldierLoad } from ".
 import {
   closePairs,
   countStats,
+  loadChecks,
   dutiesBySoldier,
   weekendChecks,
   type Duty,
@@ -48,7 +52,7 @@ import { reasonText } from "../lib/potential";
 import { poolName } from "../lib/schedule";
 
 export type Tone = "error" | "warning" | "success" | "secondary" | "default";
-type Open = "gap" | "count" | "weekend" | "invalid" | "eve" | "annual" | null;
+type Open = "gap" | "count" | "weekend" | "invalid" | "eve" | "annual" | "load" | null;
 
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
 const day = (iso: string) => dm.format(new Date(iso)).replace("/", ".");
@@ -69,11 +73,21 @@ export function useDraftChecks(p: {
   const restOf = useMemo(() => (t: string) => p.tasks.get(t)?.min_rest_hours ?? 0, [p.tasks]);
   // the unit's minimum gap between two duties (2.92)
   const [minGapDays, setMinGapDays] = useState(7);
+  // the load cap (3.2): the group's mean + over, at least min
+  const [cap, setCap] = useState({ over: 3, min: 2 });
   useEffect(() => {
-    api!.scoringSettings().then((s) => setMinGapDays(s.min_gap_days), () => undefined);
+    api!.scoringSettings().then(
+      (s) => {
+        setMinGapDays(s.min_gap_days);
+        setCap({ over: s.load_cap_over, min: s.load_cap_min });
+      },
+      () => undefined,
+    );
   }, [api]);
   const close = useMemo(() => closePairs(by, restOf, minGapDays), [by, restOf, minGapDays]);
   const counts = useMemo(() => countStats(p.ls), [p.ls]);
+  const load = useMemo(() => loadChecks(p.ls, cap.over, cap.min), [p.ls, cap]);
+  const loadAbove = load.reduce((n, l) => n + l.above.length, 0);
   const weekends = useMemo(() => weekendChecks(p.ls, by), [p.ls, by]);
   const [invalid, setInvalid] = useState<InvalidAssignment[] | null>(null);
   const [eves, setEves] = useState<HolidayRepeat[] | null>(null);
@@ -122,7 +136,7 @@ export function useDraftChecks(p: {
   /** what must be fixed before publishing (red) */
   // a holiday eve once a year is a hard rule (2.98): red like the gap
   // an annual task twice a year (3.1): red too – also when no one else fitted, so it is seen
-  const blocking = ready ? close.length + (invalid?.length ?? 0) + (eves?.length ?? 0) + (annual?.length ?? 0) : 0;
+  const blocking = ready ? close.length + (invalid?.length ?? 0) + (eves?.length ?? 0) + (annual?.length ?? 0) + loadAbove : 0;
   const eveSoldiers = new Set((eves ?? []).map((e) => e.soldier_id)).size;
   // anomalies no schedule can avoid: no more than the proven floor – grey, not amber (2.99)
   const proven = floor?.proven ? floor : null;
@@ -132,41 +146,67 @@ export function useDraftChecks(p: {
     heavy + weekends.consecutive.length > 0 &&
     heavy <= proven.heavy_weekends &&
     weekends.consecutive.length <= proven.consecutive_weekends;
-  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, annual, blocking, ready, floor: proven, countJustified, wkJustified };
+  return { close, minGapDays, counts, countOff, weekends, heavy, invalid, eves, eveSoldiers, annual, load, loadAbove, cap, blocking, ready, floor: proven, countJustified, wkJustified };
 }
 export type DraftChecks = ReturnType<typeof useDraftChecks>;
 
 /** One check: a status dot, the name, the result; opens its list when there is one. */
-export function CheckRow(p: { tone: Tone; title: string; value: string; onClick?: () => void }) {
+export function CheckRow(p: { tone: Tone; title: string; value: string; onClick?: () => void; info?: string }) {
   const color = p.tone === "default" ? "text.disabled" : `${p.tone}.main`;
+  const [open, setOpen] = useState(false);
   return (
-    <Box
-      component={p.onClick ? "button" : "div"}
-      type={p.onClick ? "button" : undefined}
-      onClick={p.onClick}
-      sx={{
-        all: "unset",
-        boxSizing: "border-box",
-        display: "flex",
-        width: "100%",
-        alignItems: "center",
-        gap: 1,
-        px: 1,
-        py: 1,
-        borderRadius: 1.5,
-        cursor: p.onClick ? "pointer" : "default",
-        "&:hover": p.onClick ? { bgcolor: "action.hover" } : undefined,
-        "&:focus-visible": { outline: 2, outlineColor: "primary.main" },
-      }}
-    >
-      <Box sx={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, bgcolor: color }} />
-      <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500 }}>
-        {p.title}
-      </Typography>
-      <Typography noWrap variant="body2" sx={{ flexShrink: 0, fontWeight: p.tone === "success" || p.tone === "default" ? 400 : 600, color: p.tone === "success" || p.tone === "default" ? "text.secondary" : color }}>
-        {p.value}
-      </Typography>
-      <ChevronIcon sx={{ fontSize: 18, flexShrink: 0, color: "text.disabled", visibility: p.onClick ? "visible" : "hidden" }} />
+    <Box>
+      <Box
+        role={p.onClick ? "button" : undefined}
+        tabIndex={p.onClick ? 0 : undefined}
+        onClick={p.onClick}
+        onKeyDown={p.onClick ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), p.onClick!()) : undefined}
+        sx={{
+          display: "flex",
+          width: "100%",
+          alignItems: "center",
+          gap: 1,
+          px: 1,
+          py: 0.5,
+          minHeight: 40,
+          borderRadius: 1.5,
+          cursor: p.onClick ? "pointer" : "default",
+          "&:hover": p.onClick ? { bgcolor: "action.hover" } : undefined,
+          "&:focus-visible": { outline: 2, outlineColor: "primary.main" },
+        }}
+      >
+        <Box sx={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, bgcolor: color }} />
+        <Typography noWrap sx={{ minWidth: 0, fontSize: 14, fontWeight: 500 }}>
+          {p.title}
+        </Typography>
+        {/* a short explanation of the check (3.2) – its own tap, not the row's */}
+        {p.info && (
+          <IconButton
+            size="small"
+            aria-label={`הסבר – ${p.title}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen((o) => !o);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+            sx={{ p: 0.25, color: open ? "primary.main" : "text.disabled" }}
+          >
+            <InfoOutlinedIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        )}
+        <Box sx={{ flex: 1 }} />
+        <Typography noWrap variant="body2" sx={{ flexShrink: 0, fontWeight: p.tone === "success" || p.tone === "default" ? 400 : 600, color: p.tone === "success" || p.tone === "default" ? "text.secondary" : color }}>
+          {p.value}
+        </Typography>
+        <ChevronIcon sx={{ fontSize: 18, flexShrink: 0, color: "text.disabled", visibility: p.onClick ? "visible" : "hidden" }} />
+      </Box>
+      {p.info && (
+        <Collapse in={open}>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ bgcolor: "action.hover", borderRadius: 1, px: 1.25, py: 0.75, mx: 1, mb: 0.75 }}>
+            {p.info}
+          </Typography>
+        </Collapse>
+      )}
     </Box>
   );
 }
@@ -272,7 +312,7 @@ export function DraftChecksBoard(p: {
 
   const gapTitle = c.minGapDays ? `מרווח בין משימות (${c.minGapDays} ימים)` : "משימות צמודות";
   const wkCount = c.heavy + c.weekends.consecutive.length;
-  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) + (c.annual?.length ?? 0) : 0;
+  const red = c.ready ? c.close.length + (c.invalid?.length ?? 0) + (c.eves?.length ?? 0) + (c.annual?.length ?? 0) + c.loadAbove : 0;
   const amber = [c.countOff && !c.countJustified, wkCount && !c.wkJustified].filter(Boolean).length;
   const summary: { tone: Tone; text: string } = !c.ready
     ? { tone: "default", text: "בודק…" }
@@ -291,36 +331,49 @@ export function DraftChecksBoard(p: {
             title={gapTitle}
             value={!c.ready ? "בודק…" : c.close.length ? `${c.close.length} ${c.close.length === 1 ? "זוג" : "זוגות"}` : "✓ נשמר"}
             onClick={c.ready && c.close.length ? () => setOpen("gap") : undefined}
+            info={c.minGapDays ? `בין סוף משימה לתחילת הבאה של אותו עובד – לפחות ${c.minGapDays} ימים. עתודה נספרת כמשימה.` : "משימה שמסתיימת לא נצמדת למשימה הבאה של אותו עובד."}
           />
           <CheckRow
             tone={c.invalid === null || !c.ready ? "default" : c.invalid.length ? "error" : "success"}
             title="שיבוצים שכבר לא חוקיים"
             value={c.invalid === null || !c.ready ? "בודק…" : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
             onClick={c.invalid?.length ? () => setOpen("invalid") : undefined}
+            info="שיבוץ שהיה תקין כשנעשה, ומאז השתנה משהו – היעדרות, דרגה, מטווח, הגדרות המשימה – כך שהכללים כבר לא מתירים אותו."
+          />
+          <CheckRow
+            tone={!c.cap.over ? "default" : c.loadAbove ? "error" : "success"}
+            title="עומס משימות"
+            value={!c.cap.over ? "בלי תקרה" : c.loadAbove ? `${c.loadAbove} מעל התקרה` : "✓ בתקרה"}
+            onClick={c.load.length ? () => setOpen("load") : undefined}
+            info={`אף עובד לא מקבל במחזור יותר מממוצע הקבוצה שלו + ${c.cap.over} משימות (ולפחות ${c.cap.min}). מי שהניקוד שלו נמוך משלים את הפער לאורך כמה מחזורים, לא בבת אחת. המנוע חורג רק כשאין מי שיאייש אחרת.`}
           />
           <CheckRow
             tone={!c.countOff ? "success" : c.countJustified ? "default" : "warning"}
             title="משימות לעובד"
             value={!c.countOff ? "✓ בטווח" : c.countJustified ? `${c.countOff} · מוצדק` : `${c.countOff} חורגים מהיעד`}
             onClick={c.counts.length ? () => setOpen("count") : undefined}
+            info="כמה משימות כל עובד קיבל מול היעד שהמנוע קבע לו לפי הניקוד. כתום – יותר ממשימה אחת מהיעד."
           />
           <CheckRow
             tone={!wkCount ? "success" : c.wkJustified ? "default" : "warning"}
             title="סופי שבוע"
             value={!wkCount ? "✓ מאוזן" : c.wkJustified ? `${wkCount} · מוצדק` : [c.heavy ? `${c.heavy} מעל הממוצע` : "", c.weekends.consecutive.length ? `${c.weekends.consecutive.length} רצופים` : ""].filter(Boolean).join(" · ")}
             onClick={() => setOpen("weekend")}
+            info="סופי השבוע של כל עובד מול ממוצע הקבוצה. כתום – חצי סוף שבוע וחצי ויותר מעל הממוצע (ולפחות 2), או סופי שבוע בשני שבועות רצופים."
           />
           <CheckRow
             tone={c.eves === null || !c.ready ? "default" : c.eveSoldiers ? "error" : "success"}
             title="ערב חג שוב"
             value={c.eves === null || !c.ready ? "בודק…" : c.eveSoldiers ? `${c.eveSoldiers} עובדים` : "✓ אין"}
             onClick={c.ready && c.eves?.length ? () => setOpen("eve") : undefined}
+            info="ערב חג – פעם בשנה לכל עובד. אדום – משובץ לערב חג ועשה כבר ערב חג בשנה שלפניו (עתודה נספרת כאילו הופעלה)."
           />
           <CheckRow
             tone={c.annual === null || !c.ready ? "default" : c.annual.length ? "error" : "success"}
             title="משימה שנתית"
             value={c.annual === null || !c.ready ? "בודק…" : c.annual.length ? `${c.annual.length} פעמיים בשנה` : "✓ אין"}
             onClick={c.ready && c.annual?.length ? () => setOpen("annual") : undefined}
+            info="משימות שנתיות (אמ״ת/הגנ״ש) – פעם בשנה לכל עובד, קודם מי שעשה לפני הכי הרבה זמן. אדום – משובץ ועשה כבר משימה שנתית בשנה שלפניה."
           />
         </Box>
       </ChecksCard>
@@ -384,6 +437,39 @@ export function DraftChecksBoard(p: {
                   <Typography variant="caption" color="text.secondary">
                     כבר עשה: {e.prev_name || "ערב חג"} {day(e.prev_day)} · {e.prev_task}
                   </Typography>
+                </Box>
+              ))}
+            </DialogContent>
+          </>
+        )}
+        {open === "load" && (
+          <>
+            <DialogTitle>עומס משימות</DialogTitle>
+            <DialogContent dividers>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                תקרה: ממוצע הקבוצה + {c.cap.over} משימות, ולפחות {c.cap.min}. עובד עם ניקוד נמוך משלים את הפער לאורך כמה מחזורים.
+              </Typography>
+              {c.load.map((l) => (
+                <Box key={l.pool} sx={{ py: 1, borderBottom: 1, borderColor: "divider" }}>
+                  <Stack direction="row" sx={{ justifyContent: "space-between", gap: 1 }}>
+                    <Typography variant="subtitle2">{l.pool}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      מקס׳ {l.max} · ממוצע {l.mean} · תקרה {l.cap}
+                    </Typography>
+                  </Stack>
+                  {l.above.map((a) => (
+                    <Stack key={a.soldier_id} direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1, pt: 0.75 }}>
+                      <Box sx={{ minWidth: 0 }}>
+                        {who(a.soldier_id)}
+                        <Typography variant="caption" color="text.secondary" component="div">
+                          ניקוד לפני המחזור {Math.round(a.score * 10) / 10}
+                        </Typography>
+                      </Box>
+                      <Typography variant="body2" sx={{ color: "error.main", fontWeight: 600 }}>
+                        {a.duties} / {l.cap}
+                      </Typography>
+                    </Stack>
+                  ))}
                 </Box>
               ))}
             </DialogContent>
@@ -553,6 +639,7 @@ export function PublishChecksDialog(p: { checks: DraftChecks; onCancel: () => vo
           {(c.invalid?.length ?? 0) > 0 && <Typography>• {c.invalid!.length} שיבוצים שכבר לא חוקיים</Typography>}
           {(c.eves?.length ?? 0) > 0 && <Typography>• {c.eves!.length} שיבוצים בערב חג שני בשנה</Typography>}
           {(c.annual?.length ?? 0) > 0 && <Typography>• {c.annual!.length} משימות שנתיות שניות בשנה</Typography>}
+          {c.loadAbove > 0 && <Typography>• {c.loadAbove} עובדים מעל תקרת העומס</Typography>}
           <Typography variant="body2" color="text.secondary">
             אחרי הפרסום כל תיקון הוא שינוי ידני שהעובדים מקבלים עליו הודעה. לפרסם בכל זאת?
           </Typography>

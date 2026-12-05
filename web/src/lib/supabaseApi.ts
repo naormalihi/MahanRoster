@@ -892,6 +892,8 @@ export class SupabaseApi implements Api {
       min_gap_days: v.min_gap_days == null ? 7 : Number(v.min_gap_days),
       solver_attempts: v.solver_attempts == null ? 3 : Number(v.solver_attempts),
       solver_total_seconds: v.solver_total_seconds == null ? 600 : Number(v.solver_total_seconds),
+      load_cap_over: v.load_cap_over == null ? 3 : Number(v.load_cap_over),
+      load_cap_min: v.load_cap_min == null ? 2 : Number(v.load_cap_min),
       briefing_reminder_hours:
         v.briefing_reminder_hours == null
           ? 24

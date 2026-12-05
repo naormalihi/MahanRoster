@@ -150,6 +150,8 @@ export interface ScoringSettings {
   min_gap_days: number; // the least days from the end of a duty to the start of the same soldier's next (2.92)
   solver_attempts: number; // a full run's attempts – the best is kept (2.94)
   solver_total_seconds: number; // a full run's total time for its attempts
+  load_cap_over: number; // a soldier's duties in a cycle: at most his group's mean + this (0 = no cap) (3.2)
+  load_cap_min: number; // …but the cap is never below this
   briefing_reminder_hours: number; // the reminder of a briefing goes this many hours before it
   ack_reminder_hours: number; // "עוד לא אישרת" this many hours before the duty (0 = off)
   ack_escalation_hours: number; // the gaf commander hears this many hours before (0 = off)
@@ -158,7 +160,7 @@ export interface ScoringSettings {
   range_notice_days: number; // a planned range is for those whose validity ends before it + this many days
 }
 
-export const SCORING_KEYS = ["night_window", "weekend_weekdays", "surprise_multiplier", "surprise_notice_hours", "exemption_deadline_days", "fairness_tolerance_pct", "grace_days", "min_gap_days", "solver_attempts", "solver_total_seconds", "briefing_reminder_hours", "ack_reminder_hours", "ack_escalation_hours", "range_validity_months", "range_warning_days", "range_notice_days"] as const;
+export const SCORING_KEYS = ["night_window", "weekend_weekdays", "surprise_multiplier", "surprise_notice_hours", "exemption_deadline_days", "fairness_tolerance_pct", "grace_days", "min_gap_days", "solver_attempts", "solver_total_seconds", "load_cap_over", "load_cap_min", "briefing_reminder_hours", "ack_reminder_hours", "ack_escalation_hours", "range_validity_months", "range_warning_days", "range_notice_days"] as const;
 
 export const ISO_DAY_LABEL: Record<number, string> = { 7: "ראשון", 1: "שני", 2: "שלישי", 3: "רביעי", 4: "חמישי", 5: "שישי", 6: "שבת" };
 export const ISO_WEEK = [7, 1, 2, 3, 4, 5, 6];
@@ -181,6 +183,8 @@ export function scoringProblems(s: ScoringSettings): string[] {
   if (!Number.isInteger(s.min_gap_days) || s.min_gap_days < 0 || s.min_gap_days > 60) p.push("מרווח בין משימות – בין 0 ל-60 ימים");
   if (!Number.isInteger(s.solver_attempts) || s.solver_attempts < 1 || s.solver_attempts > 5) p.push("ניסיונות בשיבוץ מלא – בין 1 ל-5");
   if (!(s.solver_total_seconds >= 180 && s.solver_total_seconds <= 1500)) p.push("זמן מרבי לשיבוץ מלא – בין 3 ל-25 דקות");
+  if (!Number.isInteger(s.load_cap_over) || s.load_cap_over < 0 || s.load_cap_over > 30) p.push("תקרת עומס – בין 0 ל-30 משימות מעל הממוצע");
+  if (!Number.isInteger(s.load_cap_min) || s.load_cap_min < 0 || s.load_cap_min > 30) p.push("תקרת עומס מינימלית – בין 0 ל-30");
   if (!Number.isInteger(s.exemption_deadline_days) || s.exemption_deadline_days < 1 || s.exemption_deadline_days > 180)
     p.push("סגירת אילוצים – בין 1 ל-180 יום לפני המחזור");
   if (!Number.isInteger(s.range_validity_months) || s.range_validity_months < 1 || s.range_validity_months > 36)

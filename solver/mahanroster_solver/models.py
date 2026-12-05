@@ -295,6 +295,10 @@ class Settings:
     grace_days: int = 30
     # the least time between the end of one duty of a soldier and the start of his next (2.92)
     min_gap_days: int = 0
+    # The load cap (3.2): a soldier's duties in a cycle – at most his pool's mean + over, never
+    # below min. 0 = no cap. Soft: broken only when no one else can staff the slot.
+    load_cap_over: int = 0
+    load_cap_min: int = 0
     duty_cap_per_month: Optional[int] = None
     weights: Weights = field(default_factory=Weights)
     time_limit_seconds: float = 60.0

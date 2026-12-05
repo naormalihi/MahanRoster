@@ -2037,6 +2037,8 @@ def test_soldier_is_notified_of_his_board_changes_and_decisions(conn):
             "select id from slots where cycle_id = %s and cancelled_at is null order by starts_at limit 3", (cycle,)).fetchall()]
         # the duties are in the future
         conn.execute("update slots set starts_at = now() + interval '1 day', ends_at = now() + interval '2 days' where id in (%s, %s, %s)", (k1, k2, k3))
+        # an engine run of an earlier test may have put him on these slots already (rolled back below)
+        conn.execute("delete from assignments where soldier_id = %s and slot_id in (%s, %s, %s)", (sid, k1, k2, k3))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) select %s, id, gaf_id, 'performer', 'draft' from soldiers where id = %s", (k1, sid))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) select %s, id, gaf_id, 'reserve', 'draft' from soldiers where id = %s", (k2, sid))
         # publishing: one notification, not one per duty
@@ -4500,4 +4502,17 @@ def test_holiday_eve_in_a_draft_counts(conn):
         got = conn.execute("select count(*) from app.holiday_duties(%s, %s) where soldier_id = %s and day = %s",
                            (day, day, sid, day)).fetchone()[0]
         assert got == 1
+        raise psycopg.Rollback()
+
+
+def test_load_cap_reaches_the_engine(conn):
+    """3.2: the load cap settings (3 over the mean, at least 2) go to the engine with the rest."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        inp = conn.execute("select public.build_solver_input(%s)", (cycle,)).fetchone()[0]
+        assert inp["settings"]["load_cap_over"] == 3 and inp["settings"]["load_cap_min"] == 2
+        from mahanroster_solver.models import load_problem
+        p = load_problem(json.dumps(inp))
+        assert p.settings.load_cap_over == 3
         raise psycopg.Rollback()
