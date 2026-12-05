@@ -4277,6 +4277,11 @@ def test_draft_invalid_lists_assignments_the_rules_no_longer_allow(conn):
                      "from absence_types order by name limit 1", (a,))
         rows = invalid()
         assert rows and rows[0][0] == a and "absence" in rows[0][1]
+        # the type limited to the other service after the run (3.2.2: "קבע וקצינים")
+        svc = conn.execute("select service_type::text from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s", (cycle, a)).fetchone()[0]
+        conn.execute("update task_types set service_restriction = %s where id = %s", ("career" if svc == "mandatory" else "mandatory", task))
+        rows = invalid()
+        assert rows and "service" in rows[0][1]
         raise psycopg.Rollback()
 
 
