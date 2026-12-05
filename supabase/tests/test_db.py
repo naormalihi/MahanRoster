@@ -4496,12 +4496,12 @@ def test_holiday_eve_in_a_draft_counts(conn):
                                     (%s::timestamp + interval '14 hours') at time zone 'Asia/Jerusalem') returning id""",
                          (cycle, t, day, day)).fetchone()[0]
         sid = conn.execute("select id from soldiers where is_active order by full_name limit 1").fetchone()[0]
+        assert conn.execute("select app.is_holiday_eve(%s)", (day,)).fetchone()[0]
+        q = "select count(*) from app.holiday_duties(%s, %s) where soldier_id = %s and day = %s"
+        before = conn.execute(q, (day, day, sid, day)).fetchone()[0]   # an earlier test's run may have given him one
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, points, normalized_points) "
                      "select %s, id, gaf_id, 'performer', 'draft', 1, 1 from soldiers where id = %s", (k, sid))
-        assert conn.execute("select app.is_holiday_eve(%s)", (day,)).fetchone()[0]
-        got = conn.execute("select count(*) from app.holiday_duties(%s, %s) where soldier_id = %s and day = %s",
-                           (day, day, sid, day)).fetchone()[0]
-        assert got == 1
+        assert conn.execute(q, (day, day, sid, day)).fetchone()[0] == before + 1
         raise psycopg.Rollback()
 
 
