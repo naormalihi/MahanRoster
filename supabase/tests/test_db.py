@@ -1671,6 +1671,17 @@ def test_new_run_saves_when_a_manual_reserve_points_at_an_old_engine_performer(c
         job2 = conn.execute("insert into schedule_jobs (cycle_id, kind, input, status) values (%s, 'full', '{}'::jsonb, 'running') returning id", (cycle,)).fetchone()[0]
         _as_coord(conn, "select public.apply_solver_result(%s, %s::jsonb)", job2, result)
         assert conn.execute("select count(*) from swap_requests where assignment_id = %s", (new_p,)).fetchone()[0] == 0
+        # 3.4.13: a cycle off the board – a swap's row left from when it was published goes with the run
+        c3 = conn.execute(
+            "select so.id from soldiers so, slots k where k.id = %s and so.is_active and so.id not in (%s, %s) and not exists ("
+            "select 1 from assignments x join slots y on y.id = x.slot_id where x.soldier_id = so.id and y.starts_at < k.ends_at "
+            "and y.ends_at > k.starts_at and x.status not in ('dropped', 'cancelled_approved', 'swapped_out')) order by so.id limit 1", (k, a, b)).fetchone()[0]
+        left = conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source) "
+                            "select %s, id, gaf_id, 'reserve', 'assigned', 'swap' from soldiers where id = %s returning id", (k, c3)).fetchone()[0]
+        job3 = conn.execute("insert into schedule_jobs (cycle_id, kind, input, status) values (%s, 'full', '{}'::jsonb, 'running') returning id", (cycle,)).fetchone()[0]
+        _as_coord(conn, "select public.apply_solver_result(%s, %s::jsonb)", job3, result)
+        assert conn.execute("select count(*) from assignments where id = %s", (left,)).fetchone()[0] == 0
+        assert conn.execute("select count(*) from assignments where slot_id = %s and source = 'manual'", (k,)).fetchone()[0] == 1
         raise psycopg.Rollback()
 
 
