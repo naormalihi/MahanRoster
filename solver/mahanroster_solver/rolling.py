@@ -736,6 +736,9 @@ def diversify(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit
 # a duty is out of turn when the gap is at least this many times what it is worth (3.4.2) – the same
 # in public.order_inversions: a swap then brings the two closer by at least the duty's worth
 OUT_OF_TURN_FACTOR = 1.5
+# the engine closes a little below the check's threshold (3.4.5): the two sum the scores apart
+# (credits, rounding), and a gap right on the threshold was flagged by the check and left by the engine
+OUT_OF_TURN_MARGIN = 0.1
 
 
 def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float],
@@ -845,7 +848,7 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
                     for l in sorted(members, key=lambda x: score[x]):
                         # 3.4.2: only a swap that brings them closer by at least the duty's worth –
                         # a gap just over it would only turn them around (the check's own threshold)
-                        if score[h] - score[l] < OUT_OF_TURN_FACTOR * worth - 1e-9:
+                        if score[h] - score[l] < OUT_OF_TURN_FACTOR * worth - OUT_OF_TURN_MARGIN:
                             break
                         if l == h or (l, kid) not in prep.pts or kid in held[l]:
                             continue
