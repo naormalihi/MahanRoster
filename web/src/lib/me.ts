@@ -301,8 +301,9 @@ export function nextCycleInfo(
   const blocks = (req?.blocks ?? []).filter((b) =>
     touches(b.day, b.day),
   ).length;
+  // a rejected one is not an absence (3.4.4)
   const absences = (req?.absences ?? []).filter((a) =>
-    touches(a.starts_at, a.ends_at),
+    a.status !== "rejected" && touches(a.starts_at, a.ends_at),
   ).length;
   return {
     name: c.name,

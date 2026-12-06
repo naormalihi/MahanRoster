@@ -829,3 +829,22 @@ def test_a_duty_goes_to_the_lower_one_free_for_it():
     q = replace(p, soldiers=[soldier("A", baseline_score=7.3), soldier("B", baseline_score=7), soldier("C", baseline_score=9)])
     out, n = close_gaps(q, prepare(q), [("A", "d1", "performer")], {}, {}, deadline=1e18)
     assert n == 0
+
+
+def test_no_duty_out_of_turn_after_the_last_stage():
+    """3.4.4: the last stage solves the cycle again as one model – the passes after the model run on
+    its schedule too, so a full run hands back nothing out of turn."""
+    import time
+
+    from mahanroster_solver import best as B
+    from mahanroster_solver.rolling import close_gaps
+    from mahanroster_solver.solver import prepare
+
+    soldiers = [soldier(f"S{i}", baseline_score=float(i % 5)) for i in range(8)]
+    slots = [slot(f"d{i}", "towers", f"2027-01-{3 + 3 * i:02d}T08:00", f"2027-01-{4 + 3 * i:02d}T08:00", r=0) for i in range(9)]
+    p = problem(soldiers, slots, settings=replace(FAST, attempts=1, total_seconds=20))
+    sol = B.solve_best(p)
+    prep = prepare(p)
+    chosen = [(a.soldier_id, a.slot_id, a.role) for a in sol.assignments]
+    _, n = close_gaps(p, prep, chosen, {c.soldier_id: c.points for c in sol.credits}, dict(sol.duty_targets), deadline=time.time() + 10)
+    assert n == 0
