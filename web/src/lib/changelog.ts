@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.4.7",
+    date: "2026-12-06",
+    items: [
+      "שלא לפי התור: תוצאה שמורה של הבדיקה מתחלפת כשהבדיקה עצמה או הזיכויים משתנים – קודם המסך הציג תוצאה ישנה עד הרצה הבאה",
+    ],
+  },
+  {
     version: "3.4.6",
     date: "2026-12-06",
     items: [
