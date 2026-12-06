@@ -791,3 +791,30 @@ def test_load_cap_spreads_a_low_score_over_cycles():
     q = quality(capped_p, capped)
     assert q.load_excess == 0 and q.missing_performers == 0
     assert capped.duty_targets["A"] <= max(8 / 6 + 1, 2) + 0.01  # his target is capped too
+
+
+def test_a_duty_goes_to_the_lower_one_free_for_it():
+    """3.4: the draft check's "out of turn" – a lower member of the pool, free and eligible, lower by
+    more than the duty is worth – is closed after the run; not when he is at his duty target, nor when
+    it would give him a weekend right after his."""
+    from mahanroster_solver.rolling import close_gaps
+    from mahanroster_solver.solver import prepare
+
+    p = problem(
+        [soldier("A", baseline_score=10), soldier("B", baseline_score=7), soldier("C", baseline_score=9)],
+        [slot("d1", "towers", "2027-01-05T08:00", "2027-01-06T08:00", r=0),
+         slot("d2", "towers", "2027-01-20T08:00", "2027-01-21T08:00", r=0)],
+        settings=FAST,
+    )
+    prep = prepare(p)
+    chosen = [("A", "d1", "performer"), ("C", "d2", "performer")]
+    out, n = close_gaps(p, prep, chosen, {}, {}, deadline=1e18)
+    # A (11) is above B (7) by more than the duty's 1 point: d1 moves to B
+    assert ("B", "d1", "performer") in out and n >= 1
+    # without it the one who has it drops more than one under his target – stays
+    out, n = close_gaps(p, prep, chosen, {}, {"A": 2.0, "C": 2.0}, deadline=1e18)
+    assert n == 0 and out == chosen
+    # the gap no bigger than the duty: nothing to close
+    q = replace(p, soldiers=[soldier("A", baseline_score=7), soldier("B", baseline_score=7), soldier("C", baseline_score=9)])
+    out, n = close_gaps(q, prepare(q), [("A", "d1", "performer")], {}, {}, deadline=1e18)
+    assert n == 0
