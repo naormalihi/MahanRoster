@@ -1907,7 +1907,10 @@ def test_soldier_joins_with_an_invite_code_and_sees_only_his_own(conn):
         # a published duty of his and one of someone else
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
         conn.execute("update cycles set status = 'published', published_at = now() where id = %s", (cycle,))
-        k1, k2 = [r[0] for r in conn.execute("select id from slots where cycle_id = %s order by starts_at limit 2", (cycle,)).fetchall()]
+        # slots neither of them is already on (an earlier test's draft may hold one – flaky otherwise)
+        free_q = ("select id from slots x where cycle_id = %s and cancelled_at is null and not exists ("
+                  "select 1 from assignments a where a.slot_id = x.id and a.soldier_id in (%s, %s)) order by starts_at limit 2")
+        k1, k2 = [r[0] for r in conn.execute(free_q, (cycle, me, other)).fetchall()]
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, normalized_points, explanation) "
                      "select %s, id, gaf_id, 'performer', 'assigned', 1.5, 'שובץ כי' from soldiers where id = %s", (k1, me))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) select %s, id, gaf_id, 'performer', 'assigned' from soldiers where id = %s", (k2, other))
@@ -2454,7 +2457,8 @@ def test_swaps_handover_and_mutual_without_approval(conn):
         assert conn.execute("select public.answer_swap(%s, true)", (req,)).fetchone()[0]["status"] == "approved"
         conn.execute("reset role")
         rows = conn.execute("select soldier_id, status::text, source::text, is_surprise from assignments where slot_id = %s order by created_at", (k1,)).fetchall()
-        assert rows == [(a_sid, "swapped_out", "manual", False), (b_sid, "assigned", "swap", False)]  # no call-up for a swap
+        # one transaction: created_at ties, so compared as a set (flaky by order otherwise)
+        assert set(rows) == {(a_sid, "swapped_out", "manual", False), (b_sid, "assigned", "swap", False)}  # no call-up for a swap
         types = dict(conn.execute("select u.soldier_id, array_agg(n.type order by n.created_at) from notifications n "
                                   "join app_users u on u.id = n.recipient_user_id where u.soldier_id in (%s, %s) group by 1", (a_sid, b_sid)).fetchall())
         assert types[b_sid] == ["swap_request"]  # no "added" on top of the swap
@@ -3288,6 +3292,19 @@ def test_order_inversions_only_beyond_one_duty(conn):
         conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 1.5 where cycle_id = %s and soldier_id = %s",
                      (base_a, b_cycle, cycle, b))
         assert inversions() == []
+        # 3.3.1: b at the load cap is not free for another duty – the engine held back on purpose
+        conn.execute("update cycle_soldier_snapshot set baseline_score = %s where cycle_id = %s and soldier_id = %s", (base_a - 50 - 1, cycle, b))
+        assert inversions()
+        conn.execute("update settings set value = '1' where key = 'load_cap_over'")
+        conn.execute("update settings set value = '0' where key = 'load_cap_min'")
+        for k in range(10):   # duties worth 0 points: his total stays, his count passes the cap
+            far = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                               "(%s, %s, date_trunc('day', now()) + make_interval(days => 40 + 20 * %s, hours => 8), "
+                               "date_trunc('day', now()) + make_interval(days => 40 + 20 * %s, hours => 20)) returning id",
+                               (cycle, task, k, k)).fetchone()[0]
+            conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
+                         "select %s, id, gaf_id, 'performer', 'assigned', 'manual', 'בדיקה', 0, 0 from soldiers where id = %s", (far, b))
+        assert all(r[1] != b for r in inversions())
         raise psycopg.Rollback()
 
 
