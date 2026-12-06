@@ -553,6 +553,9 @@ def test_potential_matches_the_engine_eligibility(conn):
     rows = _as_coord(conn, "select soldier_id, category_id, value, reasons, available_days, cycle_days from public.potential_matrix(%s)", cycle)
     assert rows and all(0 <= r[2] <= 1 for r in rows)
     assert all((r[2] > 0) == (r[3] == []) for r in rows)  # a reason exactly when closed
+    # 3.3.3: the same matrix in one call
+    (all_rows,), = _as_coord(conn, "select public.potential_matrix_all(%s)", cycle)
+    assert len(all_rows) == len(rows) and {"soldier_id", "category_id", "value", "reasons"} <= set(all_rows[0])
 
     # the daily count agrees with the matrix: a soldier with value 1 in a category is counted every day
     daily = _as_coord(conn, "select day, category_id, available from public.potential_daily(%s)", cycle)

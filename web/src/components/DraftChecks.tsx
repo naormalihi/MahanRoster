@@ -128,7 +128,7 @@ export function useDraftChecks(p: {
       // and no single request runs into the server's time limit
       const slotIds = [...new Set(p.assignments.map((a) => a.slot_id))];
       inParts(slotIds, INVALID_PART, (part) => api!.draftInvalid(p.cycleId, part), {
-        onProgress: (done, total) => on && setProgress({ done, total }),
+        onProgress: (_p, _t, done, total) => on && setProgress({ done, total }),
         cancelled: () => !on,
       }).then(
         (found) => on && (setInvalid(found), mark("invalid", false), setProgress(null)),
@@ -364,7 +364,7 @@ export function DraftChecksBoard(p: {
           <CheckRow
             tone={c.failed.has("invalid") ? "error" : c.invalid === null || !c.ready ? "default" : c.invalid.length ? "error" : "success"}
             title="שיבוצים שכבר לא חוקיים"
-            value={c.failed.has("invalid") ? NOT_CHECKED : c.invalid === null || !c.ready ? (c.progress && c.progress.total > 1 ? `בודק… ${c.progress.done}/${c.progress.total}` : "בודק…") : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
+            value={c.failed.has("invalid") ? NOT_CHECKED : c.invalid === null || !c.ready ? (c.progress && c.progress.total > 0 ? `בודק… ${c.progress.done}/${c.progress.total} משבצות` : "בודק…") : c.invalid.length ? `${c.invalid.length} שיבוצים` : "✓ אין"}
             onClick={c.failed.has("invalid") ? c.retry : c.invalid?.length ? () => setOpen("invalid") : undefined}
             info="שיבוץ שהיה תקין כשנעשה, ומאז השתנה משהו – היעדרות, דרגה, מטווח, הגדרות המשימה – כך שהכללים כבר לא מתירים אותו."
           />

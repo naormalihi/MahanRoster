@@ -1375,13 +1375,8 @@ export class SupabaseApi implements Api {
   }
 
   async potentialMatrix(cycleId: string): Promise<PotentialCell[]> {
-    const rows = await allPages<PotentialCell>((from, to) =>
-      this.sb
-        .rpc("potential_matrix", { p_cycle: cycleId })
-        .order("soldier_id")
-        .order("category_id")
-        .range(from, to),
-    );
+    // one call, one computation (3.3.3): paging re-ran the whole matrix for each page of 1,000
+    const rows = (check(await this.sb.rpc("potential_matrix_all", { p_cycle: cycleId })) ?? []) as PotentialCell[];
     return rows.map((r) => ({
       ...r,
       value: Number(r.value),
