@@ -28,7 +28,7 @@ from datetime import timedelta
 from .eligibility import is_holiday_slot
 from .models import ROLE_PERFORMER, ROLE_RESERVE, Absence, rest_after, CreditOut, FixedAssignment, Problem, Solution
 from .scoring import weekend_units
-from .solver import SCALE, build_assignments, count_penalty, counted, cycle_goals, need_shares, pool_stats, prepare, solve, type_shares
+from .solver import SCALE, build_assignments, count_penalty, counted, cycle_goals, load_cap, need_shares, pool_stats, prepare, solve, type_shares
 from .verify import violations
 
 STATUS_RANK = {"OPTIMAL": 0, "FEASIBLE": 1, "UNKNOWN": 2, "INFEASIBLE": 3, "MODEL_INVALID": 4}
@@ -222,6 +222,17 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
                 chosen, swapped = before_swaps, 0  # never at the cost of a hard rule
         if swapped:
             warnings.append(f"גיוון ופיזור: {swapped} החלפות בין עובדים, בלי לשנות את האיזון")
+    # duties out of turn (3.4): the draft check's own test, closed one by one
+    before_close = chosen
+    chosen, closed = close_gaps(problem, full_prep, chosen, credit_pts, n_target,
+                                deadline=_time.time() + max(10.0, problem.settings.time_limit_seconds * 0.1))
+    if closed:
+        check = lambda ch: len(violations(problem, Solution(cycle_id=problem.cycle_id, status="X", objective=None, wall_time_seconds=0,
+                                                             assignments=build_assignments(problem, full_prep, ch, credit_pts))))
+        if check(chosen) > check(before_close):
+            chosen, closed = before_close, 0  # never at the cost of a hard rule
+    if closed:
+        warnings.append(f"לפי התור: {closed} משימות עברו לעובד נמוך יותר מאותה קבוצה")
     if update:
         draft = {(f.soldier_id, f.slot_id, f.role) for f in problem.start}
         now = set(chosen)
@@ -740,3 +751,153 @@ def diversify(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit
                 swaps += 1
                 improved = True
     return chosen, swaps
+
+
+def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float],
+               targets: dict[str, float], deadline: float):
+    """Give a duty to the lower one who should have had it (3.4) – the draft check "שלא לפי התור".
+
+    The balance terms measure a pool as a whole (its highest score, its distance from the mean), so
+    swapping a duty between two members on the same side of the mean gains them nothing, and the
+    search leaves it. The draft check compares pairs: a duty is out of turn when a member of the same
+    pool was free and eligible and lower by more than the duty is worth. Here each such duty moves to
+    the lowest one free for it, under the same rules the check keeps before the points: the taker
+    stays under the load cap and within one of his duty target, the giver within one of his, and a
+    weekend duty gives the taker no weekend in the week before or after his, nor a heavy share. Rest
+    and the gap between duties (both sides, reserves counted), the monthly cap, ת"ש nights and a
+    mandatory reserve's gaf hold as in every move; published, manual, penalty, holiday and annual
+    duties stay. Every move lowers the pool's sum of squares, so it ends. Returns (schedule, moves).
+    """
+    from .eligibility import base_nights, max_base_nights, nights_by_week, week_of
+
+    soldiers = {s.id: s for s in problem.soldiers}
+    slots = {k.id: k for k in problem.slots}
+    tasks = {t.id: t for t in problem.task_types}
+    rest = {t.id: rest_after(t.min_rest_hours, problem.settings.min_gap_days) for t in problem.task_types}
+    fixed = {(f.soldier_id, f.slot_id) for f in problem.fixed}
+    annual_set = set(problem.annual_slots)
+    eves = problem.eve_days()
+    cap = problem.settings.duty_cap_per_month
+    chosen = list(chosen)
+    held: dict[str, set[str]] = defaultdict(set)
+    perf: dict[str, set[str]] = defaultdict(set)
+    holders: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for sid, kid, role in chosen:
+        held[sid].add(kid)
+        holders[kid].append((sid, role))
+        if role == ROLE_PERFORMER:
+            perf[sid].add(kid)
+    active = {sid for sid, _ in prep.pts}
+    pools: dict[str, list[str]] = defaultdict(list)
+    for s in problem.soldiers:
+        if s.id in active:
+            pools[s.pool].append(s.id)
+
+    def window(kid):
+        k = slots[kid]
+        return k.briefing_at or k.starts_at, k.ends_at + rest[k.task_type_id]
+
+    def free(sid, kid) -> bool:
+        a0, a1 = window(kid)
+        return not any(a0 < b1 and b0 < a1 for b0, b1 in (window(j) for j in held[sid]))
+
+    def cap_ok(sid, kid) -> bool:
+        if not cap:
+            return True
+        k = slots[kid]
+        n = sum(1 for j in perf[sid] if not slots[j].is_penalty
+                and (slots[j].starts_at.year, slots[j].starts_at.month) == (k.starts_at.year, k.starts_at.month))
+        return n < cap
+
+    def tash_ok(sid, kid) -> bool:
+        limit = max_base_nights(soldiers[sid])
+        if limit is None:
+            return True
+        nights = []
+        for j in perf[sid] | {kid}:
+            nights += base_nights(slots[j], tasks[slots[j].task_type_id], problem.settings)
+        return all(n <= limit for n in nights_by_week(nights).values())
+
+    def gaf_ok(kid, giver, taker) -> bool:
+        p = [sid for sid, r in holders[kid] if r == ROLE_PERFORMER and sid != giver] + [taker]
+        gafs = {soldiers[sid].gaf_id for sid in p}
+        return all(not (r == ROLE_RESERVE and (sid, kid) not in fixed and soldiers[sid].service_type == "mandatory"
+                        and soldiers[sid].gaf_id not in gafs) for sid, r in holders[kid])
+
+    def movable(sid, kid) -> bool:
+        k = slots[kid]
+        return (sid, kid) not in fixed and not k.is_penalty and not k.prefer_home_nightly and not is_holiday_slot(k, eves) \
+            and kid not in annual_set
+
+    moves = 0
+    for members in pools.values():
+        if len(members) < 2:
+            continue
+        score, _ = _pool_state(problem, prep, chosen, credit_pts, members)
+        n = _counts(problem, chosen, members)
+        # the cycle's weekend units, as the check counts them (no carried baseline)
+        wk = {sid: sum(prep.wk_units[j] for j in perf[sid]) for sid in members}
+        changed = True
+        while changed and _time.time() < deadline:
+            changed = False
+            # the cap and the weekend share as the check measures them: over those who take duties
+            counted_in = [m for m in members if targets.get(m, 1) > 0 or n[m] > 0]
+            lcap = load_cap(sum(n[m] for m in counted_in) / len(counted_in), problem.settings) if counted_in else None
+            wk_mean = sum(wk.values()) / len(members)
+            for h in sorted(members, key=lambda x: -score[x]):
+                for kid in sorted(perf[h], key=lambda j: slots[j].starts_at):
+                    if not movable(h, kid) or not counted(slots[kid]):
+                        continue
+                    worth = prep.pts[h, kid] / SCALE
+                    if worth <= 0:
+                        continue
+                    # the giver may not drop more than one under his target
+                    if h in targets and n[h] - 1 - targets[h] < -1:
+                        continue
+                    units = prep.wk_units[kid]
+                    week = week_of(slots[kid].starts_at.date())
+                    for l in sorted(members, key=lambda x: score[x]):
+                        if score[h] - score[l] <= worth:
+                            break
+                        if l == h or (l, kid) not in prep.pts or kid in held[l]:
+                            continue
+                        gain = prep.pts[l, kid] / SCALE
+                        if score[l] + gain >= score[h]:
+                            continue  # would only turn the gap around
+                        if lcap is not None and n[l] + 1 > lcap + 1e-9:
+                            continue
+                        if l in targets and n[l] + 1 - targets[l] > 1:
+                            continue
+                        if units > 0:
+                            weeks = {week_of(slots[j].starts_at.date()) for j in perf[l] if prep.wk_units[j] > 0}
+                            if week - timedelta(days=7) in weeks or week + timedelta(days=7) in weeks:
+                                continue
+                            if wk[l] + units >= 2 and wk[l] + units - wk_mean >= 1.5:
+                                continue
+                        if not (free(l, kid) and cap_ok(l, kid) and tash_ok(l, kid) and gaf_ok(kid, h, l)):
+                            continue
+                        chosen.remove((h, kid, ROLE_PERFORMER))
+                        chosen.append((l, kid, ROLE_PERFORMER))
+                        for sid, a, b in ((h, kid, None), (l, None, kid)):
+                            if a:
+                                held[sid].discard(a)
+                                perf[sid].discard(a)
+                            if b:
+                                held[sid].add(b)
+                                perf[sid].add(b)
+                        holders[kid].remove((h, ROLE_PERFORMER))
+                        holders[kid].append((l, ROLE_PERFORMER))
+                        score[h] -= worth
+                        score[l] += gain
+                        n[h] -= 1
+                        n[l] += 1
+                        wk[h] -= units
+                        wk[l] += units
+                        moves += 1
+                        changed = True
+                        break
+                    if changed:
+                        break
+                if changed:
+                    break
+    return chosen, moves
