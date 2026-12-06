@@ -4622,6 +4622,8 @@ def test_annual_tasks(conn):
         sid = conn.execute("select id from soldiers where is_active order by full_name limit 1").fetchone()[0]
         conn.execute("update soldiers set last_annual_task = %s where id = %s", (start - timedelta(days=100), sid))
         conn.execute("delete from assignments where slot_id = %s", (k,))
+        # his other duties of that type (an earlier test's draft) would be his previous annual one – flaky
+        conn.execute("delete from assignments a using slots x where x.id = a.slot_id and x.task_type_id = %s and a.soldier_id = %s", (t, sid))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, points, normalized_points) "
                      "select %s, id, gaf_id, 'performer', 'draft', 4, 4 from soldiers where id = %s", (k, sid))
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
@@ -4711,4 +4713,24 @@ def test_a_task_closed_to_tash_is_not_on_his_own_list(conn):
         assert conn.execute("select %s = any(app.eligible_task_types(%s, current_date))", (task, sid)).fetchone()[0]
         conn.execute("update task_types set tash_rule = 'closed' where id = %s", (task,))
         assert not conn.execute("select %s = any(app.eligible_task_types(%s, current_date))", (task, sid)).fetchone()[0]
+        raise psycopg.Rollback()
+
+
+def test_board_team_is_each_users_own(conn):
+    """3.5.0: "הצוות שלי" on the board – each user keeps his own list and sees only it."""
+    with conn.transaction():
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        conn.execute("insert into board_teams (names) values (array['דנה', 'יוסי'])")
+        assert conn.execute("select names from board_teams").fetchall() == [(["דנה", "יוסי"],)]
+        _claims(conn, VIEWER)
+        assert conn.execute("select count(*) from board_teams").fetchone()[0] == 0     # not his
+        conn.execute("insert into board_teams (names) values (array['אלה'])")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("insert into board_teams (user_id, names) values (%s, array['x'])", (COORD,))
+        conn.execute("update board_teams set names = array['אלה', 'רון']")
+        assert conn.execute("select names from board_teams").fetchall() == [(["אלה", "רון"],)]
+        _claims(conn, COORD)
+        assert conn.execute("select names from board_teams").fetchall() == [(["דנה", "יוסי"],)]
+        conn.execute("reset role")
         raise psycopg.Rollback()

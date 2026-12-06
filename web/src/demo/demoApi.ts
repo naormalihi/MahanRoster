@@ -375,6 +375,14 @@ export class DemoApi implements Api {
     return this.boardRows.filter((r) => r.starts_at >= fromIso).map((r) => r.starts_at).sort()[0] ?? null;
   }
 
+  private team: string[] = [];
+  async myTeam() {
+    return [...this.team];
+  }
+  async saveMyTeam(names: string[]) {
+    this.team = [...names];
+  }
+
   async board(fromIso: string, toIso: string) {
     await delay();
     return this.boardRows.filter((r) => r.starts_at >= fromIso && r.starts_at < toIso);
