@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.4.9",
+    date: "2026-12-06",
+    items: [
+      "תיקון: הרצת שיבוץ נכשלה כשהייתה בקשת החלפה על משימה מהטיוטה הקודמת – הבקשה נמחקת עם הטיוטה, וההרצה נשמרת",
+    ],
+  },
+  {
     version: "3.4.8",
     date: "2026-12-06",
     items: [

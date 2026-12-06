@@ -1666,6 +1666,11 @@ def test_new_run_saves_when_a_manual_reserve_points_at_an_old_engine_performer(c
         res_pair = conn.execute("select paired_assignment_id from assignments where slot_id = %s and role = 'reserve'", (k,)).fetchone()[0]
         new_p = conn.execute("select id from assignments where slot_id = %s and role = 'performer'", (k,)).fetchone()[0]
         assert res_pair == new_p
+        # 3.4.9: a swap request on the engine's draft row does not stop the next run – it goes with the row
+        conn.execute("insert into swap_requests (assignment_id, requested_by) values (%s, %s)", (new_p, a))
+        job2 = conn.execute("insert into schedule_jobs (cycle_id, kind, input, status) values (%s, 'full', '{}'::jsonb, 'running') returning id", (cycle,)).fetchone()[0]
+        _as_coord(conn, "select public.apply_solver_result(%s, %s::jsonb)", job2, result)
+        assert conn.execute("select count(*) from swap_requests where assignment_id = %s", (new_p,)).fetchone()[0] == 0
         raise psycopg.Rollback()
 
 
