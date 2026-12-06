@@ -553,6 +553,9 @@ def test_potential_matches_the_engine_eligibility(conn):
     rows = _as_coord(conn, "select soldier_id, category_id, value, reasons, available_days, cycle_days from public.potential_matrix(%s)", cycle)
     assert rows and all(0 <= r[2] <= 1 for r in rows)
     assert all((r[2] > 0) == (r[3] == []) for r in rows)  # a reason exactly when closed
+    # 3.3.3: the same matrix in one call
+    (all_rows,), = _as_coord(conn, "select public.potential_matrix_all(%s)", cycle)
+    assert len(all_rows) == len(rows) and {"soldier_id", "category_id", "value", "reasons"} <= set(all_rows[0])
 
     # the daily count agrees with the matrix: a soldier with value 1 in a category is counted every day
     daily = _as_coord(conn, "select day, category_id, available from public.potential_daily(%s)", cycle)
@@ -2567,6 +2570,10 @@ def test_briefing_reminder_before_an_early_briefing_and_in_the_day_before_remind
                                            (typ, str(a))).fetchone()
         early_k, early = duty(70, 20)      # a briefing 50 hours before the start, 20 hours from now
         near_k, near = duty(20)            # the catalog's briefing on the day itself
+        # starts tomorrow 12:00 local – 12 to 36 hours from any time of day, and the 11:00 briefing an
+        # hour before it (a start 20 hours from now made it "early" when run at night – flaky)
+        conn.execute("update slots set starts_at = ((now() at time zone 'Asia/Jerusalem')::date + 1 + time '12:00') at time zone 'Asia/Jerusalem', "
+                     "ends_at = ((now() at time zone 'Asia/Jerusalem')::date + 2 + time '12:00') at time zone 'Asia/Jerusalem' where id = %s", (near_k,))
         conn.execute("delete from notifications where recipient_user_id = %s", (uid,))
         conn.execute("select app.queue_reminders()")
         b = body("briefing_reminder", early)[0]

@@ -588,7 +588,7 @@ function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell
       const slotIds = [...new Set(ctx.assignments.filter((a) => a.role === "performer" && future.has(a.slot_id)).map((a) => a.slot_id))];
       inParts(slotIds, INVERSION_PART, (part) => api!.orderInversions(ctx.cycle.id, part), {
         parallel: 3,
-        onProgress: (done, total) => on && setInvProgress({ done, total }),
+        onProgress: (_p, _t, done, total) => on && setInvProgress({ done, total }),
         cancelled: () => !on,
       }).then(
         (r) => {
@@ -1681,6 +1681,9 @@ function DraftBody(props: {
   exposePublish?: (f: (() => void) | null) => void;
   /** the draft was loaded now (not the cached one from before the last run) */
   fresh?: boolean;
+  /** the potential matrix did not load (3.3.3): "לא נבדק · שוב", not "בודק…" for ever */
+  cellsFailed?: boolean;
+  onRetryCells?: () => void;
 }) {
   const live = useLiveTick();
   const { ctx } = props;
@@ -1761,19 +1764,22 @@ function DraftBody(props: {
             info="האם לכל משבצת יש מבצעים ועתודות כנדרש. אדום – חסרים; בלחיצה – המשבצות החסרות בלוח."
           />
           <CheckRow
-            tone={fair.invFailed ? "error" : !fair.ready ? "default" : fair.problems ? "warning" : "success"}
+            tone={fair.invFailed || (props.cellsFailed && !fair.hasCells) ? "error" : !fair.ready ? "default" : fair.problems ? "warning" : "success"}
             title="איזון"
             value={
               fair.invFailed
                 ? "לא נבדק · שוב"
                 : !fair.ready
-                  ? fair.invProgress && fair.invProgress.total > 1
-                    ? `בודק… ${fair.invProgress.done}/${fair.invProgress.total}`
-                    : "בודק…"
+                  ? fair.invProgress && fair.invProgress.total > 0
+                    ? `בודק… ${fair.invProgress.done}/${fair.invProgress.total} משבצות`
+                    : props.cellsFailed
+                      ? "לא נבדק · שוב"
+                      : "בודק…"
                   : (fair.problems ? `${fair.problems} ${fair.problems === 1 ? "בעיה" : "בעיות"}` : "✓ תקין") +
-                    (fair.invProgress ? ` · מתעדכן${fair.invProgress.total > 1 ? ` ${fair.invProgress.done}/${fair.invProgress.total}` : "…"}` : "")
+                    (fair.invProgress ? ` · מתעדכן ${fair.invProgress.done}/${fair.invProgress.total}` : "")
             }
             onClick={() => {
+              if (props.cellsFailed && !fair.hasCells) return props.onRetryCells?.();
               if (fair.invFailed) return fair.retryInversions();
               setView("soldiers");
               setOnlyOut(fair.outliers > 0);
@@ -1784,10 +1790,10 @@ function DraftBody(props: {
           <CheckRow
             // all of them for a reason (not qualified, away all cycle, only duties with no slots) – shown, not a problem
             // needs only the potential matrix, not the out-of-turn check (3.2.4)
-            tone={!fair.hasCells || idleCount ? "default" : "success"}
+            tone={props.cellsFailed && !fair.hasCells ? "error" : !fair.hasCells || idleCount ? "default" : "success"}
             title="בלי משימה במחזור"
-            value={!fair.hasCells ? "בודק…" : idleCount ? `${idleCount} · מוסבר` : "✓ אין"}
-            onClick={fair.hasCells && idleCount ? () => setIdleOpen(true) : undefined}
+            value={!fair.hasCells ? (props.cellsFailed ? "לא נבדק · שוב" : "בודק…") : idleCount ? `${idleCount} · מוסבר` : "✓ אין"}
+            onClick={props.cellsFailed && !fair.hasCells ? props.onRetryCells : fair.hasCells && idleCount ? () => setIdleOpen(true) : undefined}
             info="עובדים שלא קיבלו אף משימה במחזור, וכל אחד עם הסיבה (היעדרות, כשירות, ניקוד גבוה). מוסבר – לא בעיה."
           />
           <CheckRow
@@ -1907,6 +1913,7 @@ export function DraftPage({ exposePublish }: { exposePublish?: (f: (() => void) 
   const [assignments, setAssignments] = useState<DraftAssignment[] | null>(seen?.assignments ?? null);
   const [snapshot, setSnapshot] = useState<SnapshotSoldier[]>(seen?.snapshot ?? []);
   const [cells, setCells] = useState<PotentialCell[] | null>(seen?.cells ?? null);
+  const [cellsFailed, setCellsFailed] = useState(false);
   const [categories, setCategories] = useState<Map<string, string>>(new Map());
   const [tolerance, setTolerance] = useState(20);
   const [publishing, setPublishing] = useState(false);
@@ -1929,18 +1936,24 @@ export function DraftPage({ exposePublish }: { exposePublish?: (f: (() => void) 
       .catch((e) => setMsg({ ok: false, text: (e as Error).message }));
   }, [api, live]);
 
+  const loadCells = useCallback(async () => {
+    if (!cycleId) return;
+    setCellsFailed(false);
+    try {
+      const cl = await api!.potentialMatrix(cycleId).catch(() => api!.potentialMatrix(cycleId));
+      setCells(cl);
+      draftCache.set(cycleId, { ...(draftCache.get(cycleId) ?? { slots: [], assignments: [], snapshot: [] }), cells: cl });
+    } catch {
+      setCellsFailed(true);
+    }
+  }, [api, cycleId]);
   const load = useCallback(async () => {
     if (!cycleId) return;
     try {
       // the draft first – the board shows at once; the potential matrix (the slow one) in parallel.
       // The balance tiles wait for it ("בודק…"), so they never count from half of the data.
-      const matrix = api!.potentialMatrix(cycleId).then(
-        (cl) => {
-          setCells(cl);
-          draftCache.set(cycleId, { ...(draftCache.get(cycleId) ?? { slots: [], assignments: [], snapshot: [] }), cells: cl });
-        },
-        () => {},
-      );
+      // tried twice; a failure is shown ("לא נבדק · שוב"), never "בודק…" for ever (3.3.3)
+      const matrix = loadCells();
       const [sl, as, sn] = await Promise.all([api!.cycleSlots(cycleId), api!.draftAssignments(cycleId), api!.snapshotSoldiers(cycleId)]);
       setSlots(sl);
       setAssignments(as);
@@ -1951,7 +1964,7 @@ export function DraftPage({ exposePublish }: { exposePublish?: (f: (() => void) 
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     }
-  }, [api, cycleId]);
+  }, [api, cycleId, loadCells]);
   // another cycle: start from what was shown for it (or empty); a live change: load over what is shown
   const firstCycle = useRef(cycleId);
   useEffect(() => {
@@ -2016,6 +2029,8 @@ export function DraftPage({ exposePublish }: { exposePublish?: (f: (() => void) 
             ctx={{ cycle, slots, tasks, soldiers, assignments, reload: load, locked: locked || !canEdit, operate: locked && canEdit && cycle.status === "published" }}
             snapshot={snapshot}
             cells={cells}
+            cellsFailed={cellsFailed}
+            onRetryCells={() => void loadCells()}
             categories={categories}
             tolerance={tolerance}
             missing={missing}
