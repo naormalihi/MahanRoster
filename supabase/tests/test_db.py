@@ -3292,6 +3292,11 @@ def test_order_inversions_only_beyond_one_duty(conn):
         conn.execute("update cycle_soldier_snapshot set baseline_score = %s where cycle_id = %s and soldier_id = %s", (base_a - 50 - 1, cycle, b))
         rows = inversions()
         assert rows and rows[0][0] == a and rows[0][1] == b and float(rows[0][2]) == 2
+        # 3.4.6: his availability credit counts – with it he is not lower any more
+        conn.execute("insert into cycle_credits (cycle_id, soldier_id, days, points) values (%s, %s, 10, 1000) "
+                     "on conflict (cycle_id, soldier_id) do update set points = 1000", (cycle, b))
+        assert all(r[1] != b for r in inversions())
+        conn.execute("update cycle_credits set points = 0 where cycle_id = %s and soldier_id = %s", (cycle, b))
         # in parts (3.2.4): only the slots asked for
         conn.execute("set local role authenticated")
         _claims(conn, COORD)

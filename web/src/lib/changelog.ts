@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.4.6",
+    date: "2026-12-06",
+    items: [
+      "שלא לפי התור: הבדיקה משווה את הניקוד שהמנוע מאזן, כולל זיכוי הזמינות – עובד עם זיכוי כבר לא נראה נמוך ממה שהוא",
+    ],
+  },
+  {
     version: "3.4.5",
     date: "2026-12-06",
     items: [
