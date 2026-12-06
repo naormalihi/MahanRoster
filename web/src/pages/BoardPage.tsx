@@ -26,6 +26,7 @@ import {
   DialogTitle,
   IconButton,
   InputAdornment,
+  Menu,
   MenuItem,
   Paper,
   Stack,
@@ -40,7 +41,7 @@ import {
 } from "@mui/material";
 import { createContext, Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { isStaff, type BoardRow } from "../lib/api";
+import { isFrameCommander, isStaff, isUnitCommander, type BoardRow } from "../lib/api";
 import { DutyNote } from "../components/DutyNote";
 import { SlotActionsDialog } from "../components/SlotActions";
 import { PrintDialog } from "../components/BoardPrint";
@@ -619,6 +620,30 @@ export function BoardPage() {
     api!.myTeam().then(setTeam, () => setTeam([]));
   }, [api]);
   const [teamMsg, setTeamMsg] = useState<string | null>(null);
+  // the people picker offers personnel too (3.5.1), not only who is on the board: אחראי השיבוצים
+  // and the unit commander – the whole unit; a frame commander – his frame(s); anyone else – the board
+  const frameCmd = isFrameCommander(me);
+  const wide = staff || isUnitCommander(me) || frameCmd;
+  const [roster, setRoster] = useState<{ name: string; gaf: string }[]>([]);
+  useEffect(() => {
+    if (!wide) return setRoster([]);
+    Promise.all([api!.soldiers(), frameCmd ? myGafNames(api!) : Promise.resolve(null)]).then(
+      ([all, mine]) =>
+        setRoster(
+          all
+            .filter((x) => x.is_active && (!mine || mine.includes(x.gaf_name)))
+            .map((x) => ({ name: x.full_name, gaf: x.gaf_name })),
+        ),
+      () => setRoster([]),
+    );
+  }, [api, wide, frameCmd]);
+  const rosterGafs = useMemo(() => [...new Set(roster.map((x) => x.gaf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he")), [roster]);
+  const [gafMenu, setGafMenu] = useState<HTMLElement | null>(null);
+  const pickGaf = (g: string) => {
+    setNames(roster.filter((x) => x.gaf === g).map((x) => x.name).sort((a, b) => a.localeCompare(b, "he")));
+    setFocus(null);
+    setGafMenu(null);
+  };
   const saveTeam = async () => {
     try {
       await api!.saveMyTeam(names);
@@ -693,7 +718,7 @@ export function BoardPage() {
   const gafim = useMemo(() => [...new Set((rows ?? []).flatMap(gafOf))].sort((a, b) => a.localeCompare(b, "he")), [rows]);
   const categories = useMemo(() => [...new Set((rows ?? []).map((r) => r.category_name ?? ""))].filter(Boolean).sort(), [rows]);
   const taskNames = useMemo(() => [...new Set((rows ?? []).map((r) => r.task_name))].sort((a, b) => a.localeCompare(b, "he")), [rows]);
-  const nameOptions = useMemo(() => [...new Set([...boardNames(rows ?? []), ...(team ?? [])])].sort((a, b) => a.localeCompare(b, "he")), [rows, team]);
+  const nameOptions = useMemo(() => [...new Set([...boardNames(rows ?? []), ...(team ?? []), ...roster.map((x) => x.name)])].sort((a, b) => a.localeCompare(b, "he")), [rows, team, roster]);
 
   // holiday names beside the date (the board's own calendar, in the browser)
   const holidays = useMemo(() => {
@@ -929,6 +954,22 @@ export function BoardPage() {
             {names.length > 0 && !sameAsTeam && (
               <Chip size="small" variant="outlined" label={team?.length ? "שמור כצוות שלי (במקום)" : "שמור כצוות שלי"} onClick={saveTeam} />
             )}
+            {rosterGafs.length > 0 && (
+              <Chip
+                size="small"
+                variant="outlined"
+                icon={<GroupsIcon />}
+                label={rosterGafs.length === 1 ? "כל המסגרת" : "כל המסגרת…"}
+                onClick={(e) => (rosterGafs.length === 1 ? pickGaf(rosterGafs[0]) : setGafMenu(e.currentTarget))}
+              />
+            )}
+            <Menu anchorEl={gafMenu} open={!!gafMenu} onClose={() => setGafMenu(null)}>
+              {rosterGafs.map((g) => (
+                <MenuItem key={g} onClick={() => pickGaf(g)}>
+                  {g} ({roster.filter((x) => x.gaf === g).length})
+                </MenuItem>
+              ))}
+            </Menu>
             {names.length > 0 && <Chip size="small" variant="outlined" label="נקה" onClick={() => (setNames([]), setFocus(null))} />}
             {!team?.length && !names.length && (
               <Typography variant="caption" color="text.secondary">
@@ -997,7 +1038,7 @@ export function BoardPage() {
                   {l.reserves ? ` · ${l.reserves} ע׳` : ""}
                 </Typography>
                 <Typography noWrap sx={{ fontSize: 13, color: l.next ? "text.secondary" : undefined }}>
-                  {l.duties + l.reserves === 0 ? "אין משימות" : l.next ? `${dayLabel(l.next.starts_at)} · ${l.next.task_name}` : "—"}
+                  {l.duties + l.reserves === 0 ? "אין משימות בטווח" : l.next ? `${dayLabel(l.next.starts_at)} · ${l.next.task_name}` : "—"}
                 </Typography>
               </Box>
             ))}
