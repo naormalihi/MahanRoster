@@ -549,7 +549,7 @@ function CalendarExport({ query }: { query: string }) {
           setWho(query);
           setOpen(true);
         }}
-        sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+        sx={{ whiteSpace: "nowrap", flexShrink: 0, height: 40 }}
       >
         ליומן
       </Button>
@@ -744,6 +744,7 @@ export function BoardPage() {
   const unstaffed = shown.filter((r) => !r.performers.length).length;
   const active = (gaf ? 1 : 0) + category.length + tasks.length;
   const sameAsTeam = !!team && team.length === names.length && team.every((n) => names.includes(n));
+  const teamButtons = (team?.length ? 1 : 0) + (rosterGafs.length ? 1 : 0) + (names.length && !sameAsTeam ? 1 : 0) + (names.length ? 1 : 0);
   const title =
     view === "month" || (view === "list" && range === "month")
       ? monthFmt.format(month)
@@ -879,14 +880,13 @@ export function BoardPage() {
               כולל 3 החודשים האחרונים
             </Box>
           )}
-          <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             {/* several people (3.5.0): each picked name a tag; what is typed also searches, as before */}
             <Autocomplete
               multiple
               freeSolo
               size="small"
               fullWidth
-              limitTags={3}
               options={nameOptions}
               value={names}
               inputValue={query}
@@ -897,10 +897,14 @@ export function BoardPage() {
                 setFocus(null);
               }}
               filterSelectedOptions
-              getLimitTagsText={(more) => `+${more}`}
-              renderValue={(value, getItemProps) =>
+              // one tag (or the team as one tag): the field stays one line, like the buttons beside it
+              sx={{ minWidth: 0, "& .MuiAutocomplete-inputRoot": { flexWrap: "nowrap" } }}
+                            renderValue={(value, getItemProps) =>
                 sameAsTeam ? (
                   <Chip size="small" color="info" icon={<GroupsIcon />} label={`הצוות שלי · ${value.length}`} onDelete={() => setNames([])} />
+                ) : value.length > 1 ? (
+                  // many names: one tag, so the field stays one line (the names are in the summary below)
+                  <Chip size="small" icon={<GroupsIcon />} label={`${value.length} נבחרו`} onDelete={() => setNames([])} />
                 ) : (
                   value.map((n, i) => {
                     const { key, ...rest } = getItemProps({ index: i });
@@ -911,7 +915,7 @@ export function BoardPage() {
               renderInput={(p) => (
                 <TextField
                   {...p}
-                  placeholder={names.length ? "שם נוסף…" : "חיפוש שם – אפשר כמה"}
+                  placeholder={names.length ? "" : "חיפוש שם – אפשר כמה"}
                   slotProps={{
                     ...p.slotProps,
                     input: {
@@ -930,20 +934,29 @@ export function BoardPage() {
               )}
             />
             <CalendarExport query={names.length === 1 ? names[0] : query} />
-            <IconButton aria-label="סינון" aria-expanded={filters} onClick={() => setFilters(!filters)} color={active ? "primary" : "default"}>
+            <IconButton aria-label="סינון" aria-expanded={filters} onClick={() => setFilters(!filters)} color={active ? "primary" : "default"} sx={{ flexShrink: 0 }}>
               <Badge badgeContent={active} color="primary">
                 <TuneIcon />
               </Badge>
             </IconButton>
           </Stack>
           {/* "הצוות שלי" (3.5.0): the names this user keeps, one tap away, from any device */}
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center", mt: -0.5 }}>
+          <Box
+            sx={{
+              display: "grid",
+              // equal buttons: one row of up to three, two rows of two when there are four
+              ...(teamButtons > 3
+                ? { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }
+                : { gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)" }),
+              gap: 1,
+              "& > .MuiChip-root": { height: 36, borderRadius: 2, fontSize: 13, px: 0.5 },
+            }}
+          >
             {!!team?.length && (
               <Chip
                 size="small"
                 variant={sameAsTeam ? "filled" : "outlined"}
                 color="info"
-                icon={<GroupsIcon />}
                 label={`הצוות שלי (${team.length})`}
                 onClick={() => {
                   setNames(team);
@@ -952,31 +965,30 @@ export function BoardPage() {
               />
             )}
             {names.length > 0 && !sameAsTeam && (
-              <Chip size="small" variant="outlined" label={team?.length ? "שמור כצוות שלי (במקום)" : "שמור כצוות שלי"} onClick={saveTeam} />
+              <Chip size="small" variant="outlined" label={team?.length ? "עדכן צוות" : "שמור כצוות שלי"} onClick={saveTeam} />
             )}
             {rosterGafs.length > 0 && (
               <Chip
                 size="small"
                 variant="outlined"
-                icon={<GroupsIcon />}
-                label={rosterGafs.length === 1 ? "כל המסגרת" : "כל המסגרת…"}
+                label="כל המסגרת"
                 onClick={(e) => (rosterGafs.length === 1 ? pickGaf(rosterGafs[0]) : setGafMenu(e.currentTarget))}
               />
             )}
-            <Menu anchorEl={gafMenu} open={!!gafMenu} onClose={() => setGafMenu(null)}>
+            {names.length > 0 && <Chip size="small" variant="outlined" label="נקה" onClick={() => (setNames([]), setFocus(null))} />}
+            {!team?.length && !names.length && (
+              <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center", gridColumn: rosterGafs.length ? "span 2" : undefined }}>
+                בחר כמה אנשים ושמור אותם כ"הצוות שלי"
+              </Typography>
+            )}
+          </Box>
+          <Menu anchorEl={gafMenu} open={!!gafMenu} onClose={() => setGafMenu(null)}>
               {rosterGafs.map((g) => (
                 <MenuItem key={g} onClick={() => pickGaf(g)}>
                   {g} ({roster.filter((x) => x.gaf === g).length})
                 </MenuItem>
               ))}
             </Menu>
-            {names.length > 0 && <Chip size="small" variant="outlined" label="נקה" onClick={() => (setNames([]), setFocus(null))} />}
-            {!team?.length && !names.length && (
-              <Typography variant="caption" color="text.secondary">
-                בחר כמה אנשים ושמור אותם כ"הצוות שלי"
-              </Typography>
-            )}
-          </Stack>
           {teamMsg && (
             <Alert severity={teamMsg.startsWith("לא") ? "error" : "success"} onClose={() => setTeamMsg(null)} sx={{ py: 0 }}>
               {teamMsg}
