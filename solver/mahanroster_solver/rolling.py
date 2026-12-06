@@ -742,7 +742,7 @@ OUT_OF_TURN_MARGIN = 0.1
 
 
 def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float],
-               targets: dict[str, float], deadline: float):
+               targets: dict[str, float], deadline: float, probe: tuple[str, str, str] | None = None):
     """Give a duty to the lower one who should have had it (3.4) – the draft check "שלא לפי התור".
 
     The balance terms measure a pool as a whole (its highest score, its distance from the mean), so
@@ -817,6 +817,10 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
         k = slots[kid]
         return (sid, kid) not in fixed and not k.is_penalty and not k.prefer_home_nightly and not is_holiday_slot(k, eves) \
             and kid not in annual_set
+
+    if probe is not None:
+        return _probe(problem, prep, chosen, credit_pts, targets, probe, pools, perf, held, slots,
+                      movable, free, cap_ok, tash_ok, gaf_ok)
 
     moves = 0
     for members in pools.values():
@@ -896,6 +900,67 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
                 if changed:
                     break
     return chosen, moves
+
+
+def _probe(problem, prep, chosen, credit_pts, targets, probe, pools, perf, held, slots,
+           movable, free, cap_ok, tash_ok, gaf_ok) -> list[str]:
+    """Why close_gaps leaves one duty with its holder rather than give it to one lower (3.4.11) –
+    the same tests, in its order; [] = nothing stops it. For the run's log, against the draft check."""
+    from .eligibility import week_of
+
+    kid, h, l = probe
+    sol = {s.id: s for s in problem.soldiers}
+    if h not in sol or l not in sol:
+        return ["not in the problem"]
+    members = pools.get(sol[h].pool, [])
+    if l not in members:
+        return [f"other pool ({sol[h].pool} / {sol[l].pool})"]
+    if (h, kid) not in prep.pts or kid not in perf[h]:
+        return ["not his performer duty in the run"]
+    out = []
+    if not movable(h, kid):
+        out.append("not movable (manual/penalty/ת\"ש 7/holiday/annual)")
+    if not counted(slots[kid]):
+        out.append("not counted")
+    score, _ = _pool_state(problem, prep, chosen, credit_pts, members)
+    n = _counts(problem, chosen, members)
+    worth = prep.pts[h, kid] / SCALE
+    out_gap = score[h] - score[l]
+    if out_gap < OUT_OF_TURN_FACTOR * worth - OUT_OF_TURN_MARGIN:
+        out.append(f"gap {out_gap:.2f} < {OUT_OF_TURN_FACTOR} x {worth:.2f} (engine scores {score[h]:.2f} / {score[l]:.2f})")
+    if h in targets and n[h] - 1 - targets[h] < -1:
+        out.append(f"giver under target ({n[h]} vs {targets[h]:.2f})")
+    if (l, kid) not in prep.pts:
+        out.append("taker not eligible in the engine")
+        return out
+    if kid in held[l]:
+        out.append("taker holds the slot")
+    gain = prep.pts[l, kid] / SCALE
+    if score[l] + gain >= score[h]:
+        out.append("would turn the gap around")
+    counted_in = [m for m in members if targets.get(m, 1) > 0 or n[m] > 0]
+    lcap = load_cap(sum(n[m] for m in counted_in) / len(counted_in), problem.settings) if counted_in else None
+    if lcap is not None and n[l] + 1 > lcap + 1e-9:
+        out.append(f"taker at load cap ({n[l]} vs {lcap:.2f})")
+    if l in targets and n[l] + 1 - targets[l] > 1:
+        out.append(f"taker over target ({n[l]} vs {targets[l]:.2f})")
+    non_priority = prep.non_priority or ()
+    if (l, kid) in non_priority and (h, kid) not in non_priority:
+        out.append("qualifying duty – giver has priority")
+    units = prep.wk_units[kid]
+    if units > 0:
+        wk = {sid: sum(prep.wk_units[j] for j in perf[sid]) for sid in members}
+        week = week_of(slots[kid].starts_at.date())
+        weeks = {week_of(slots[j].starts_at.date()) for j in perf[l] if prep.wk_units[j] > 0}
+        if week - timedelta(days=7) in weeks or week + timedelta(days=7) in weeks:
+            out.append("weekend next to his")
+        if wk[l] + units >= 2 and wk[l] + units - sum(wk.values()) / len(members) >= 1.5:
+            out.append("weekend share")
+    for name, ok in (("not free (rest/gap)", free(l, kid)), ("monthly cap", cap_ok(l, kid)),
+                     ("ת\"ש nights", tash_ok(l, kid)), ("reserve frame", gaf_ok(kid, h, l))):
+        if not ok:
+            out.append(name)
+    return out
 
 
 def spread_goals(problem: Problem, prep):

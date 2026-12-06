@@ -860,3 +860,17 @@ def test_a_rank_list_is_by_rank():
                                 allowed_ranks=[10], allowed_rank_ids=["r-lt"])], settings=FAST)
     prep = prepare(p)
     assert ("LT", "d1") in prep.pts and ("AC", "d1") not in prep.pts
+
+
+def test_close_gaps_probe_says_what_stops_a_move():
+    """3.4.11: the run's log says, for a duty the check still calls out of turn, what stopped the engine."""
+    from mahanroster_solver.rolling import close_gaps
+    from mahanroster_solver.solver import prepare
+
+    p = problem([soldier("A", baseline_score=10), soldier("B", baseline_score=7)],
+                [slot("d1", "towers", "2027-01-05T08:00", "2027-01-06T08:00", r=0)], settings=FAST)
+    prep = prepare(p)
+    chosen = [("A", "d1", "performer")]
+    assert close_gaps(p, prep, chosen, {}, {}, deadline=1e18, probe=("d1", "A", "B")) == []
+    why = close_gaps(p, prep, chosen, {}, {"A": 2.0}, deadline=1e18, probe=("d1", "A", "B"))
+    assert any("giver under target" in w for w in why)
