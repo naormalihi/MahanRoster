@@ -3273,6 +3273,8 @@ def test_order_inversions_only_beyond_one_duty(conn):
         for s, p in free:
             pools.setdefault(p, []).append(s)
         pool, (a, b) = next((p, ss[:2]) for p, ss in pools.items() if len(ss) >= 2)
+        # the load cap off until its own step below: an earlier test's draft may put b at it (flaky)
+        conn.execute("update settings set value = '100' where key = 'load_cap_over'")
         conn.execute("update cycle_soldier_snapshot set baseline_score = 1000 where cycle_id = %s and coalesce(fairness_group, balance_population) = %s", (cycle, pool))
         conn.execute("update cycle_soldier_snapshot set baseline_score = 50 where cycle_id = %s and soldier_id = %s", (cycle, a))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
