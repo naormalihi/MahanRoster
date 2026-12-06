@@ -1751,7 +1751,9 @@ def test_update_run_starts_from_the_draft(conn):
     cycle = conn.cycle_id
     with conn.transaction():
         k = conn.execute("select id from slots where cycle_id = %s and cancelled_at is null order by starts_at limit 1", (cycle,)).fetchone()[0]
-        sol = conn.execute("select id, gaf_id from soldiers where is_active order by full_name limit 1").fetchone()
+        # one not on it already (an earlier test's draft may hold the slot – flaky otherwise)
+        sol = conn.execute("select id, gaf_id from soldiers so where is_active and not exists (select 1 from assignments a "
+                           "where a.slot_id = %s and a.soldier_id = so.id) order by full_name limit 1", (k,)).fetchone()
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source) values (%s, %s, %s, 'performer', 'draft', 'solver')",
                      (k, sol[0], sol[1]))
         doc = conn.execute("select public.build_solver_input(%s, 'update')", (cycle,)).fetchone()[0]
