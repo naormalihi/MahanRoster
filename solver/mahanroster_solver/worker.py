@@ -42,6 +42,29 @@ def claim(conn):
         return row
 
 
+def _log_out_of_turn(conn, problem, solution, cycle) -> None:
+    """Each duty the draft check still calls out of turn, and what stopped the engine (3.4.11) –
+    in the run's log, so a gap between the check and the engine shows where it is."""
+    import time as _t
+
+    from .rolling import close_gaps
+    from .solver import prepare
+
+    rows = conn.execute(
+        "select r->>'slot_id', r->>'assigned_id', r->>'skipped_id', r->>'explained' "
+        "from public.draft_inversion_cache c, jsonb_array_elements(c.rows) r where c.cycle_id = %s", (cycle,)).fetchall()
+    rows = [r for r in rows if not r[3]]
+    if not rows:
+        return
+    prep = prepare(problem)
+    chosen = [(a.soldier_id, a.slot_id, a.role) for a in solution.assignments]
+    credits = {c.soldier_id: c.points for c in solution.credits}
+    for slot_id, h, l, _ in rows[:20]:
+        why = close_gaps(problem, prep, chosen, credits, dict(solution.duty_targets), deadline=_t.time() + 5,
+                         probe=(slot_id, h, l))
+        log.info("out of turn %s: %s -> %s: %s", slot_id, h, l, "; ".join(why) or "nothing stops it")
+
+
 def run_one(conn, job_id, payload) -> str:
     problem = models.load_problem(json.dumps(payload))
 
@@ -87,9 +110,12 @@ def run_one(conn, job_id, payload) -> str:
     # 3.3: keep the "שלא לפי התור" check for the draft screen – here, with no request time limit.
     # Not part of the run: a failure leaves the screen to check it itself.
     try:
-        cycle = conn.execute("select cycle_id from schedule_jobs where id = %s", (job_id,)).fetchone()[0]
+        # the cycle from the problem (3.4.11): the worker's role may not read schedule_jobs
+        cycle = problem.cycle_id
         n = conn.execute("select public.refresh_inversion_cache(%s)", (cycle,)).fetchone()[0]
         log.info("job %s: out-of-turn check kept (%s)", job_id, n)
+        if n:
+            _log_out_of_turn(conn, problem, solution, cycle)
     except Exception as exc:  # noqa: BLE001
         log.warning("job %s: out-of-turn check not kept: %s", job_id, exc)
     return solution.status
