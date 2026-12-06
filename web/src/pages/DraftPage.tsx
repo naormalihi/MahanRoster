@@ -518,8 +518,8 @@ const draftCache = new Map<
 >();
 /** The out-of-turn check, per cycle, likewise. */
 const inversionCache = new Map<string, Inversion[]>();
-/** slots per request of the out-of-turn check – each slot lists every candidate, so few at a time */
-const INVERSION_PART = 6;
+/** slots per request of the out-of-turn check (3.3.4: each slot about 10 ms since the candidates list got faster) */
+const INVERSION_PART = 25;
 
 /** The fairness picture of the draft – shared by the health tile and the soldiers view. */
 function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell[] | null, categories: Map<string, string>, tolerance: number) {

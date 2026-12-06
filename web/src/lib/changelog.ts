@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.3.4",
+    date: "2026-12-06",
+    items: [
+      "רשימת הזכאים למשבצת מהירה פי כ-20 – העריכה הידנית, \"שיבוצים שכבר לא חוקיים\" ו\"שלא לפי התור\" נבדקים בשניות",
+    ],
+  },
+  {
     version: "3.3.3",
     date: "2026-12-06",
     items: [

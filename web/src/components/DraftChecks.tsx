@@ -58,8 +58,8 @@ type Open = "gap" | "count" | "weekend" | "invalid" | "eve" | "annual" | "load" 
 const dm = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
 const day = (iso: string) => dm.format(new Date(iso)).replace("/", ".");
 
-/** slots per request of the "no longer valid" check */
-const INVALID_PART = 25;
+/** slots per request of the "no longer valid" check (3.3.4: one candidates list per slot) */
+const INVALID_PART = 50;
 
 export function useDraftChecks(p: {
   cycleId: string;
