@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.3.1",
+    date: "2026-12-06",
+    items: ["שלא לפי התור: עובד בתקרת העומס לא נחשב \"פנוי\" – המנוע עצר אותו בכוונה, וזו לא בעיה"],
+  },
+  {
     version: "3.3.0",
     date: "2026-12-06",
     items: [

@@ -3288,6 +3288,19 @@ def test_order_inversions_only_beyond_one_duty(conn):
         conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 1.5 where cycle_id = %s and soldier_id = %s",
                      (base_a, b_cycle, cycle, b))
         assert inversions() == []
+        # 3.3.1: b at the load cap is not free for another duty – the engine held back on purpose
+        conn.execute("update cycle_soldier_snapshot set baseline_score = %s where cycle_id = %s and soldier_id = %s", (base_a - 50 - 1, cycle, b))
+        assert inversions()
+        conn.execute("update settings set value = '1' where key = 'load_cap_over'")
+        conn.execute("update settings set value = '0' where key = 'load_cap_min'")
+        for k in range(10):   # duties worth 0 points: his total stays, his count passes the cap
+            far = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                               "(%s, %s, date_trunc('day', now()) + make_interval(days => 40 + 20 * %s, hours => 8), "
+                               "date_trunc('day', now()) + make_interval(days => 40 + 20 * %s, hours => 20)) returning id",
+                               (cycle, task, k, k)).fetchone()[0]
+            conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
+                         "select %s, id, gaf_id, 'performer', 'assigned', 'manual', 'בדיקה', 0, 0 from soldiers where id = %s", (far, b))
+        assert all(r[1] != b for r in inversions())
         raise psycopg.Rollback()
 
 
