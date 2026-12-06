@@ -16,7 +16,7 @@ from typing import Callable, Optional
 
 from .models import ROLE_PERFORMER, ROLE_RESERVE, Problem, Solution, UnfilledOut, _to_jsonable
 from .quality import Quality, quality
-from .rolling import solve_rolling
+from .rolling import finish, solve_rolling, spread_goals
 from .solver import Anomalies, build_assignments, counted, pool_stats, prepare, solve
 
 # each attempt another seed: far apart, so the parallel search starts elsewhere
@@ -150,6 +150,7 @@ def _anomaly_stage(problem: Problem, prep, best: Solution, best_q: Quality, budg
     have_r = sum(u.missing for u in best.unfilled if u.role == ROLE_RESERVE)
     targets = dict(best.duty_targets)
     credits = {c.soldier_id: c.points for c in best.credits}
+    goals, t_shares = spread_goals(problem, prep)
 
     staffed = len(problem.slots) - len({u.slot_id for u in best.unfilled if u.role == ROLE_PERFORMER})
 
@@ -165,9 +166,13 @@ def _anomaly_stage(problem: Problem, prep, best: Solution, best_q: Quality, budg
         log_.info("anomaly stage %s: %s", "cap" if a.floor else "floor", a.outcome)
         if sol.status not in ("OPTIMAL", "FEASIBLE"):
             return None
-        chosen = sorted(_chosen(sol))
+        # the passes after the model, as at the end of every attempt (3.4.4): without them its duties
+        # out of turn came back
+        chosen, notes = finish(problem, prep, sorted(_chosen(sol)), credits, targets, goals, t_shares)
+        chosen = sorted(chosen)
         return replace(best, assignments=build_assignments(problem, prep, chosen, credits), unfilled=sol.unfilled,
-                       pools=pool_stats(problem, prep, chosen, credits), warnings=list(best.warnings), diagnosis=None)
+                       pools=pool_stats(problem, prep, chosen, credits), diagnosis=None,
+                       warnings=[w for w in best.warnings if not w.startswith(("גיוון ופיזור", "לפי התור"))] + notes)
 
     t0 = _time.time()
     a1 = Anomalies(targets, have_p, have_r)

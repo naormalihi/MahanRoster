@@ -210,29 +210,9 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
     chosen, polished = polish(problem, chosen, credit_pts, budget, log=log, targets=n_target, goals=goals, t_shares=t_shares)
     if polished:
         warnings.append(f"ליטוש האיזון: {polished} קבוצות חולקו מחדש על פני כל המחזור")
-    # variety and spacing (2.88): swaps that keep the balance
-    if goals:
-        before_swaps = chosen
-        chosen, swapped = diversify(problem, full_prep, chosen, credit_pts, goals, t_shares,
-                                    deadline=_time.time() + max(10.0, problem.settings.time_limit_seconds * 0.1))
-        if swapped:
-            check = lambda ch: len(violations(problem, Solution(cycle_id=problem.cycle_id, status="X", objective=None, wall_time_seconds=0,
-                                                                 assignments=build_assignments(problem, full_prep, ch, credit_pts))))
-            if check(chosen) > check(before_swaps):
-                chosen, swapped = before_swaps, 0  # never at the cost of a hard rule
-        if swapped:
-            warnings.append(f"גיוון ופיזור: {swapped} החלפות בין עובדים, בלי לשנות את האיזון")
-    # duties out of turn (3.4): the draft check's own test, closed one by one
-    before_close = chosen
-    chosen, closed = close_gaps(problem, full_prep, chosen, credit_pts, n_target,
-                                deadline=_time.time() + max(10.0, problem.settings.time_limit_seconds * 0.1))
-    if closed:
-        check = lambda ch: len(violations(problem, Solution(cycle_id=problem.cycle_id, status="X", objective=None, wall_time_seconds=0,
-                                                             assignments=build_assignments(problem, full_prep, ch, credit_pts))))
-        if check(chosen) > check(before_close):
-            chosen, closed = before_close, 0  # never at the cost of a hard rule
-    if closed:
-        warnings.append(f"לפי התור: {closed} משימות עברו לעובד נמוך יותר מאותה קבוצה")
+    # variety and spacing (2.88), then duties out of turn (3.4) – also after the run's last stage (3.4.4)
+    chosen, notes = finish(problem, full_prep, chosen, credit_pts, n_target, goals, t_shares)
+    warnings += notes
     if update:
         draft = {(f.soldier_id, f.slot_id, f.role) for f in problem.start}
         now = set(chosen)
@@ -913,3 +893,41 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
                 if changed:
                     break
     return chosen, moves
+
+
+def spread_goals(problem: Problem, prep):
+    """Each one's duty goal for the cycle and the share of each task type open to him (2.88) – what
+    variety and spacing are measured against."""
+    share = {s.id: s.duty_share for s in problem.soldiers if s.duty_share is not None}
+    if problem.settings.weights.duty_count and len(share) < len(problem.soldiers):
+        share = {**need_shares(problem, prep), **share}
+    return (cycle_goals(problem, prep, share) if share else {}), type_shares(problem, prep)
+
+
+def finish(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float],
+           targets: dict[str, float], goals: dict[str, float], t_shares: dict[str, dict[str, float]]):
+    """The passes after the model: variety and spacing swaps (2.88), then duties out of turn closed
+    (3.4). Each is undone when it would add a hard-rule violation. Run at the end of every attempt
+    and on the last stage's schedule too (3.4.4) – that stage solves the cycle again as one model,
+    and without them its duties out of turn came back. Returns the schedule and the run's notes."""
+    notes: list[str] = []
+    seconds = max(10.0, problem.settings.time_limit_seconds * 0.1)
+
+    def check(ch) -> int:
+        return len(violations(problem, Solution(cycle_id=problem.cycle_id, status="X", objective=None, wall_time_seconds=0,
+                                                assignments=build_assignments(problem, prep, ch, credit_pts))))
+
+    if goals:
+        before = chosen
+        chosen, swapped = diversify(problem, prep, chosen, credit_pts, goals, t_shares, deadline=_time.time() + seconds)
+        if swapped and check(chosen) > check(before):
+            chosen, swapped = before, 0  # never at the cost of a hard rule
+        if swapped:
+            notes.append(f"גיוון ופיזור: {swapped} החלפות בין עובדים, בלי לשנות את האיזון")
+    before = chosen
+    chosen, closed = close_gaps(problem, prep, chosen, credit_pts, targets, deadline=_time.time() + seconds)
+    if closed and check(chosen) > check(before):
+        chosen, closed = before, 0
+    if closed:
+        notes.append(f"לפי התור: {closed} משימות עברו לעובד נמוך יותר מאותה קבוצה")
+    return chosen, notes

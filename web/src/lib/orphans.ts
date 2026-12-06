@@ -23,9 +23,10 @@ export function orphanRequests(ex: Exemption[], abs: Absence[], blocks: DateBloc
     if ((e.status === "pending" || e.status === "approved") && e.end_date >= today && !covered(e.start_date, e.end_date, cycles))
       out.push({ kind: "exemption", id: e.id, soldier_id: e.soldier_id, from: e.start_date, to: e.end_date, pending: e.status === "pending" });
   for (const a of abs) {
-    if (a.status !== "active") continue;
+    // a pending one ("אחר" over 7 days, 2.91) too: it waits for a decision wherever it falls (3.4.4)
+    if (a.status !== "active" && a.status !== "pending") continue;
     const d = absenceDays(a);
-    if (d.to >= today && !covered(d.from, d.to, cycles)) out.push({ kind: "absence", id: a.id, soldier_id: a.soldier_id, from: d.from, to: d.to, pending: false });
+    if (d.to >= today && !covered(d.from, d.to, cycles)) out.push({ kind: "absence", id: a.id, soldier_id: a.soldier_id, from: d.from, to: d.to, pending: a.status === "pending" });
   }
   for (const b of blocks)
     if (b.status === "active" && b.day >= today && !covered(b.day, b.day, cycles))

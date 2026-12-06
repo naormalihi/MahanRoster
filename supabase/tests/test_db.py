@@ -3921,6 +3921,13 @@ def test_long_other_absence_waits_for_approval(conn):
         _claims(conn, COORD)
         kp = conn.execute("select public.unit_kpis(false)").fetchone()[0]
         assert kp["absences_pending"] >= 1
+        # 3.4.4: one for dates far ahead (no cycle) is counted too
+        far = conn.execute("insert into absences (soldier_id, absence_type_id, starts_at, ends_at, reason, received_via) "
+                           "values (%s, %s, now() + interval '400 days', now() + interval '412 days', 'x', 'system') returning id",
+                           (sid, other)).fetchone()[0]
+        conn.execute("update absences set status = 'pending', decided_by = null where id = %s", (far,))
+        assert conn.execute("select public.unit_kpis(false)").fetchone()[0]["absences_pending"] == kp["absences_pending"] + 1
+        conn.execute("update absences set status = 'cancelled', cancel_reason = 'x' where id = %s", (far,))
         # rejecting needs a reason
         with pytest.raises(psycopg.Error, match="נדחתה"), conn.transaction():
             conn.execute("update absences set status = 'rejected' where id = %s", (aid,))
@@ -4272,8 +4279,11 @@ def test_academic_in_mandatory_is_measured_with_career(conn):
                             (cycle, sol)).fetchone()[0]
         assert base >= 300
         # a מוביל (officer) in חובה too
-        sol2 = conn.execute("select id from soldiers where service_type = 'mandatory' and career_start_date is null and is_active "
-                            "and id <> %s order by full_name limit 1", (sol,)).fetchone()[0]
+        # one with nothing else crediting him (a new one's grace period, another test's account)
+        sol2 = conn.execute("select s.id from soldiers s where s.service_type = 'mandatory' and s.career_start_date is null and s.is_active "
+                            "and s.id <> %s and (s.unit_join_date is null or s.unit_join_date < %s - 120) "
+                            "and app.credit_periods(s, %s, %s) = '[]'::jsonb order by s.full_name limit 1",
+                            (sol, start, start, start + timedelta(days=30))).fetchone()[0]
         officer = conn.execute("select id from ranks where 'officer' = any(population_tags) and name not like 'אקדמאי %%' "
                                "order by sort_order limit 1").fetchone()[0]
         conn.execute("update soldiers set computed_rank_id = %s, appointment_rank_id = null, release_date = null where id = %s", (officer, sol2))

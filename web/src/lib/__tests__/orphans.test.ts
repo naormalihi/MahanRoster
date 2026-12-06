@@ -17,6 +17,12 @@ describe("requests in no cycle", () => {
     expect(o.map((x) => x.id)).toEqual(["e1", "b1", "a1"]);
     expect(o.find((x) => x.id === "a1")).toMatchObject({ from: "2026-12-27", to: "2026-12-31" });
   });
+  it("lists a pending absence as waiting, and leaves out a rejected one (3.4.4)", () => {
+    const ab = (id: string, status: string) =>
+      ({ id, soldier_id: "s", starts_at: "2026-12-01T22:00:00Z", ends_at: "2026-12-11T22:00:00Z", status }) as unknown as Absence;
+    const o = orphanRequests([], [ab("p", "pending"), ab("r", "rejected")], [], cycles, "2026-11-16");
+    expect(o.map((x) => [x.id, x.pending])).toEqual([["p", true]]);
+  });
   it("tells the soldier's form whether a cycle covers the days", () => {
     expect(inSomeCycle("2026-12-23", "", cycles)).toBe(false);
     expect(inSomeCycle("2026-12-30", "2027-01-02", cycles)).toBe(true);
