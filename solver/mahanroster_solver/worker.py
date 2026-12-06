@@ -52,7 +52,7 @@ def _log_out_of_turn(conn, problem, solution, cycle) -> None:
 
     rows = conn.execute(
         "select r->>'slot_id', r->>'assigned_id', r->>'skipped_id', r->>'explained' "
-        "from public.draft_inversion_cache c, jsonb_array_elements(c.rows) r where c.cycle_id = %s", (cycle,)).fetchall()
+        "from jsonb_array_elements(public.inversion_cache(%s) -> 'rows') r", (cycle,)).fetchall()
     rows = [r for r in rows if not r[3]]
     if not rows:
         return

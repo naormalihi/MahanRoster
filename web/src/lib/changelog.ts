@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.4.12",
+    date: "2026-12-06",
+    items: [
+      "תיקון: מנוע השיבוץ קיבל הרשאה לשמור את בדיקת \"שלא לפי התור\" בסוף ההרצה",
+    ],
+  },
+  {
     version: "3.4.11",
     date: "2026-12-06",
     items: [
