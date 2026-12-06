@@ -139,6 +139,9 @@ export interface Inversion {
   skipped_id: string;
   skipped_total: number;
   points: number;
+  /** 3.3.2: why the engine kept it – a swap would hurt a concern it puts first (duty target, weekends);
+   *  null = a real duty out of turn */
+  explained?: string | null;
 }
 
 /**
