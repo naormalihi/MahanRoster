@@ -1907,7 +1907,10 @@ def test_soldier_joins_with_an_invite_code_and_sees_only_his_own(conn):
         # a published duty of his and one of someone else
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
         conn.execute("update cycles set status = 'published', published_at = now() where id = %s", (cycle,))
-        k1, k2 = [r[0] for r in conn.execute("select id from slots where cycle_id = %s order by starts_at limit 2", (cycle,)).fetchall()]
+        # slots neither of them is already on (an earlier test's draft may hold one – flaky otherwise)
+        free_q = ("select id from slots x where cycle_id = %s and cancelled_at is null and not exists ("
+                  "select 1 from assignments a where a.slot_id = x.id and a.soldier_id in (%s, %s)) order by starts_at limit 2")
+        k1, k2 = [r[0] for r in conn.execute(free_q, (cycle, me, other)).fetchall()]
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, normalized_points, explanation) "
                      "select %s, id, gaf_id, 'performer', 'assigned', 1.5, 'שובץ כי' from soldiers where id = %s", (k1, me))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) select %s, id, gaf_id, 'performer', 'assigned' from soldiers where id = %s", (k2, other))
