@@ -180,3 +180,44 @@ export function dutiesIcs(rows: BoardRow[], name: string, now = new Date()): { i
   lines.push("END:VCALENDAR");
   return { ics: lines.map(fold).join("\r\n") + "\r\n", count: mine.length };
 }
+
+// ---------------------------------------------------------------------------
+// Several people, and the team overview (3.5.0)
+// ---------------------------------------------------------------------------
+
+/** A duty of one of the picked people (performer or reserve), or one the typed text matches
+ *  (a name in part, or the instructions). Nothing picked or typed: every duty. */
+export function forPeople(r: BoardRow, names: string[], q: string): boolean {
+  const text = q.trim();
+  if (!names.length) return mentions(r, text);
+  return [...r.performers, ...r.reserves].some((n) => names.includes(n)) || (!!text && mentions(r, text));
+}
+
+export interface TeamLine {
+  name: string;
+  /** duties as performer in the rows */
+  duties: number;
+  /** as reserve */
+  reserves: number;
+  /** the first duty (either role) starting at or after now */
+  next: BoardRow | null;
+}
+
+/** One line per picked person over the rows shown – how many duties, and the next one. */
+export function teamSummary(rows: BoardRow[], names: string[], now: Date = new Date()): TeamLine[] {
+  const t = now.getTime();
+  return names.map((name) => {
+    const mine = rows.filter((r) => r.performers.includes(name) || r.reserves.includes(name));
+    const next = mine.filter((r) => new Date(r.starts_at).getTime() >= t).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0] ?? null;
+    return {
+      name,
+      duties: mine.filter((r) => r.performers.includes(name)).length,
+      reserves: mine.filter((r) => !r.performers.includes(name) && r.reserves.includes(name)).length,
+      next,
+    };
+  });
+}
+
+/** Every name on the rows, sorted – what the people picker offers. */
+export const boardNames = (rows: BoardRow[]): string[] =>
+  [...new Set(rows.flatMap((r) => [...r.performers, ...r.reserves]))].sort((a, b) => a.localeCompare(b, "he"));

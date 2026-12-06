@@ -5,12 +5,15 @@ import InfoIcon from "@mui/icons-material/InfoOutlined";
 import PrintIcon from "@mui/icons-material/PrintOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import TuneIcon from "@mui/icons-material/Tune";
+import GroupsIcon from "@mui/icons-material/GroupsOutlined";
 import CalendarIcon from "@mui/icons-material/CalendarMonthOutlined";
 import EventIcon from "@mui/icons-material/EventOutlined";
 import ViewListIcon from "@mui/icons-material/ViewListOutlined";
 import ViewWeekIcon from "@mui/icons-material/ViewWeekOutlined";
 import {
   Alert,
+  Autocomplete,
+  Checkbox,
   Badge,
   Box,
   Button,
@@ -26,6 +29,7 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Switch,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -43,12 +47,12 @@ import { PrintDialog } from "../components/BoardPrint";
 import { HOLIDAY_TYPES, israeliHolidays } from "../lib/catalog";
 import { timeWords } from "../lib/printSheet";
 import { useAuth } from "../lib/auth";
-import { daySummaries, type DaySummary, dutiesIcs, groupByDay, isWeekend, matchingNames, mentions, monthGrid, people, span, weekDays, weekMatrix } from "../lib/board";
+import { boardNames, daySummaries, type DaySummary, dutiesIcs, forPeople, groupByDay, isWeekend, matchingNames, monthGrid, people, span, teamSummary, weekDays, weekMatrix } from "../lib/board";
 import { addDays, dayKey, dayLabel, timeLabel, upcomingWeekend, weekOf } from "../lib/dates";
 import { useLiveTick } from "../lib/live";
 import { myGafNames } from "../lib/dashboardSet";
 
-type Range = "week" | "next" | "weekend" | "month";
+type Range = "all" | "week" | "next" | "weekend" | "month";
 
 const monthFmt = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" });
 const dateFmt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
@@ -56,13 +60,23 @@ const dateFmt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", d
 /** First day of a month, local midnight. */
 const monthStartOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
 
-function rangeOf(r: Range, month: Date): [Date, Date] {
+function rangeOf(r: Range, month: Date, past = false): [Date, Date] {
   const [sun] = weekOf();
+  // "הכול" (3.5.0): from today on, with no end – or from three months back
+  if (r === "all") {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return [past ? addDays(today, -91) : today, addDays(today, 3 * 366)];
+  }
   if (r === "week") return [sun, addDays(sun, 7)];
   if (r === "next") return [addDays(sun, 7), addDays(sun, 14)];
   if (r === "weekend") return upcomingWeekend();
   return [month, new Date(month.getFullYear(), month.getMonth() + 1, 1)];
 }
+
+/** The picked people and the typed text: their names are marked on the board (3.5.0). */
+const Marked = createContext<{ names: string[]; q: string }>({ names: [], q: "" });
+const markSx = { bgcolor: "#ffe58a", color: "#000", borderRadius: 0.5, px: 0.4 };
 
 /** Staff open the actions of a duty by clicking it (null for everyone else). */
 const OpenSlot = createContext<((slotId: string) => void) | null>(null);
@@ -74,7 +88,9 @@ function SlotLine({ r, query, showTime }: { r: BoardRow; query: string; showTime
   const performers = people(r.performers, r.performer_gafim ?? (r.gafim.length === 1 ? r.performers.map(() => r.gafim[0]) : undefined));
   const reserves = people(r.reserves, r.reserve_gafim);
   const details = !!(r.report_at || r.briefing_at || r.briefing_by_call);
-  const hit = (n: string) => (query && n.includes(query) ? { bgcolor: "#ffe58a", color: "#000", borderRadius: 0.5, px: 0.4 } : null);
+  const marked = useContext(Marked);
+  const q0 = query || marked.q;
+  const hit = (n: string) => (marked.names.includes(n) || (q0 && n.includes(q0)) ? markSx : null);
 
   return (
     <Box
@@ -429,6 +445,7 @@ function WeekStrip({ sunday, rows, query }: { sunday: Date; rows: BoardRow[]; qu
 function WeekTable({ sunday, rows, query }: { sunday: Date; rows: BoardRow[]; query: string }) {
   const days = weekDays(dayKey(sunday));
   const matrix = weekMatrix(rows, days);
+  const marked = useContext(Marked);
   const today = dayKey(new Date());
   if (!matrix.length) return null;
   return (
@@ -465,7 +482,7 @@ function WeekTable({ sunday, rows, query }: { sunday: Date; rows: BoardRow[]; qu
                       <Box key={r.slot_id} sx={{ "& + &": { mt: 0.75, pt: 0.75, borderTop: 1, borderColor: "divider" } }}>
                         {r.performers.length ? (
                           r.performers.map((n) => (
-                            <Box key={n} sx={{ fontWeight: 700, ...(query && n.includes(query) ? { bgcolor: "#ffe58a", color: "#000", borderRadius: 0.5, px: 0.3 } : null) }}>
+                            <Box key={n} sx={{ fontWeight: 700, ...(marked.names.includes(n) || (query && n.includes(query)) ? { ...markSx, px: 0.3 } : null) }}>
                               {n}
                             </Box>
                           ))
@@ -579,8 +596,40 @@ export function BoardPage() {
   const [version, setVersion] = useState(0);
   const [params, setParams] = useSearchParams();
   const view: View = params.get("view") === "month" ? "month" : params.get("view") === "week" ? "week" : "list";
-  const setView = (v: View) => setParams(v === "list" ? {} : { view: v }, { replace: true });
-  const [range, setRange] = useState<Range>("week");
+  // the picked people, tasks and range live in the address too (?name=…&task=…&range=…): a team
+  // leader keeps a link to his team's duties (3.5.0); a change keeps the other parameters
+  const patch = (set: Record<string, string | string[] | null>) => {
+    const p = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(set)) {
+      p.delete(k);
+      for (const x of v == null ? [] : Array.isArray(v) ? v : [v]) if (x) p.append(k, x);
+    }
+    setParams(p, { replace: true });
+  };
+  const setView = (v: View) => patch({ view: v === "list" ? null : v });
+  const range: Range = (["week", "next", "weekend", "month"] as const).find((r) => r === params.get("range")) ?? "all";
+  const setRange = (r: Range) => patch({ range: r === "all" ? null : r });
+  const past = params.get("past") === "1";
+  const names = params.getAll("name");
+  const setNames = (n: string[]) => patch({ name: [...new Set(n)] });
+  const tasks = params.getAll("task");
+  const setTasks = (t: string[]) => patch({ task: t });
+  const [team, setTeam] = useState<string[] | null>(null);
+  useEffect(() => {
+    api!.myTeam().then(setTeam, () => setTeam([]));
+  }, [api]);
+  const [teamMsg, setTeamMsg] = useState<string | null>(null);
+  const saveTeam = async () => {
+    try {
+      await api!.saveMyTeam(names);
+      setTeam(names);
+      setTeamMsg(`נשמר: ${names.length} אנשים ב"הצוות שלי"`);
+    } catch (e) {
+      setTeamMsg(`לא נשמר: ${(e as Error).message}`);
+    }
+  };
+  // a line of the team summary tapped: only that one, until tapped again
+  const [focus, setFocus] = useState<string | null>(null);
   const [month, setMonth] = useState<Date>(() => monthStartOf(new Date()));
   // ?day=YYYY-MM-DD (a link from "נתוני היחידה"): the week of that day
   const [sunday, setSunday] = useState<Date>(() => weekOf(params.get("day") ? new Date(`${params.get("day")}T12:00:00`) : undefined)[0]);
@@ -598,7 +647,7 @@ export function BoardPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [gaf, setGaf] = useState("");
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState<string[]>([]);
   const [filters, setFilters] = useState(false);
   const [printing, setPrinting] = useState(false);
 
@@ -609,9 +658,9 @@ export function BoardPage() {
       return [localDay(g[0][0]), addDays(localDay(g[g.length - 1][6]), 1)];
     }
     if (view === "week") return [sunday, addDays(sunday, 7)];
-    return rangeOf(range, month);
+    return rangeOf(range, month, past);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, range, month, sunday, span?.[0], span?.[1]]);
+  }, [view, range, month, sunday, past, span?.[0], span?.[1]]);
 
   // a new range shows a spinner; a change made on the board refreshes in place (no jump)
   const rangeKey = `${from.toISOString()}|${to.toISOString()}`;
@@ -637,12 +686,14 @@ export function BoardPage() {
     const d = new Date(iso);
     setMonth(monthStartOf(d));
     setSunday(weekOf(d)[0]);
-    if (view === "list") setRange("month");
+    if (view === "list" && range !== "all") setRange("month");
   };
 
   const gafOf = (r: BoardRow) => people(r.performers, r.performer_gafim ?? r.gafim).map((p) => p.gaf).filter(Boolean);
   const gafim = useMemo(() => [...new Set((rows ?? []).flatMap(gafOf))].sort((a, b) => a.localeCompare(b, "he")), [rows]);
   const categories = useMemo(() => [...new Set((rows ?? []).map((r) => r.category_name ?? ""))].filter(Boolean).sort(), [rows]);
+  const taskNames = useMemo(() => [...new Set((rows ?? []).map((r) => r.task_name))].sort((a, b) => a.localeCompare(b, "he")), [rows]);
+  const nameOptions = useMemo(() => [...new Set([...boardNames(rows ?? []), ...(team ?? [])])].sort((a, b) => a.localeCompare(b, "he")), [rows, team]);
 
   // holiday names beside the date (the board's own calendar, in the browser)
   const holidays = useMemo(() => {
@@ -652,21 +703,30 @@ export function BoardPage() {
 
   const q = query.trim();
   const isCallup = (r: BoardRow) => (r.activated?.length ?? 0) > 0 || r.special_points != null;
-  const shown = (rows ?? []).filter(
+  // everything but the people: what the team summary counts
+  const inScope = (rows ?? []).filter(
     (r) =>
       (!gaf || gafOf(r).includes(gaf)) &&
-      (!category || r.category_name === category) &&
-      mentions(r, q) &&
+      (!category.length || category.includes(r.category_name ?? "")) &&
+      (!tasks.length || tasks.includes(r.task_name)) &&
       (!callupsOnly || isCallup(r)) &&
       (!mineOnly || [...(r.performer_gafim ?? r.gafim ?? []), ...(r.reserve_gafim ?? [])].some((g) => (myGafs ?? []).includes(g))),
   );
+  const people_ = focus && names.includes(focus) ? [focus] : names;
+  const shown = inScope.filter((r) => forPeople(r, people_, q));
+  const summary = names.length >= 2 ? teamSummary(inScope, names) : [];
   const days = groupByDay(shown);
   const unstaffed = shown.filter((r) => !r.performers.length).length;
-  const active = (gaf ? 1 : 0) + (category ? 1 : 0);
+  const active = (gaf ? 1 : 0) + category.length + tasks.length;
+  const sameAsTeam = !!team && team.length === names.length && team.every((n) => names.includes(n));
   const title =
     view === "month" || (view === "list" && range === "month")
       ? monthFmt.format(month)
-      : `${dateFmt.format(from)} – ${dateFmt.format(addDays(to, -1))}`;
+      : view === "list" && range === "all"
+        ? past
+          ? "3 החודשים האחרונים והלאה"
+          : "מהיום והלאה"
+        : `${dateFmt.format(from)} – ${dateFmt.format(addDays(to, -1))}`;
 
   const nav = (label: string, prev: () => void, nextFn: () => void) => (
     <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", width: { xs: "100%", sm: "auto" } }}>
@@ -685,7 +745,34 @@ export function BoardPage() {
     () => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)),
   );
 
+  const multiPick = (label: string, all: string, options: string[], value: string[], set: (v: string[]) => void) => (
+    <TextField
+      select
+      size="small"
+      label={label}
+      value={value.length ? value : [""]}
+      onChange={(e) => {
+        const v = e.target.value as unknown as string[];
+        set(v[v.length - 1] === "" ? [] : v.filter(Boolean));
+      }}
+      sx={{ flex: 1, minWidth: 0 }}
+      slotProps={{ select: { multiple: true, renderValue: (v) => ((v as string[]).filter(Boolean).length ? (v as string[]).filter(Boolean).join(", ") : all) } }}
+    >
+      <MenuItem value="">
+        <Checkbox size="small" checked={!value.length} sx={{ p: 0.5, ml: 1 }} />
+        {all}
+      </MenuItem>
+      {options.map((o) => (
+        <MenuItem key={o} value={o}>
+          <Checkbox size="small" checked={value.includes(o)} sx={{ p: 0.5, ml: 1 }} />
+          {o}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
+
   return (
+    <Marked.Provider value={{ names: people_, q }}>
     <OpenSlot.Provider value={staff ? setSlotOpen : null}>
     <Stack spacing={1.5} sx={{ maxWidth: view === "week" ? 1400 : 1100, mx: "auto", width: "100%" }}>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
@@ -743,6 +830,7 @@ export function BoardPage() {
             </ToggleButtonGroup>
             {view === "list" && (
               <ToggleButtonGroup value={range} exclusive onChange={(_, v) => v && setRange(v)} size="small" sx={{ width: { xs: "100%", sm: "auto" }, "& .MuiToggleButton-root": { px: 1.25, py: 0.5, flex: { xs: 1, sm: "none" } } }}>
+                <ToggleButton value="all">הכול</ToggleButton>
                 <ToggleButton value="week">השבוע</ToggleButton>
                 <ToggleButton value="next">הבא</ToggleButton>
                 <ToggleButton value="weekend">סופ"ש</ToggleButton>
@@ -757,24 +845,106 @@ export function BoardPage() {
                 () => setSunday(addDays(sunday, 7)),
               )}
           </Stack>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <TextField
-              placeholder="חיפוש שם – מה המשימות שלי?"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+          {view === "list" && range === "all" && (
+            <Box
+              component="label"
+              sx={{ display: "flex", alignItems: "center", gap: 0.5, fontSize: 13, color: "text.secondary", cursor: "pointer", mt: -0.5 }}
+            >
+              <Switch size="small" checked={past} onChange={(e) => patch({ past: e.target.checked ? "1" : null })} />
+              כולל 3 החודשים האחרונים
+            </Box>
+          )}
+          <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+            {/* several people (3.5.0): each picked name a tag; what is typed also searches, as before */}
+            <Autocomplete
+              multiple
+              freeSolo
               size="small"
               fullWidth
-              slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
+              limitTags={3}
+              options={nameOptions}
+              value={names}
+              inputValue={query}
+              onInputChange={(_, v, reason) => reason !== "reset" && setQuery(v)}
+              onChange={(_, v) => {
+                setNames(v as string[]);
+                setQuery("");
+                setFocus(null);
+              }}
+              filterSelectedOptions
+              getLimitTagsText={(more) => `+${more}`}
+              renderValue={(value, getItemProps) =>
+                sameAsTeam ? (
+                  <Chip size="small" color="info" icon={<GroupsIcon />} label={`הצוות שלי · ${value.length}`} onDelete={() => setNames([])} />
+                ) : (
+                  value.map((n, i) => {
+                    const { key, ...rest } = getItemProps({ index: i });
+                    return <Chip key={key} size="small" label={n} {...rest} />;
+                  })
+                )
+              }
+              renderInput={(p) => (
+                <TextField
+                  {...p}
+                  placeholder={names.length ? "שם נוסף…" : "חיפוש שם – אפשר כמה"}
+                  slotProps={{
+                    ...p.slotProps,
+                    input: {
+                      ...p.slotProps.input,
+                      startAdornment: (
+                        <>
+                          <InputAdornment position="start">
+                            <SearchIcon fontSize="small" />
+                          </InputAdornment>
+                          {(p.slotProps.input as { startAdornment?: React.ReactNode }).startAdornment}
+                        </>
+                      ),
+                    },
+                  }}
+                />
+              )}
             />
-            <CalendarExport query={query} />
+            <CalendarExport query={names.length === 1 ? names[0] : query} />
             <IconButton aria-label="סינון" aria-expanded={filters} onClick={() => setFilters(!filters)} color={active ? "primary" : "default"}>
               <Badge badgeContent={active} color="primary">
                 <TuneIcon />
               </Badge>
             </IconButton>
           </Stack>
+          {/* "הצוות שלי" (3.5.0): the names this user keeps, one tap away, from any device */}
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center", mt: -0.5 }}>
+            {!!team?.length && (
+              <Chip
+                size="small"
+                variant={sameAsTeam ? "filled" : "outlined"}
+                color="info"
+                icon={<GroupsIcon />}
+                label={`הצוות שלי (${team.length})`}
+                onClick={() => {
+                  setNames(team);
+                  setFocus(null);
+                }}
+              />
+            )}
+            {names.length > 0 && !sameAsTeam && (
+              <Chip size="small" variant="outlined" label={team?.length ? "שמור כצוות שלי (במקום)" : "שמור כצוות שלי"} onClick={saveTeam} />
+            )}
+            {names.length > 0 && <Chip size="small" variant="outlined" label="נקה" onClick={() => (setNames([]), setFocus(null))} />}
+            {!team?.length && !names.length && (
+              <Typography variant="caption" color="text.secondary">
+                בחר כמה אנשים ושמור אותם כ"הצוות שלי"
+              </Typography>
+            )}
+          </Stack>
+          {teamMsg && (
+            <Alert severity={teamMsg.startsWith("לא") ? "error" : "success"} onClose={() => setTeamMsg(null)} sx={{ py: 0 }}>
+              {teamMsg}
+            </Alert>
+          )}
           <Collapse in={filters} unmountOnExit>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
+              {multiPick("משימה", "כל המשימות", taskNames, tasks, setTasks)}
+              {multiPick("סוג", "כל הסוגים", categories, category, setCategory)}
               <TextField select size="small" label="מסגרת" value={gaf} onChange={(e) => setGaf(e.target.value)} sx={{ flex: 1 }}>
                 <MenuItem value="">כל המסגרות</MenuItem>
                 {gafim.map((g) => (
@@ -783,19 +953,57 @@ export function BoardPage() {
                   </MenuItem>
                 ))}
               </TextField>
-              <TextField select size="small" label="סוג" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ flex: 1 }}>
-                <MenuItem value="">כל הסוגים</MenuItem>
-                {categories.map((c) => (
-                  <MenuItem key={c} value={c}>
-                    {c}
-                  </MenuItem>
-                ))}
-              </TextField>
             </Stack>
           </Collapse>
         </Stack>
       </Paper>
 
+      {summary.length > 0 && rows && (
+        <Paper variant="outlined" sx={{ p: 1.25, "@media print": { display: "none" } }}>
+          <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline", mb: 0.5 }}>
+            <Typography sx={{ fontWeight: 700, fontSize: 14 }}>
+              {sameAsTeam ? "הצוות שלי" : "הנבחרים"} – {summary.length}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {focus ? "לחיצה נוספת – כולם" : "לחיצה על שם – רק הוא"}
+            </Typography>
+          </Stack>
+          <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+            {summary.map((l) => (
+              <Box
+                key={l.name}
+                role="button"
+                tabIndex={0}
+                onClick={() => setFocus(focus === l.name ? null : l.name)}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setFocus(focus === l.name ? null : l.name))}
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(0, 1.2fr) auto minmax(0, 1.6fr)",
+                  gap: 1,
+                  py: 0.6,
+                  px: 0.5,
+                  cursor: "pointer",
+                  borderRadius: 1,
+                  fontSize: 13,
+                  bgcolor: focus === l.name ? "action.selected" : undefined,
+                  color: l.duties + l.reserves === 0 ? "warning.main" : undefined,
+                }}
+              >
+                <Typography noWrap sx={{ fontSize: 13, fontWeight: 600 }}>
+                  {l.name}
+                </Typography>
+                <Typography sx={{ fontSize: 13, whiteSpace: "nowrap" }}>
+                  {l.duties + l.reserves === 0 ? "—" : `${l.duties} ${l.duties === 1 ? "משימה" : "משימות"}`}
+                  {l.reserves ? ` · ${l.reserves} ע׳` : ""}
+                </Typography>
+                <Typography noWrap sx={{ fontSize: 13, color: l.next ? "text.secondary" : undefined }}>
+                  {l.duties + l.reserves === 0 ? "אין משימות" : l.next ? `${dayLabel(l.next.starts_at)} · ${l.next.task_name}` : "—"}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+        </Paper>
+      )}
       {error && <Alert severity="error">{error}</Alert>}
       {!rows && !error && (
         <Box sx={{ display: "grid", placeItems: "center", py: 6 }}>
@@ -841,5 +1049,6 @@ export function BoardPage() {
         />
       )}
     </OpenSlot.Provider>
+    </Marked.Provider>
   );
 }
