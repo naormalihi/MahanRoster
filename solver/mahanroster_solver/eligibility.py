@@ -179,11 +179,13 @@ class EligibilityIndex:
                 reasons.append("qualifying_only")
             if task.eligible_populations and not set(task.eligible_populations) & set(soldier.populations):
                 reasons.append("population")
-        if slot.allowed_ranks is not None:
-            if soldier.rank_order not in slot.allowed_ranks:
+        # a rank list is by rank (3.4.8): two ranks may share an order (אקדמאי 1 and מוביל 2), and
+        # one listed must not let the other in
+        if slot.allowed_ranks is not None or slot.allowed_rank_ids is not None:
+            if not rank_listed(soldier, slot.allowed_rank_ids, slot.allowed_ranks):
                 reasons.append("rank")
-        elif task.allowed_ranks is not None:
-            if soldier.rank_order not in task.allowed_ranks:
+        elif task.allowed_ranks is not None or task.allowed_rank_ids is not None:
+            if not rank_listed(soldier, task.allowed_rank_ids, task.allowed_ranks):
                 reasons.append("rank")
         else:
             rank_min = slot.rank_min if slot.rank_min is not None else task.rank_min
@@ -261,3 +263,10 @@ class EligibilityIndex:
 
 def label(reason: str) -> str:
     return REASON_LABELS.get(reason, reason)
+
+
+def rank_listed(soldier, ids, orders) -> bool:
+    """Whether the soldier's rank is in a list – by the rank itself when both are known, else by order."""
+    if ids is not None and soldier.rank_id is not None:
+        return soldier.rank_id in ids
+    return orders is not None and soldier.rank_order in orders

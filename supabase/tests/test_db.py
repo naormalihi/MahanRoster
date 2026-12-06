@@ -4662,3 +4662,20 @@ def test_load_cap_reaches_the_engine(conn):
         p = load_problem(json.dumps(inp))
         assert p.settings.load_cap_over == 3
         raise psycopg.Rollback()
+
+
+def test_a_rank_list_is_by_rank_not_by_its_order(conn):
+    """3.4.8: אקדמאי 1 shares מוביל 2's order – a duty listing only מוביל 2 is not open to him."""
+    with conn.transaction():
+        lt = conn.execute("select id, sort_order from ranks where name = 'סגן'").fetchone()
+        kama = conn.execute("insert into ranks (name, short_name, sort_order, population_tags) values ('קמ\"א', 'קמ\"א', %s, '{officer}') "
+                            "on conflict (name) do update set sort_order = excluded.sort_order returning id", (lt[1],)).fetchone()[0]
+        sid = conn.execute("select id from soldiers where is_active order by id limit 1").fetchone()[0]
+        conn.execute("update soldiers set computed_rank_id = %s, appointment_rank_id = null where id = %s", (kama, sid))
+        task = conn.execute("select id from task_types where is_active and gender is null order by code limit 1").fetchone()[0]
+        conn.execute("update task_types set allowed_rank_ids = array[%s]::uuid[], rank_min_id = null, rank_max_id = null where id = %s", (lt[0], task))
+        open_ = conn.execute("select %s = any(app.eligible_task_types(%s, current_date))", (task, sid)).fetchone()[0]
+        assert not open_
+        conn.execute("update task_types set allowed_rank_ids = array[%s, %s]::uuid[] where id = %s", (lt[0], kama, task))
+        assert conn.execute("select %s = any(app.eligible_task_types(%s, current_date))", (task, sid)).fetchone()[0]
+        raise psycopg.Rollback()

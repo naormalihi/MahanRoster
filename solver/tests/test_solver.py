@@ -848,3 +848,15 @@ def test_no_duty_out_of_turn_after_the_last_stage():
     chosen = [(a.soldier_id, a.slot_id, a.role) for a in sol.assignments]
     _, n = close_gaps(p, prep, chosen, {c.soldier_id: c.points for c in sol.credits}, dict(sol.duty_targets), deadline=time.time() + 10)
     assert n == 0
+
+
+def test_a_rank_list_is_by_rank():
+    """3.4.8: two ranks with one order – a slot listing one does not open it to the other."""
+    from mahanroster_solver.solver import prepare
+
+    lt = soldier("LT", rank_order=10, rank_id="r-lt")
+    ac = soldier("AC", rank_order=10, rank_id="r-ac")
+    p = problem([lt, ac], [slot("d1", "towers", "2027-01-05T08:00", "2027-01-06T08:00", r=0,
+                                allowed_ranks=[10], allowed_rank_ids=["r-lt"])], settings=FAST)
+    prep = prepare(p)
+    assert ("LT", "d1") in prep.pts and ("AC", "d1") not in prep.pts

@@ -99,7 +99,7 @@ function DutyDetails({ d }: { d: MyDuty }) {
   );
 }
 
-/** The day as a block – "ש׳ / 19 / דצמ׳"; `small` without the month. */
+/** The day as a block – "ש׳ / 19 / דצמ׳"; `small` too, smaller (3.4.8: without the month "12 ו׳" said no month). */
 function DateBlock({ iso, small }: { iso: string; small?: boolean }) {
   const p = dateParts(iso);
   return (
@@ -108,11 +108,9 @@ function DateBlock({ iso, small }: { iso: string; small?: boolean }) {
         {p.weekday}
       </Typography>
       <Typography sx={{ fontSize: small ? 18 : 26, fontWeight: 800, lineHeight: 1.1 }}>{p.day}</Typography>
-      {!small && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-          {p.month}
-        </Typography>
-      )}
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.1 }}>
+        {p.month}
+      </Typography>
     </Box>
   );
 }
