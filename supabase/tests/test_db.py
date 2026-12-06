@@ -4684,3 +4684,17 @@ def test_a_rank_list_is_by_rank_not_by_its_order(conn):
         conn.execute("update task_types set allowed_rank_ids = array[%s, %s]::uuid[] where id = %s", (lt[0], kama, task))
         assert conn.execute("select %s = any(app.eligible_task_types(%s, current_date))", (task, sid)).fetchone()[0]
         raise psycopg.Rollback()
+
+
+def test_a_task_closed_to_tash_is_not_on_his_own_list(conn):
+    """3.4.10: whoever has a ת"ש is exempt from אמ"ת and הגנ"ש – "לא מתאימה לת"ש" on his own screens too."""
+    with conn.transaction():
+        sid = conn.execute("select id from soldiers where is_active order by id limit 1").fetchone()[0]
+        task = conn.execute("select id from task_types where is_active order by code limit 1").fetchone()[0]
+        conn.execute("update task_types set tash_rule = 'auto', allowed_rank_ids = null, rank_min_id = null, rank_max_id = null, gender = null, "
+                     "service_restriction = 'any', eligible_populations = '{}', shachar_only = false, qualifying_duty = false where id = %s", (task,))
+        conn.execute("update soldiers set tash_level = 4, home_nightly = false, is_shachar = false where id = %s", (sid,))
+        assert conn.execute("select %s = any(app.eligible_task_types(%s, current_date))", (task, sid)).fetchone()[0]
+        conn.execute("update task_types set tash_rule = 'closed' where id = %s", (task,))
+        assert not conn.execute("select %s = any(app.eligible_task_types(%s, current_date))", (task, sid)).fetchone()[0]
+        raise psycopg.Rollback()
