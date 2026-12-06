@@ -230,15 +230,21 @@ export function SwapsCard({ swaps, onChange }: { swaps: MySwap[]; onChange: () =
 }
 
 /** For אחראי השיבוצים: the swaps soldiers made between themselves lately (no approval needed – this is the update). */
-export function SwapLogCard() {
+export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
   const { api } = useAuth();
   const [rows, setRows] = useState<SwapLogRow[] | null>(null);
   useEffect(() => {
     api!.swapLog().then(setRows, () => setRows([]));
   }, [api]);
-  if (!rows?.length) return null;
+  if (!rows) return null;
+  if (!rows.length)
+    return all ? (
+      <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
+        אין החלפות ב-60 הימים האחרונים.
+      </Typography>
+    ) : null;
   return (
-    <Paper variant="outlined" sx={{ p: 2, pb: 1, borderRadius: 3 }}>
+    <Paper variant="outlined" sx={{ p: 2, pb: 1, borderRadius: 3, ...(all ? { border: 0 } : {}) }}>
       <Stack direction="row" sx={{ alignItems: "center", gap: 1.25, mb: 0.75, flexWrap: "wrap", rowGap: 0.5 }}>
         <IconBadge icon={<SwapIcon />} tone="info" size={30} />
         <Typography variant="h3" sx={{ flex: 1, whiteSpace: "nowrap" }}>
@@ -250,7 +256,7 @@ export function SwapLogCard() {
       </Stack>
       {/* two columns on a wide screen – a short line each (2.75) */}
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, columnGap: 3 }}>
-        {rows.slice(0, 12).map((r) => {
+        {(all ? rows : rows.slice(0, 12)).map((r) => {
           const label = swapStatusLabel({ status: r.status, expired: false, mine: true });
           return (
             <Stack key={r.id} direction="row" spacing={1} sx={{ py: 0.75, alignItems: "center", borderTop: 1, borderColor: "divider" }}>

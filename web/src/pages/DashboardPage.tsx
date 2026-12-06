@@ -6,6 +6,9 @@ import ApprovedIcon from "@mui/icons-material/TaskAltOutlined";
 import NewIcon from "@mui/icons-material/PersonAddAltOutlined";
 import PendingIcon from "@mui/icons-material/ScheduleOutlined";
 import RangeIcon from "@mui/icons-material/GpsFixedOutlined";
+import SwapIcon from "@mui/icons-material/SwapHoriz";
+import AddedIcon from "@mui/icons-material/PlaylistAddOutlined";
+import { SwapLogCard } from "../components/SwapDialog";
 import { alpha, useTheme } from "@mui/material/styles";
 import {
   Alert,
@@ -13,6 +16,9 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Paper,
   Stack,
   Table,
@@ -312,6 +318,7 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
   const live = useLiveTick();
   const { api } = useAuth();
   const navigate = useNavigate();
+  const [swapsOpen, setSwapsOpen] = useState(false);
   // a number opens exactly the people it counts (the server's list) in כוח אדם
   const show = (key: string, label: string) =>
     void api!
@@ -554,9 +561,40 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
                       : undefined
               }
             />
+            <Kpi
+              title="החלפות במחזור"
+              value={k.swaps ?? 0}
+              note={`${k.swaps_open ?? 0} פתוחות · ${k.swaps_closed ?? 0} נדחו או בוטלו`}
+              icon={<SwapIcon />}
+              tone="info"
+              open={() => setSwapsOpen(true)}
+            />
+            <Kpi
+              title="נוספו אחרי הפרסום"
+              value={k.added ?? 0}
+              note={
+                k.cycle?.published
+                  ? `${k.added_surprise ?? 0} הקפצה · ${k.added_special ?? 0} מיוחדות`
+                  : "נספרות אחרי הפרסום"
+              }
+              icon={<AddedIcon />}
+              tone="secondary"
+              open={
+                k.cycle && (k.added ?? 0) > 0
+                  ? () =>
+                      navigate(
+                        `/board?from=${k.cycle!.start_date}&to=${k.cycle!.end_date}&added=1${mine ? "&mine=1" : ""}`,
+                      )
+                  : undefined
+              }
+            />
           </>
         )}
       </Box>
+      <Dialog open={swapsOpen} onClose={() => setSwapsOpen(false)} fullWidth maxWidth="md">
+        <DialogTitle>החלפות ב-60 הימים האחרונים</DialogTitle>
+        <DialogContent sx={{ px: 1 }}>{swapsOpen && <SwapLogCard all />}</DialogContent>
+      </Dialog>
 
       {/* two by two, each pair the same height */}
       <Box

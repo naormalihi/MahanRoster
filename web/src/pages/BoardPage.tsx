@@ -661,6 +661,8 @@ export function BoardPage() {
   // ?from=…&to=… (dates) and ?callups=1: a cycle's call-ups – what the dashboard counted
   const span = params.get("from") && params.get("to") ? [params.get("from")!, params.get("to")!] : null;
   const callupsOnly = params.get("callups") === "1";
+  // ?added=1: the duties added after the cycle was published (3.5.3)
+  const addedOnly = params.get("added") === "1";
   // ?mine=1 ("נתוני המסגרת"): duties of a gaf commander's people only
   const mineOnly = params.get("mine") === "1";
   const [myGafs, setMyGafs] = useState<string[] | null>(null);
@@ -735,6 +737,7 @@ export function BoardPage() {
       (!category.length || category.includes(r.category_name ?? "")) &&
       (!tasks.length || tasks.includes(r.task_name)) &&
       (!callupsOnly || isCallup(r)) &&
+      (!addedOnly || !!r.added_after_publish) &&
       (!mineOnly || [...(r.performer_gafim ?? r.gafim ?? []), ...(r.reserve_gafim ?? [])].some((g) => (myGafs ?? []).includes(g))),
   );
   const people_ = focus && names.includes(focus) ? [focus] : names;
@@ -813,12 +816,12 @@ export function BoardPage() {
               </Box>
             )}
           </Typography>
-          {(span || callupsOnly) && (
+          {(span || callupsOnly || addedOnly) && (
             <Chip
               size="small"
               color="warning"
               sx={{ mt: 0.5 }}
-              label={`${callupsOnly ? "הקפצות" : "משימות"}${mineOnly ? " של אנשיך" : ""}${span ? ` ${span[0].split("-").reverse().join("/")}–${span[1].split("-").reverse().join("/")}` : ""}`}
+              label={`${callupsOnly ? "הקפצות" : addedOnly ? "משימות שנוספו" : "משימות"}${mineOnly ? " של אנשיך" : ""}${span ? ` ${span[0].split("-").reverse().join("/")}–${span[1].split("-").reverse().join("/")}` : ""}`}
               onDelete={() => setParams({}, { replace: true })}
             />
           )}

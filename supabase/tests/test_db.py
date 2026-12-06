@@ -4040,6 +4040,33 @@ def test_unit_kpis(conn):
         assert k["exemptions_approved"] >= 0 and k["callups_reserve"] >= 0 and k["swaps"] >= 0
 
 
+def test_unit_kpis_added_after_publish_and_swaps(conn):
+    """3.5.3: a duty created after the cycle was published is counted (and flagged on the board)."""
+    with conn.transaction():
+        cyc = conn.execute("select id, start_date, status, published_at from cycles where end_date >= current_date order by start_date limit 1").fetchone()
+        if cyc is None:
+            raise psycopg.Rollback()
+        conn.execute("update cycles set status = 'published', published_at = now() - interval '1 hour' where id = %s", (cyc[0],))
+        conn.execute("update slots set created_at = now() - interval '2 hours' where cycle_id = %s", (cyc[0],))
+        with session_as(conn, COORD) as c:
+            k0 = c.execute("select public.unit_kpis()").fetchone()[0]
+        conn.execute("reset role")
+        assert k0["added"] == 0 and k0["swaps_open"] >= 0 and k0["swaps_closed"] >= 0
+        tt = conn.execute("select id from task_types where not is_special limit 1").fetchone()[0]
+        day = max(cyc[1], date.today()) + timedelta(days=1)
+        sid = conn.execute(
+            """insert into slots (cycle_id, task_type_id, starts_at, ends_at, is_surprise)
+               values (%s, %s, (%s::timestamp at time zone 'Asia/Jerusalem') + interval '10 hours',
+                       (%s::timestamp at time zone 'Asia/Jerusalem') + interval '14 hours', true) returning id""",
+            (cyc[0], tt, day, day)).fetchone()[0]
+        with session_as(conn, COORD) as c:
+            k1 = c.execute("select public.unit_kpis()").fetchone()[0]
+            assert c.execute("select added_after_publish from published_board where slot_id = %s", (sid,)).fetchone() == (True,)
+        conn.execute("reset role")
+        assert (k1["added"], k1["added_surprise"], k1["added_special"]) == (1, 1, 0)
+        raise psycopg.Rollback()
+
+
 def test_every_dashboard_number_opens_exactly_its_people(conn):
     k = _as_coord(conn, "select public.unit_kpis()")[0][0]
     d = _as_coord(conn, "select public.unit_dashboard()")[0][0]

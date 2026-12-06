@@ -172,6 +172,8 @@ export interface BoardRow {
   special_points?: number | null;
   /** the duty's briefing is by call (no fixed time) */
   briefing_by_call?: boolean;
+  /** created after the cycle was published (3.5.3) */
+  added_after_publish?: boolean;
 }
 
 /** The people of one published duty, for the actions on it (staff). */
