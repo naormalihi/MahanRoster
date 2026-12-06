@@ -3287,6 +3287,25 @@ def test_order_inversions_only_beyond_one_duty(conn):
         assert conn.execute("select count(*) from public.order_inversions(%s, array[%s]::uuid[])", (cycle, slot)).fetchone()[0] == len(rows)
         assert conn.execute("select count(*) from public.order_inversions(%s, array[gen_random_uuid()])", (cycle,)).fetchone()[0] == 0
         conn.execute("reset role")
+        # 3.3.2: in the engine's order – b past his duty target: explained, not a problem
+        conn.execute("delete from cycle_credits where cycle_id = %s and soldier_id in (%s, %s)", (cycle, a, b))
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        free_row = conn.execute("select skipped_id, explained from public.order_inversions(%s) where slot_id = %s", (cycle, slot)).fetchone()
+        b_duties = conn.execute("select count(*) from assignments x join slots s on s.id = x.slot_id where s.cycle_id = %s and x.soldier_id = %s "
+                                "and app.performs(x.role, x.status) and x.status not in ('dropped', 'cancelled_approved', 'swapped_out')",
+                                (cycle, free_row[0])).fetchone()[0]
+        conn.execute("reset role")
+        assert free_row[1] is None                                     # nothing stops the lowest one: a problem
+        conn.execute("insert into cycle_credits (cycle_id, soldier_id, days, points, duty_target) values (%s, %s, 0, 0, %s) "
+                     "on conflict (cycle_id, soldier_id) do update set duty_target = excluded.duty_target", (cycle, free_row[0], b_duties - 1))
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        rows2 = conn.execute("select skipped_id, explained from public.order_inversions(%s) where slot_id = %s", (cycle, slot)).fetchall()
+        conn.execute("reset role")
+        # another free one lower by enough, with nothing stopping him, is the problem; else it is explained
+        assert rows2 and (rows2[0][1] is None and rows2[0][0] != free_row[0] or "יעד" in (rows2[0][1] or ""))
+        conn.execute("delete from cycle_credits where cycle_id = %s and soldier_id = %s", (cycle, free_row[0]))
         # within one duty: noise, not shown
         b_cycle = conn.execute("select c.cycle_points from app.slot_candidates_for(%s, %s) c", (slot, b)).fetchone()[0]
         conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 1.5 where cycle_id = %s and soldier_id = %s",

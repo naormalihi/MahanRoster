@@ -638,7 +638,8 @@ function useFairness(ctx: Ctx, snapshot: SnapshotSoldier[], cells: PotentialCell
     () => noWorkGroups(snapshot.map((s) => s.soldier_id), elig, (id) => rank.get(id) ?? ""),
     [snapshot, elig, rank],
   );
-  const problems = outliers + (inversions?.length ?? 0) + (invFailed ? 1 : 0);
+  // only the real ones: an explained row is the engine's own order of concerns (3.3.2)
+  const problems = outliers + (inversions?.filter((i) => !i.explained).length ?? 0) + (invFailed ? 1 : 0);
   // the verdict needs every piece: the potential matrix (who is compared with whom, who has no duty) and
   // the server's out-of-turn check – until then it is "בודק…", never a partial count that changes
   const ready = !!cells && inversions !== null;
@@ -681,6 +682,7 @@ function LoadTab({
 
   const [gaf, setGaf] = useState("");
   const [sort, setSort] = useState<"diff" | "score" | "name" | "most" | "fewest">("score");
+  const [showExplained, setShowExplained] = useState(false);
 
   const inPool = rows.filter((r) => r.pool === pool);
   const gafim = [...new Set(inPool.map((r) => ctx.soldiers.get(r.soldier_id)?.gaf_name ?? ""))].filter(Boolean).sort();
@@ -730,6 +732,32 @@ function LoadTab({
   };
   // a signed number keeps its sign on the left inside Hebrew text
   const sign = (n: number) => `\u2066${n > 0 ? "+" : ""}${n.toFixed(1)}\u2069`;
+  // a real duty out of turn, and one the engine kept for a concern it puts first (3.3.2)
+  const realInv = (fair.inversions ?? []).filter((x) => !x.explained);
+  const explainedInv = (fair.inversions ?? []).filter((x) => !!x.explained);
+  const invRow = (x: Inversion) => (
+    <Box key={x.assignment_id} sx={{ py: 0.75 }}>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        {x.task_name} · {dayLabel(x.starts_at)}
+      </Typography>
+      <Typography variant="body2">
+        שובץ:{" "}
+        <Box component="span" role="button" tabIndex={0} onClick={() => onOpen(x.assigned_id)} sx={{ fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>
+          {name(x.assigned_id)}
+        </Box>{" "}
+        ({Number(x.assigned_total).toFixed(1)} נק׳) · היה פנוי:{" "}
+        <Box component="span" role="button" tabIndex={0} onClick={() => onOpen(x.skipped_id)} sx={{ fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>
+          {name(x.skipped_id)}
+        </Box>{" "}
+        ({Number(x.skipped_total).toFixed(1)} נק׳) · המשימה {Number(x.points).toFixed(1)} נק׳
+      </Typography>
+      {x.explained && (
+        <Typography variant="caption" color="text.secondary" component="div">
+          למה: {x.explained}
+        </Typography>
+      )}
+    </Box>
+  );
 
   if (!fair.ready)
     return (
@@ -741,42 +769,49 @@ function LoadTab({
 
   return (
     <Stack spacing={1.5}>
-      {!!fair.inversions?.length && (
+      {!!realInv.length && (
         <Paper variant="outlined" sx={{ p: 1.5, borderColor: "warning.main" }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start", mb: 0.5 }}>
             <WarningIcon color="warning" fontSize="small" sx={{ mt: 0.25 }} />
             <Box>
-              <Typography sx={{ fontWeight: 700, fontSize: 14 }}>שיבוץ לא לפי התור – {fair.inversions.length}</Typography>
+              <Typography sx={{ fontWeight: 700, fontSize: 14 }}>שיבוץ לא לפי התור – {realInv.length}</Typography>
               <Typography variant="body2" color="text.secondary">
-                מישהו מאותה קבוצה היה פנוי וזכאי, והניקוד המצטבר שלו נמוך ביותר ממה שהמשימה שווה – החלפה ביניהם הייתה מקרבת אותם.
+                מישהו מאותה קבוצה היה פנוי וזכאי, הניקוד שלו נמוך ביותר ממה שהמשימה שווה, והחלפה לא הייתה פוגעת ביעד המשימות או בסופי השבוע.
               </Typography>
             </Box>
           </Stack>
           <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
-            {fair.inversions.slice(0, 10).map((x) => (
-              <Box key={x.assignment_id} sx={{ py: 0.75 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {x.task_name} · {dayLabel(x.starts_at)}
-                </Typography>
-                <Typography variant="body2">
-                  שובץ:{" "}
-                  <Box component="span" role="button" tabIndex={0} onClick={() => onOpen(x.assigned_id)} sx={{ fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>
-                    {name(x.assigned_id)}
-                  </Box>{" "}
-                  ({Number(x.assigned_total).toFixed(1)} נק׳) · היה פנוי:{" "}
-                  <Box component="span" role="button" tabIndex={0} onClick={() => onOpen(x.skipped_id)} sx={{ fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>
-                    {name(x.skipped_id)}
-                  </Box>{" "}
-                  ({Number(x.skipped_total).toFixed(1)} נק׳) · המשימה {Number(x.points).toFixed(1)} נק׳
-                </Typography>
-              </Box>
-            ))}
+            {realInv.slice(0, 10).map(invRow)}
           </Stack>
-          {fair.inversions.length > 10 && (
+          {realInv.length > 10 && (
             <Typography variant="caption" color="text.secondary">
-              ועוד {fair.inversions.length - 10}.
+              ועוד {realInv.length - 10}.
             </Typography>
           )}
+        </Paper>
+      )}
+      {!!explainedInv.length && (
+        <Paper variant="outlined" sx={{ p: 1.5 }}>
+          <Box
+            role="button"
+            tabIndex={0}
+            onClick={() => setShowExplained((v) => !v)}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setShowExplained((v) => !v))}
+            sx={{ display: "flex", alignItems: "center", gap: 1, cursor: "pointer" }}
+          >
+            <Typography sx={{ fontWeight: 600, fontSize: 14, color: "text.secondary", flex: 1 }}>
+              לא לפי הניקוד, מוסבר – {explainedInv.length}
+            </Typography>
+            <ExpandMoreIcon sx={{ color: "text.disabled", transform: showExplained ? "rotate(180deg)" : undefined }} />
+          </Box>
+          <Collapse in={showExplained}>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              היה פנוי מישהו עם ניקוד נמוך יותר, אבל המנוע מעדיף קודם את יעד המשימות של כל אחד וסופי שבוע מאוזנים – החלפה הייתה פוגעת באחד מהם. לא בעיה.
+            </Typography>
+            <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+              {explainedInv.map(invRow)}
+            </Stack>
+          </Collapse>
         </Paper>
       )}
       <GroupList
