@@ -3273,6 +3273,8 @@ def test_order_inversions_only_beyond_one_duty(conn):
         for s, p in free:
             pools.setdefault(p, []).append(s)
         pool, (a, b) = next((p, ss[:2]) for p, ss in pools.items() if len(ss) >= 2)
+        # the load cap off until its own step below: an earlier test's draft may put b at it (flaky)
+        conn.execute("update settings set value = '100' where key = 'load_cap_over'")
         conn.execute("update cycle_soldier_snapshot set baseline_score = 1000 where cycle_id = %s and coalesce(fairness_group, balance_population) = %s", (cycle, pool))
         conn.execute("update cycle_soldier_snapshot set baseline_score = 50 where cycle_id = %s and soldier_id = %s", (cycle, a))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
@@ -3320,15 +3322,24 @@ def test_order_inversions_only_beyond_one_duty(conn):
         conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 1.5 where cycle_id = %s and soldier_id = %s",
                      (base_a, b_cycle, cycle, b))
         assert inversions() == []
+        # 3.4.2: over the duty but under 1.5 of it – a swap would only turn them around: explained
+        b_now = conn.execute("select c.cycle_points from app.slot_candidates_for(%s, %s) c", (slot, b)).fetchone()[0]
+        conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 2.5 where cycle_id = %s and soldier_id = %s",
+                     (base_a, b_now, cycle, b))
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        near = conn.execute("select skipped_id, explained from public.order_inversions(%s) where slot_id = %s", (cycle, slot)).fetchall()
+        conn.execute("reset role")
+        assert near and near[0][0] == b and "כמעט" in (near[0][1] or "")
         # 3.3.1: b at the load cap is not free for another duty – the engine held back on purpose
         conn.execute("update cycle_soldier_snapshot set baseline_score = %s where cycle_id = %s and soldier_id = %s", (base_a - 50 - 1, cycle, b))
         assert inversions()
         conn.execute("update settings set value = '1' where key = 'load_cap_over'")
         conn.execute("update settings set value = '0' where key = 'load_cap_min'")
-        for k in range(10):   # duties worth 0 points: his total stays, his count passes the cap
+        for k in range(10):   # duties worth 0 points: his total stays, his count passes the cap; far off, clear of his others
             far = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
-                               "(%s, %s, date_trunc('day', now()) + make_interval(days => 40 + 20 * %s, hours => 8), "
-                               "date_trunc('day', now()) + make_interval(days => 40 + 20 * %s, hours => 20)) returning id",
+                               "(%s, %s, date_trunc('day', now()) + make_interval(days => 900 + 20 * %s, hours => 8), "
+                               "date_trunc('day', now()) + make_interval(days => 900 + 20 * %s, hours => 20)) returning id",
                                (cycle, task, k, k)).fetchone()[0]
             conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
                          "select %s, id, gaf_id, 'performer', 'assigned', 'manual', 'בדיקה', 0, 0 from soldiers where id = %s", (far, b))

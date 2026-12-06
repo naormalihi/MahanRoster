@@ -818,3 +818,7 @@ def test_a_duty_goes_to_the_lower_one_free_for_it():
     q = replace(p, soldiers=[soldier("A", baseline_score=7), soldier("B", baseline_score=7), soldier("C", baseline_score=9)])
     out, n = close_gaps(q, prepare(q), [("A", "d1", "performer")], {}, {}, deadline=1e18)
     assert n == 0
+    # 3.4.2: just over the duty (8.3 against 7) would only turn them around – under 1.5 duties, kept
+    q = replace(p, soldiers=[soldier("A", baseline_score=7.3), soldier("B", baseline_score=7), soldier("C", baseline_score=9)])
+    out, n = close_gaps(q, prepare(q), [("A", "d1", "performer")], {}, {}, deadline=1e18)
+    assert n == 0
