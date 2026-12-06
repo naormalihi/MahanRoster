@@ -3308,6 +3308,17 @@ def test_order_inversions_only_beyond_one_duty(conn):
         assert q and all("בעדיפות" in (e or "") for (e,) in q)
         conn.execute("update task_types set qualifying_duty = false where id = %s", (task,))
         conn.execute("update cycle_soldier_snapshot set qualifies_day_only = false where cycle_id = %s", (cycle,))
+        # 3.4.5: what stops the engine is said too – a ת"ש 7 slot it does not move in
+        def explained():
+            conn.execute("set local role authenticated")
+            _claims(conn, COORD)
+            q = conn.execute("select explained from public.order_inversions(%s) where slot_id = %s", (cycle, slot)).fetchall()
+            conn.execute("reset role")
+            return [e for (e,) in q]
+
+        conn.execute("update slots set prefer_home_nightly = true where id = %s", (slot,))
+        assert explained() and all('ת"ש 7' in (e or "") for e in explained())
+        conn.execute("update slots set prefer_home_nightly = false where id = %s", (slot,))
         # 3.3.2: in the engine's order – b past his duty target: explained, not a problem
         conn.execute("delete from cycle_credits where cycle_id = %s and soldier_id in (%s, %s)", (cycle, a, b))
         conn.execute("set local role authenticated")
