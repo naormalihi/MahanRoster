@@ -3320,6 +3320,15 @@ def test_order_inversions_only_beyond_one_duty(conn):
         conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 1.5 where cycle_id = %s and soldier_id = %s",
                      (base_a, b_cycle, cycle, b))
         assert inversions() == []
+        # 3.4.2: over the duty but under 1.5 of it – a swap would only turn them around: explained
+        b_now = conn.execute("select c.cycle_points from app.slot_candidates_for(%s, %s) c", (slot, b)).fetchone()[0]
+        conn.execute("update cycle_soldier_snapshot set baseline_score = baseline_score + (%s - %s) - 2.5 where cycle_id = %s and soldier_id = %s",
+                     (base_a, b_now, cycle, b))
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        near = conn.execute("select skipped_id, explained from public.order_inversions(%s) where slot_id = %s", (cycle, slot)).fetchall()
+        conn.execute("reset role")
+        assert near and near[0][0] == b and "כמעט" in (near[0][1] or "")
         # 3.3.1: b at the load cap is not free for another duty – the engine held back on purpose
         conn.execute("update cycle_soldier_snapshot set baseline_score = %s where cycle_id = %s and soldier_id = %s", (base_a - 50 - 1, cycle, b))
         assert inversions()

@@ -753,6 +753,11 @@ def diversify(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit
     return chosen, swaps
 
 
+# a duty is out of turn when the gap is at least this many times what it is worth (3.4.2) – the same
+# in public.order_inversions: a swap then brings the two closer by at least the duty's worth
+OUT_OF_TURN_FACTOR = 1.5
+
+
 def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit_pts: dict[str, float],
                targets: dict[str, float], deadline: float):
     """Give a duty to the lower one who should have had it (3.4) – the draft check "שלא לפי התור".
@@ -760,7 +765,7 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
     The balance terms measure a pool as a whole (its highest score, its distance from the mean), so
     swapping a duty between two members on the same side of the mean gains them nothing, and the
     search leaves it. The draft check compares pairs: a duty is out of turn when a member of the same
-    pool was free and eligible and lower by more than the duty is worth. Here each such duty moves to
+    pool was free and eligible and lower by at least 1.5 times what the duty is worth (3.4.2). Here each such duty moves to
     the lowest one free for it, under the same rules the check keeps before the points: the taker
     stays under the load cap and within one of his duty target, the giver within one of his, and a
     weekend duty gives the taker no weekend in the week before or after his, nor a heavy share. Rest
@@ -857,7 +862,9 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
                     units = prep.wk_units[kid]
                     week = week_of(slots[kid].starts_at.date())
                     for l in sorted(members, key=lambda x: score[x]):
-                        if score[h] - score[l] <= worth:
+                        # 3.4.2: only a swap that brings them closer by at least the duty's worth –
+                        # a gap just over it would only turn them around (the check's own threshold)
+                        if score[h] - score[l] < OUT_OF_TURN_FACTOR * worth - 1e-9:
                             break
                         if l == h or (l, kid) not in prep.pts or kid in held[l]:
                             continue

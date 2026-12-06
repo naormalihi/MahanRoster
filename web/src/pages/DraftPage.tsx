@@ -776,7 +776,7 @@ function LoadTab({
             <Box>
               <Typography sx={{ fontWeight: 700, fontSize: 14 }}>שיבוץ לא לפי התור – {realInv.length}</Typography>
               <Typography variant="body2" color="text.secondary">
-                מישהו מאותה קבוצה היה פנוי וזכאי, הניקוד שלו נמוך ביותר ממה שהמשימה שווה, והחלפה לא הייתה פוגעת ביעד המשימות או בסופי השבוע.
+                מישהו מאותה קבוצה היה פנוי וזכאי, הניקוד שלו נמוך לפחות בפעם וחצי ממה שהמשימה שווה (החלפה הייתה מקרבת אותם), והיא לא הייתה פוגעת ביעד המשימות או בסופי השבוע.
               </Typography>
             </Box>
           </Stack>
@@ -806,7 +806,7 @@ function LoadTab({
           </Box>
           <Collapse in={showExplained}>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              היה פנוי מישהו עם ניקוד נמוך יותר, אבל המנוע מעדיף קודם את יעד המשימות של כל אחד וסופי שבוע מאוזנים – החלפה הייתה פוגעת באחד מהם. לא בעיה.
+              היה פנוי מישהו עם ניקוד נמוך יותר, אבל החלפה כמעט לא הייתה מקרבת אותם, או שהייתה פוגעת ביעד המשימות או בסופי השבוע – שהמנוע מעדיף קודם. לא בעיה.
             </Typography>
             <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
               {explainedInv.map(invRow)}
