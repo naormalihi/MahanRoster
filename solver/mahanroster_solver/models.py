@@ -67,6 +67,8 @@ class TaskType:
     allowed_ranks: Optional[list[int]] = None  # rank sort_orders; None = any (checked before the range)
     gender: Optional[str] = None  # "male" | "female" | None
     category_id: Optional[str] = None
+    # the ranks themselves (3.4.8): two ranks may share a sort_order (אקדמאי 1 = מוביל 2) – the list is by rank
+    allowed_rank_ids: Optional[list[str]] = None
 
 
 @dataclass
@@ -150,6 +152,7 @@ class Soldier:
             if r.valid_from <= day and (r.valid_to is None or day <= r.valid_to)
         ]
         return min(active) if active else 1.0
+    rank_id: Optional[str] = None  # that rank itself (3.4.8)
 
 
 @dataclass
@@ -220,6 +223,7 @@ class Slot:
     # A duty added after publishing that caught its performer by surprise (הקפצה):
     # its points are multiplied by settings.surprise_multiplier.
     is_surprise: bool = False
+    allowed_rank_ids: Optional[list[str]] = None  # (3.4.8) by rank, not by its order
 
 
 @dataclass

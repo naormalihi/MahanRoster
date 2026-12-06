@@ -12,11 +12,14 @@ export const timeLabel = (iso: string) => timeFmt.format(new Date(iso));
 /** "יום ה׳, 1.7" – short day with date. */
 export const shortDayLabel = (iso: string | Date) => shortFmt.format(typeof iso === "string" ? new Date(iso) : iso);
 
-/** "08:00 – 16:00", "08:00 – 08:00 למחרת", "08:00 – 08:00, יום א׳ 7.1" */
+/** "08:00 – 16:00", "08:00 עד 08:00 למחרת", "07:00 עד יום ה׳ 14.1, 08:00".
+ *  Over a day it says "עד" and puts the end's day before its hour (3.4.8): a dash between two hours
+ *  with a date after them read backwards in RTL ("14.1, 08:00 – 07:00"). */
 export function spanLabel(startIso: string, endIso: string) {
   const days = Math.round((Date.parse(dayKey(endIso)) - Date.parse(dayKey(startIso))) / 86_400_000);
-  const tail = days === 0 ? "" : days === 1 ? " למחרת" : `, ${shortFmt.format(new Date(endIso))}`;
-  return `${timeLabel(startIso)} – ${timeLabel(endIso)}${tail}`;
+  if (days === 0) return `${timeLabel(startIso)} – ${timeLabel(endIso)}`;
+  if (days === 1) return `${timeLabel(startIso)} עד ${timeLabel(endIso)} למחרת`;
+  return `${timeLabel(startIso)} עד ${shortFmt.format(new Date(endIso))}, ${timeLabel(endIso)}`;
 }
 
 export function startOfDay(d: Date) {
