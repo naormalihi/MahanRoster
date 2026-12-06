@@ -2240,6 +2240,9 @@ def test_solver_role_logged_in_directly_can_report_a_result(conn):
         with psycopg.connect(user_url, autocommit=True) as w:
             assert w.execute("select current_setting('role')").fetchone()[0] == "none"
             assert w.execute("select public.apply_solver_result(%s, %s)", (job, Jsonb({"status": "INFEASIBLE"}))).fetchone()[0] == 0
+            # 3.4.12: and keeps the "שלא לפי התור" check, and reads it back for its log
+            w.execute("select public.refresh_inversion_cache(%s)", (cycle,))
+            assert w.execute("select public.inversion_cache(%s) ->> 'fresh'", (cycle,)).fetchone()[0] == "true"
         assert conn.execute("select status from schedule_jobs where id = %s", (job,)).fetchone()[0] == "failed"
     finally:
         conn.execute("alter role mahan_solver with nologin password null")
