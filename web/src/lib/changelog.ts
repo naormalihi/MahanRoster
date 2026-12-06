@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.4.3",
+    date: "2026-12-06",
+    items: [
+      "שלא לפי התור: משימה מזכה (ממלכ\"ת יום) לא עוברת ממי שבעדיפות לה למי שלא – בבדיקה (\"מוסבר\") ובמנוע",
+    ],
+  },
+  {
     version: "3.4.2",
     date: "2026-12-06",
     items: [

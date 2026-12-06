@@ -818,6 +818,13 @@ def test_a_duty_goes_to_the_lower_one_free_for_it():
     q = replace(p, soldiers=[soldier("A", baseline_score=7), soldier("B", baseline_score=7), soldier("C", baseline_score=9)])
     out, n = close_gaps(q, prepare(q), [("A", "d1", "performer")], {}, {}, deadline=1e18)
     assert n == 0
+    # 3.4.3: a qualifying duty does not pass from one with priority (A, a qualifying exemption) to one without (B)
+    q = replace(p, soldiers=[soldier("A", baseline_score=10, qualifies_day_only=True), soldier("B", baseline_score=7), soldier("C", baseline_score=10.5, qualifies_day_only=True)],
+                task_types=[replace(t, qualifying_duty=True) if t.id == "towers" else t for t in p.task_types])
+    qp = prepare(q)
+    assert ("B", "d1") in qp.non_priority and ("A", "d1") not in qp.non_priority
+    out, n = close_gaps(q, qp, [("A", "d1", "performer")], {}, {}, deadline=1e18)
+    assert n == 0
     # 3.4.2: just over the duty (8.3 against 7) would only turn them around – under 1.5 duties, kept
     q = replace(p, soldiers=[soldier("A", baseline_score=7.3), soldier("B", baseline_score=7), soldier("C", baseline_score=9)])
     out, n = close_gaps(q, prepare(q), [("A", "d1", "performer")], {}, {}, deadline=1e18)

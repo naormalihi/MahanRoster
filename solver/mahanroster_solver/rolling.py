@@ -767,7 +767,8 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
     search leaves it. The draft check compares pairs: a duty is out of turn when a member of the same
     pool was free and eligible and lower by at least 1.5 times what the duty is worth (3.4.2). Here each such duty moves to
     the lowest one free for it, under the same rules the check keeps before the points: the taker
-    stays under the load cap and within one of his duty target, the giver within one of his, and a
+    stays under the load cap and within one of his duty target, the giver within one of his, a
+    qualifying duty does not pass from one with priority for it to one without (3.4.3), and a
     weekend duty gives the taker no weekend in the week before or after his, nor a heavy share. Rest
     and the gap between duties (both sides, reserves counted), the monthly cap, ת"ש nights and a
     mandatory reserve's gaf hold as in every move; published, manual, penalty, holiday and annual
@@ -874,6 +875,10 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
                         if lcap is not None and n[l] + 1 > lcap + 1e-9:
                             continue
                         if l in targets and n[l] + 1 - targets[l] > 1:
+                            continue
+                        # 3.4.3: a qualifying duty stays with one who has priority for it
+                        non_priority = prep.non_priority or ()
+                        if (l, kid) in non_priority and (h, kid) not in non_priority:
                             continue
                         if units > 0:
                             weeks = {week_of(slots[j].starts_at.date()) for j in perf[l] if prep.wk_units[j] > 0}
