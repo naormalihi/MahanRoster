@@ -2457,7 +2457,8 @@ def test_swaps_handover_and_mutual_without_approval(conn):
         assert conn.execute("select public.answer_swap(%s, true)", (req,)).fetchone()[0]["status"] == "approved"
         conn.execute("reset role")
         rows = conn.execute("select soldier_id, status::text, source::text, is_surprise from assignments where slot_id = %s order by created_at", (k1,)).fetchall()
-        assert rows == [(a_sid, "swapped_out", "manual", False), (b_sid, "assigned", "swap", False)]  # no call-up for a swap
+        # one transaction: created_at ties, so compared as a set (flaky by order otherwise)
+        assert set(rows) == {(a_sid, "swapped_out", "manual", False), (b_sid, "assigned", "swap", False)}  # no call-up for a swap
         types = dict(conn.execute("select u.soldier_id, array_agg(n.type order by n.created_at) from notifications n "
                                   "join app_users u on u.id = n.recipient_user_id where u.soldier_id in (%s, %s) group by 1", (a_sid, b_sid)).fetchall())
         assert types[b_sid] == ["swap_request"]  # no "added" on top of the swap
