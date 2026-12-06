@@ -1997,7 +1997,7 @@ export class DemoApi implements Api {
       absences_pending: this.absenceList.filter((a) => a.status === "pending").length,
       exemptions_urgent: inK.filter((e) => e.status === "pending" && e.is_urgent).length,
       exemptions_by_soldiers: inK.filter((e) => e.status === "pending" && e.source === "soldier").length,
-      callups_reserve: 0, callups_special: 0, manual_changes: 0, swaps: 0,
+      callups_reserve: 0, callups_special: 0, manual_changes: 0, swaps: 0, swaps_open: 0, swaps_closed: 0, added: 0, added_surprise: 0, added_special: 0,
     };
   }
 

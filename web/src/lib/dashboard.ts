@@ -67,6 +67,13 @@ export interface UnitKpis {
   callups_special?: number;
   manual_changes?: number;
   swaps?: number;
+  /** 3.5.3: swap requests of the cycle still waiting for the other employee, and turned down or cancelled */
+  swaps_open?: number;
+  swaps_closed?: number;
+  /** 3.5.3: duties added after the cycle was published – of them, surprise and special call-ups */
+  added?: number;
+  added_surprise?: number;
+  added_special?: number;
 }
 
 export const ENTITY_LABEL: Record<string, string> = {
