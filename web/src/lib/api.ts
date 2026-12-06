@@ -284,6 +284,9 @@ export interface Api {
   /** His own username. On the first sign-in no password is needed; later – the current one, once a week. */
   renameMe(username: string, password: string | null): Promise<void>;
   board(fromIso: string, toIso: string): Promise<BoardRow[]>;
+  /** "הצוות שלי" on the board (3.5.0): the names this user keeps, his own only */
+  myTeam(): Promise<string[]>;
+  saveMyTeam(names: string[]): Promise<void>;
   /** Start of the first published duty from a moment on (null = none). */
   nextPublished(fromIso: string): Promise<string | null>;
   soldiers(): Promise<ExistingSoldier[]>;

@@ -62,3 +62,32 @@ describe("calendar views", () => {
     expect(ics.split("\r\n").every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true);
   });
 });
+
+describe("several people and the team (3.5.0)", () => {
+  it("shows the duties of any picked person, or of the typed text", async () => {
+    const { forPeople } = await import("../board");
+    const a = { ...row("a", "2027-01-05T06:00:00Z", "2027-01-05T07:00:00Z"), performers: ["דנה כהן"], reserves: ["רון"] };
+    const b = { ...row("b", "2027-01-06T06:00:00Z", "2027-01-06T07:00:00Z"), performers: ["יוסי לוי"] };
+    const c = { ...row("c", "2027-01-07T06:00:00Z", "2027-01-07T07:00:00Z"), performers: ["שי"] };
+    expect([a, b, c].filter((r) => forPeople(r, [], "")).length).toBe(3);
+    expect([a, b, c].filter((r) => forPeople(r, ["דנה כהן", "יוסי לוי"], "")).map((r) => r.slot_id)).toEqual(["a", "b"]);
+    expect([a, b, c].filter((r) => forPeople(r, ["רון"], "")).map((r) => r.slot_id)).toEqual(["a"]);       // as reserve
+    expect([a, b, c].filter((r) => forPeople(r, ["דנה כהן"], "של")).map((r) => r.slot_id)).toEqual(["a"]);
+    expect([a, b, c].filter((r) => forPeople(r, [], "לוי")).map((r) => r.slot_id)).toEqual(["b"]);
+  });
+  it("sums each one's duties and finds the next", async () => {
+    const { teamSummary, boardNames } = await import("../board");
+    const rows = [
+      { ...row("1", "2027-01-01T06:00:00Z", "2027-01-01T07:00:00Z"), performers: ["דנה"] },
+      { ...row("2", "2027-01-08T06:00:00Z", "2027-01-08T07:00:00Z"), performers: ["דנה"], reserves: ["יוסי"] },
+      { ...row("3", "2027-01-09T06:00:00Z", "2027-01-09T07:00:00Z"), performers: ["יוסי"] },
+    ];
+    const s = teamSummary(rows, ["דנה", "יוסי", "אלה"], new Date("2027-01-05T00:00:00Z"));
+    expect(s.map((l) => [l.name, l.duties, l.reserves, l.next?.slot_id ?? null])).toEqual([
+      ["דנה", 2, 0, "2"],
+      ["יוסי", 1, 1, "2"],
+      ["אלה", 0, 0, null],
+    ]);
+    expect(boardNames(rows)).toEqual(["דנה", "יוסי"]);
+  });
+});

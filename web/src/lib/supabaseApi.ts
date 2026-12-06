@@ -361,6 +361,20 @@ export class SupabaseApi implements Api {
     return row?.starts_at ?? null;
   }
 
+  async myTeam(): Promise<string[]> {
+    const { data, error } = await this.sb.from("board_teams").select("names").maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data?.names as string[] | undefined) ?? [];
+  }
+
+  async saveMyTeam(names: string[]): Promise<void> {
+    const { data } = await this.sb.auth.getUser();
+    const { error } = await this.sb
+      .from("board_teams")
+      .upsert({ user_id: data.user?.id, names, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    if (error) throw new Error(error.message);
+  }
+
   async board(fromIso: string, toIso: string): Promise<BoardRow[]> {
     return allPages<BoardRow>((from, to) =>
       this.sb
