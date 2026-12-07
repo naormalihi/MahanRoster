@@ -22,11 +22,6 @@ import {
   DialogTitle,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
   Typography,
 } from "@mui/material";
 import { useEffect, useState, type ReactNode } from "react";
@@ -332,6 +327,98 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 /** Points with one decimal, without a "-0.0". */
 const pts = (x: number | string) =>
   (Math.abs(Number(x)) < 0.05 ? 0 : Number(x)).toFixed(1);
+
+/**
+ * "העומס לפי אוכלוסייה" (3.5.11): a card per population instead of a table – the mean big, the range
+ * as a bar (the mean marked on it, one scale for both), and "בלי משימה" as a tag that opens them.
+ */
+function PopulationLoad({ rows, show }: { rows: UnitDashboard["by_population"]; show: (key: string, title: string) => void }) {
+  const t = useTheme();
+  const top = Math.max(1, ...rows.map((p) => p.max));
+  const pct = (v: number) => `${Math.max(0, Math.min(100, (v / top) * 100))}%`;
+  return (
+    <Stack spacing={1.25}>
+      {[...rows].sort((a, b) => (a.population === "mandatory" ? -1 : 0) - (b.population === "mandatory" ? -1 : 0)).map((p) => {
+        const name = POP[p.population] ?? p.population;
+        const color = p.population === "mandatory" ? t.palette.info.main : t.palette.warning.main;
+        return (
+          <Box
+            key={p.population}
+            {...clickable(() => show(`pop:${p.population}`, `${name} במחזור`))}
+            sx={{
+              p: 1.5,
+              borderRadius: 2.5,
+              bgcolor: alpha(color, 0.08),
+              border: 1,
+              borderColor: alpha(color, 0.25),
+              cursor: "pointer",
+              "&:hover": { borderColor: color },
+            }}
+          >
+            <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+              <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: color, flexShrink: 0 }} />
+              <Typography sx={{ fontWeight: 700 }}>{name}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {p.soldiers} עובדים
+              </Typography>
+              <Box sx={{ flex: 1 }} />
+              {p.without > 0 && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={`${p.without} בלי משימה`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    show(`pop0:${p.population}`, `${name} בלי משימה`);
+                  }}
+                />
+              )}
+            </Stack>
+            <Stack direction="row" sx={{ alignItems: "baseline", gap: 0.75, mt: 0.75 }}>
+              <Typography sx={{ fontSize: 28, fontWeight: 800, lineHeight: 1 }}>{pts(p.mean)}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                נק׳ בממוצע לעובד
+              </Typography>
+            </Stack>
+            <Box sx={{ position: "relative", height: 8, borderRadius: 4, bgcolor: "action.hover", mt: 1.25 }}>
+              <Box
+                sx={{
+                  position: "absolute",
+                  top: 0,
+                  bottom: 0,
+                  insetInlineStart: pct(p.min),
+                  width: `calc(${pct(p.max)} - ${pct(p.min)})`,
+                  minWidth: 4,
+                  borderRadius: 4,
+                  bgcolor: alpha(color, 0.45),
+                }}
+              />
+              <Box
+                sx={{
+                  position: "absolute",
+                  top: -3,
+                  bottom: -3,
+                  width: 3,
+                  borderRadius: 2,
+                  insetInlineStart: `calc(${pct(p.mean)} - 1.5px)`,
+                  bgcolor: color,
+                }}
+              />
+            </Box>
+            <Stack direction="row" sx={{ justifyContent: "space-between", mt: 0.5 }}>
+              <Typography variant="caption" color="text.secondary">
+                הנמוך {pts(p.min)}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                הגבוה {pts(p.max)}
+              </Typography>
+            </Stack>
+          </Box>
+        );
+      })}
+    </Stack>
+  );
+}
 
 export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
   const live = useLiveTick();
@@ -697,69 +784,10 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
               אין נתונים.
             </Typography>
           ) : (
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  {["", "עובדים", "ממוצע", "טווח", "בלי משימה"].map((h) => (
-                    <TableCell key={h}>{h}</TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {d.by_population.map((p) => (
-                  <TableRow
-                    key={p.population}
-                    hover
-                    sx={{ cursor: "pointer" }}
-                    {...clickable(() =>
-                      show(
-                        `pop:${p.population}`,
-                        `${POP[p.population] ?? p.population} במחזור`,
-                      ),
-                    )}
-                  >
-                    <TableCell sx={{ fontWeight: 600 }}>
-                      {POP[p.population] ?? p.population}
-                    </TableCell>
-                    <TableCell>{p.soldiers}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>
-                      {pts(p.mean)}
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      <span dir="ltr">
-                        {pts(p.min)}–{pts(p.max)}
-                      </span>
-                    </TableCell>
-                    <TableCell
-                      {...(p.without
-                        ? clickable(
-                            () =>
-                              show(
-                                `pop0:${p.population}`,
-                                `${POP[p.population] ?? p.population} בלי משימה`,
-                              ),
-                            true,
-                          )
-                        : {})}
-                      sx={
-                        p.without
-                          ? {
-                              textDecoration: "underline",
-                              textUnderlineOffset: 3,
-                            }
-                          : undefined
-                      }
-                    >
-                      {p.without}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <PopulationLoad rows={d.by_population} show={show} />
           )}
-          <Typography variant="caption" color="text.secondary">
-            ניקוד במשימות המחזור. פירוט ההוגנות בין מי שזכאים לאותן משימות –
-            במסך השיבוץ.
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            ניקוד במשימות המחזור. פירוט ההוגנות בין מי שזכאים לאותן משימות – במסך השיבוץ.
           </Typography>
         </Card>
 
