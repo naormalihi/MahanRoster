@@ -48,6 +48,11 @@ import { dayLabel, spanLabel, upcomingWeekend } from "../lib/dates";
 import { useLiveTick } from "../lib/live";
 
 const fmt = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
+/** "2027-01-01" → "1.1" */
+const dayMonth = (d: string) => {
+  const [, m, day] = d.slice(0, 10).split("-");
+  return `${Number(day)}.${Number(m)}`;
+};
 const POP: Record<string, string> = { mandatory: "חובה", career: "קבע" };
 
 type Tone = "info" | "secondary" | "success" | "error" | "warning";
@@ -435,14 +440,18 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
             {myGafs.join(" · ")}
           </Typography>
         )}
-        <Typography variant="body2" color="text.secondary">
-          {d.cycle
-            ? `המחזור בתוקף: ${d.cycle.name} (${fmt(d.cycle.start_date)}–${fmt(d.cycle.end_date)})`
-            : "עוד אין מחזור שפורסם"}
-          {d.planning
-            ? ` · בתכנון: ${d.planning.name} – ${stageLabel(d.planning.status as CycleStatus)}`
-            : ""}
-        </Typography>
+        {/* one short line (3.5.8): the name carries the year, the dates without it, the stage as a tag */}
+        <Stack direction="row" sx={{ alignItems: "center", gap: 1, flexWrap: "wrap", mt: 0.25 }}>
+          <Typography variant="body2" color="text.secondary">
+            {d.cycle ? `${d.cycle.name} · ${dayMonth(d.cycle.start_date)}–${dayMonth(d.cycle.end_date)}` : "עוד אין מחזור שפורסם"}
+          </Typography>
+          {d.cycle && <Chip size="small" color="success" variant="outlined" label="פורסם" sx={{ height: 22 }} />}
+        </Stack>
+        {d.planning && (
+          <Typography variant="body2" color="text.secondary">
+            הבא: {d.planning.name} · {stageLabel(d.planning.status as CycleStatus)}
+          </Typography>
+        )}
       </Box>
       <MyNextDuty />
       {!mine && <FrameRotaStatusLine />}

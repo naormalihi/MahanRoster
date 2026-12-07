@@ -2510,6 +2510,17 @@ def test_swaps_handover_and_mutual_without_approval(conn):
         assert conn.execute("select public.answer_swap(%s, false)", (req3,)).fetchone()[0]["status"] == "rejected"
         conn.execute("reset role")
         assert conn.execute("select soldier_id from assignments where id = %s and status = 'assigned'", (a_now,)).fetchone()[0] == a_sid
+        # 3.5.8: a declined one shows three days, then gives way; one that went through stays
+        seen = lambda: {r[0] for r in conn.execute("select id from public.my_swaps()").fetchall()}
+        conn.execute("set local role authenticated")
+        _claims(conn, users[a_sid], aal="aal1")
+        assert {req, req3} <= seen()
+        conn.execute("reset role")
+        conn.execute("update swap_requests set decided_at = now() - interval '4 days' where id in (%s, %s)", (req, req3))
+        conn.execute("set local role authenticated")
+        _claims(conn, users[a_sid], aal="aal1")
+        assert req in seen() and req3 not in seen()
+        conn.execute("reset role")
         raise psycopg.Rollback()
 
 

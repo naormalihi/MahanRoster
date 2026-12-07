@@ -7,7 +7,6 @@ import { FixRequestsDialog } from "../components/FixRequests";
 import type { StaffFixRequest } from "../lib/profile";
 import { MyNextDuty } from "../components/MyNextDuty";
 import { UnackedCard } from "../components/UnackedCard";
-import { SwapLogCard } from "../components/SwapDialog";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { EmptyState, greeting } from "../components/EmptyState";
@@ -456,7 +455,6 @@ export function HomePage() {
             </Paper>
           ))}
       </Box>
-      <SwapLogCard />
     </Stack>
   );
 }
