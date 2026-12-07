@@ -1988,7 +1988,7 @@ export class DemoApi implements Api {
     const inK = kc ? this.exemptionList.filter((e) => e.start_date <= kc.end_date && e.end_date >= kc.start_date) : [];
     return {
       active: n("active"), mandatory: n("mandatory"), career: n("career"), range_expired: n("range_expired"), range_soon: n("range_soon"), in_training: n("in_training"),
-      users: 40, users_7d: 22, users_30d: 31,
+      users: 40, users_7d: 22, users_30d: 31, users_online: 6,
       new_in_cycle: n("new_in_cycle"), to_career: n("to_career"),
       cycle: kc ? { id: kc.id, name: kc.name, start_date: kc.start_date, end_date: kc.end_date, published: kc.status === "published" || kc.status === "closed", status: kc.status } : undefined,
       // what אילוצים › פטורים shows for that cycle, by status
