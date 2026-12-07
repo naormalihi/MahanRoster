@@ -77,6 +77,7 @@ function prefetchScreens() {
 }
 
 // Excel parsing is heavy and only אחראי השיבוצים needs it (the cycle steps load lazily inside the workspace).
+const HealthPage = lazy(() => import("./pages/HealthPage"));
 const AdminPage = lazy(() =>
   import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })),
 );
@@ -156,6 +157,8 @@ function Gate() {
             {(isStaff(me) || isUnitCommander(me)) && (
               <Route path="/feedback" element={<FeedbackInbox />} />
             )}
+            {/* "מצב המערכת" (3.6.0): the coordinator, his deputy and the unit commander */}
+            {(isStaff(me) || isUnitCommander(me)) && <Route path="/health" element={lazyEl(<HealthPage />)} />}
             {reader && <Route path="/spec" element={lazyEl(<SpecPage />)} />}
             <Route path="/board" element={<BoardPage />} />
             <Route path="/scoring" element={lazyEl(<ScoringPage />)} />

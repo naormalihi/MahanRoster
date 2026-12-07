@@ -286,6 +286,10 @@ export interface Api {
   /** His own username. On the first sign-in no password is needed; later – the current one, once a week. */
   renameMe(username: string, password: string | null): Promise<void>;
   board(fromIso: string, toIso: string): Promise<BoardRow[]>;
+  /** "מצב המערכת" (3.6.0): the rows of the screen; the site's version to compare */
+  systemHealth(version: string): Promise<HealthRow[]>;
+  /** an error in the app: the screen, the role and the version – no name, nothing typed */
+  reportClientError(message: string, page: string, role: string, version: string): Promise<void>;
   /** "הצוות שלי" on the board (3.5.0): the names this user keeps, his own only */
   myTeam(): Promise<string[]>;
   saveMyTeam(names: string[]): Promise<void>;
@@ -763,6 +767,13 @@ export function passwordProblems(pw: string, username: string): string | null {
 }
 
 let instance: Api | null = null;
+
+export interface HealthRow {
+  key: string;
+  state: "ok" | "warn" | "bad" | "unknown";
+  value: string;
+  detail: string;
+}
 
 export async function getApi(): Promise<Api> {
   if (instance) return instance;

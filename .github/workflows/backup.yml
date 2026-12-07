@@ -69,3 +69,22 @@ jobs:
           path: mahanroster-${{ env.STAMP }}.dump.gpg
           retention-days: 30
           if-no-files-found: error
+      # "מצב המערכת" in the app (3.6.0): the backup says how it ended – the screen and its alert read it
+      - name: Report to the app
+        if: always()
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          OK: ${{ job.status == 'success' }}
+          REASON: ${{ inputs.reason || github.event_name }}
+        run: |
+          [ -n "$DATABASE_URL" ] || { echo "no database url – not reported"; exit 0; }
+          size=$(stat -c %s mahanroster-*.dump.gpg 2>/dev/null | head -1 || true)
+          if [ "$OK" = "true" ]; then
+            detail="גיבוי מוצפן נשמר ב-GitHub ל-30 יום ($REASON) · $(( ${size:-0} / 1024 )) ק״ב"
+          else
+            detail="הגיבוי נכשל ($REASON) – פרטים ב-GitHub Actions, backup, ריצה ${GITHUB_RUN_ID}"
+          fi
+          # through stdin: psql puts :'variables' into a script, not into -c
+          echo "insert into public.system_events (kind, ok, detail) values ('backup', :'ok'::boolean, :'detail');" \
+            | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -v ok="$OK" -v detail="$detail" \
+            || echo "::warning::could not report the backup to the app"
