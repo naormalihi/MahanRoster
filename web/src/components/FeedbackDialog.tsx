@@ -1,7 +1,7 @@
 import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
-import { APP_VERSION } from "../lib/changelog";
+import { APP_VERSION } from "../lib/version";
 import { useAuth } from "../lib/auth";
 import { deviceOf, draftProblem, KIND_LABEL, MAX_BODY, type FeedbackKind } from "../lib/feedback";
 

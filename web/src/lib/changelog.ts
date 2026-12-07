@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.5.5",
+    date: "2026-12-07",
+    items: [
+      "פתיחה מהירה יותר: כל מסך נטען בנפרד – הקוד שנטען בפתיחה ירד לפחות מחצי, ושאר המסכים נטענים ברקע",
+      "כניסה לאפליקציה בקריאה אחת לשרת במקום חמש ברצף, ובלי בדיקת אימות דו-שלבי מול השרת כשכבר אומת",
+      "הגופן נטען מהאפליקציה עצמה ולא מגוגל – בלי המתנה לפני שהמסך מוצג",
+      "אחראי השיבוצים: רשימת המחזורים נטענת יחד עם עדכון השלבים, לא אחריו",
+    ],
+  },
+  {
     version: "3.5.4",
     date: "2026-12-07",
     items: [
@@ -2149,6 +2159,4 @@ export const CHANGELOG: Release[] = [
   },
 ];
 
-export const APP_VERSION: string = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
-export const BUILD_SHA: string = typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev";
-export const BUILD_DATE: string = typeof __BUILD_DATE__ === "string" ? __BUILD_DATE__ : "";
+export { APP_VERSION, BUILD_DATE, BUILD_SHA } from "./version";

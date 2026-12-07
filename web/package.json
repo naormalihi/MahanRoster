@@ -1,7 +1,7 @@
 {
   "name": "mahanroster-web",
   "private": true,
-  "version": "3.5.4",
+  "version": "3.5.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,6 +15,7 @@
     "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@fontsource/assistant": "^5.3.1",
     "@hebcal/core": "^6.15.0",
     "@mui/icons-material": "^9.5.0",
     "@mui/material": "^9.5.0",
