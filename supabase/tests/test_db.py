@@ -4111,6 +4111,23 @@ def test_my_boot_answers_the_frame_in_one_call(conn):
             c.execute("select public.my_boot()")
 
 
+def test_board_team_in_view_as_is_the_viewed_ones(conn):
+    """3.5.9: "צפייה כעובד" shows the viewed employee's saved team, not the viewer's."""
+    uid, sid = _soldier_account(conn, "team.viewed")
+    with conn.transaction():
+        conn.execute("insert into board_teams (user_id, names) values (%s, '{אחד,שתיים}')", (uid,))
+        conn.execute("insert into board_teams (user_id, names) values (%s, '{שלי}') on conflict (user_id) do update set names = excluded.names", (COORD,))
+        with session_as(conn, COORD) as c:
+            assert c.execute("select public.my_board_team()").fetchone()[0] == ["שלי"]
+            c.execute("reset role")
+            c.execute("insert into view_as (user_id, soldier_id, expires_at) values (%s, %s, now() + interval '1 hour') "
+                      "on conflict (user_id) do update set soldier_id = excluded.soldier_id, expires_at = excluded.expires_at", (COORD, sid))
+            c.execute("set local role authenticated")
+            _claims(c, COORD)
+            assert c.execute("select public.my_board_team()").fetchone()[0] == ["אחד", "שתיים"]
+        raise psycopg.Rollback()
+
+
 def test_every_dashboard_number_opens_exactly_its_people(conn):
     k = _as_coord(conn, "select public.unit_kpis()")[0][0]
     d = _as_coord(conn, "select public.unit_dashboard()")[0][0]
