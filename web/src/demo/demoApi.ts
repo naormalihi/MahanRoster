@@ -387,7 +387,7 @@ export class DemoApi implements Api {
       { key: "storage", state: "ok", value: "לא בשימוש", detail: "המערכת לא שומרת קבצים. המגבלה: 1 ג״ב." },
       { key: "users", state: "ok", value: "164 מתוך 50,000", detail: "משתמשים שנכנסו ב-30 הימים האחרונים." },
       { key: "pause", state: "ok", value: "פעיל", detail: "שירות חינמי מושהה אחרי שבוע בלי שימוש. keep-alive פונה כל 3 ימים." },
-      { key: "egress", state: "unknown", value: "לא נמדד מכאן", detail: "תעבורה יוצאת – 5 ג״ב בחודש. רואים אותה רק בלוח של Supabase: Settings › Usage." },
+      { key: "egress", state: "unknown", value: "לא נמדד מכאן", detail: "תעבורה יוצאת – 5 ג״ב בחודש. רואים אותה רק בדף השימוש של Supabase – בקישור." },
     ] as HealthRow[];
   }
 

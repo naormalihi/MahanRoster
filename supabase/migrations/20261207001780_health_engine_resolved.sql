@@ -29,5 +29,7 @@ begin
      or position('נפתרה בהרצה מוצלחת' in d) = 0 then
     raise exception 'health_rows: a replacement did not apply';
   end if;
+  -- egress: the link below the row goes to the usage page
+  d := replace(d, $s$רואים אותה רק בלוח של Supabase: Settings › Usage.$s$, $s$רואים אותה רק בדף השימוש של Supabase – בקישור.$s$);
   execute d;
 end $mig$;
