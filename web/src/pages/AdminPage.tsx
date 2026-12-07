@@ -41,7 +41,7 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { NamedRef, RankItem } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -1072,7 +1072,15 @@ function MultiplierDialog(props: {
 }
 
 /** One cell of the holiday table: its own multiplier, edited in place. */
-function HolidayCell(props: { h: HolidayKey; k: HolidayKind; row: ScoreMultiplier | undefined; other: { value: number; name: string } | null; onChanged: () => void }) {
+function HolidayCell(props: {
+  h: HolidayKey;
+  k: HolidayKind;
+  row: ScoreMultiplier | undefined;
+  other: { value: number; name: string } | null;
+  onChanged: () => void;
+  /** the phone table (3.5.6): a narrow box, the general multiplier that wins as a dot with a tooltip */
+  compact?: boolean;
+}) {
   const { api } = useAuth();
   const own = props.row?.is_active ? props.row.value : null;
   const [text, setText] = useState(own === null ? "" : String(own));
@@ -1109,6 +1117,53 @@ function HolidayCell(props: { h: HolidayKey; k: HolidayKind; row: ScoreMultiplie
   }
 
   const effective = Math.max(own ?? 1, props.other?.value ?? 1);
+  const wins = !!props.other && props.other.value > (own ?? 1);
+  if (props.compact)
+    return (
+      <Box sx={{ position: "relative" }}>
+        <TextField
+          size="small"
+          type="number"
+          value={text}
+          placeholder="0"
+          disabled={busy}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          error={!!error}
+          slotProps={{
+            input: { startAdornment: text.trim() ? <Box component="span" sx={{ color: "text.secondary", ml: -0.25 }}>+</Box> : undefined, sx: { px: 0.75, justifyContent: "center" } },
+            htmlInput: {
+              step: 0.05,
+              min: 1,
+              max: 10,
+              "aria-label": `${HOLIDAY_NAME[props.h]} – ${HOLIDAY_KIND_NAME[props.k]}`,
+              style: { padding: "6px 0", textAlign: "center", MozAppearance: "textfield" },
+            },
+          }}
+          sx={{ width: "100%", "& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button": { WebkitAppearance: "none", m: 0 } }}
+        />
+        {(wins || error) && (
+          <Tooltip enterTouchDelay={0} leaveTouchDelay={4000} title={error ?? `חל +${effective} · ${props.other!.name}`}>
+            <Box
+              component="span"
+              aria-label={error ?? `חל +${effective} · ${props.other!.name}`}
+              sx={{
+                position: "absolute",
+                top: -3,
+                left: -3,
+                width: 10,
+                height: 10,
+                borderRadius: "50%",
+                bgcolor: error ? "error.main" : "info.main",
+                border: 2,
+                borderColor: "background.paper",
+              }}
+            />
+          </Tooltip>
+        )}
+      </Box>
+    );
   return (
     <Box>
       <TextField
@@ -1166,28 +1221,44 @@ function HolidayMatrix({ list, calendar, onChanged }: { list: ScoreMultiplier[];
     <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
       <Stack spacing={1.5}>
         <Typography variant="h3">תוספת לכל יום חג</Typography>
-        <Typography variant="body2" color="text.secondary">
-          כתוב בתא כמה נקודות מתווספות למשימה באותו יום (ריק = בלי תוספת). התוספת מתווספת למשקל ולא מכפילה אותו: מטבח (4) בערב ראש השנה (6) = 10.
-          ביום שהוא גם סוף שבוע וגם חג מתווסף רק הגבוה מביניהם: מטבח בחול המועד שחל ביום שישי = 4 + 3 = 7. משימה של כמה ימים מקבלת את התוספת הגבוהה פעם אחת.
-        </Typography>
         {narrow ? (
-          <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
-            {HOLIDAYS.map((h) => (
-              <Box key={h.key} sx={{ py: 1.25 }}>
-                <Typography sx={{ fontWeight: 700, mb: 0.75 }}>{h.name}</Typography>
-                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1.25 }}>
-                  {HOLIDAY_KINDS.filter((k) => h.kinds.includes(k.key)).map((k) => (
-                    <Box key={k.key} sx={{ minWidth: 0 }}>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.25 }}>
-                        {k.name}
-                      </Typography>
-                      <HolidayCell h={h.key} k={k.key} row={cellRow(h.key, k.key)} other={otherFor(h.key, k.key)} onChanged={onChanged} />
-                    </Box>
-                  ))}
-                </Box>
-              </Box>
+          <Typography variant="body2" color="text.secondary">
+            נקודות שמתווספות למשקל המשימה באותו יום (ריק = בלי תוספת). דוגמה: מטבח (4) בערב ראש השנה = 10.
+          </Typography>
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            כתוב בתא כמה נקודות מתווספות למשימה באותו יום (ריק = בלי תוספת). התוספת מתווספת למשקל ולא מכפילה אותו: מטבח (4) בערב ראש השנה (6) = 10.
+            ביום שהוא גם סוף שבוע וגם חג מתווסף רק הגבוה מביניהם: מטבח בחול המועד שחל ביום שישי = 4 + 3 = 7. משימה של כמה ימים מקבלת את התוספת הגבוהה פעם אחת.
+          </Typography>
+        )}
+        {narrow ? (
+          // the phone (3.5.6): one compact table – a header once, a row per holiday, three narrow boxes
+          <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) repeat(3, 64px)", columnGap: 1, rowGap: 1, alignItems: "center" }}>
+            <Box />
+            {HOLIDAY_KINDS.map((k) => (
+              <Typography key={k.key} variant="caption" color="text.secondary" sx={{ textAlign: "center", lineHeight: 1.2 }}>
+                {k.name}
+              </Typography>
             ))}
-          </Stack>
+            <Box sx={{ gridColumn: "1 / -1", borderTop: 1, borderColor: "divider" }} />
+            {HOLIDAYS.map((h) => (
+              <Fragment key={h.key}>
+                <Typography sx={{ fontWeight: 700, fontSize: 14, minWidth: 0 }}>{h.name}</Typography>
+                {HOLIDAY_KINDS.map((k) =>
+                  h.kinds.includes(k.key) ? (
+                    <HolidayCell key={k.key} compact h={h.key} k={k.key} row={cellRow(h.key, k.key)} other={otherFor(h.key, k.key)} onChanged={onChanged} />
+                  ) : (
+                    <Typography key={k.key} color="text.disabled" sx={{ textAlign: "center" }}>
+                      —
+                    </Typography>
+                  ),
+                )}
+              </Fragment>
+            ))}
+            <Typography variant="caption" color="text.secondary" sx={{ gridColumn: "1 / -1", mt: 0.5 }}>
+              נקודה כחולה – מקדם כללי גבוה יותר חל באותו יום (לחיצה מציגה אותו).
+            </Typography>
+          </Box>
         ) : (
         <Box sx={{ overflowX: "auto" }}>
           <Table size="small">
