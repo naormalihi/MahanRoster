@@ -8,6 +8,7 @@ import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import {
   Alert,
   AppBar,
+  Badge,
   Box,
   Button,
   Chip,
@@ -42,6 +43,7 @@ import { useCycle } from "../lib/cycleContext";
 import { useReturnCounter } from "../lib/refreshOnReturn";
 import { stageLabel } from "../lib/cycles";
 import { APP_VERSION, BUILD_DATE, BUILD_SHA } from "../lib/version";
+import { setErrorRole } from "../lib/errors";
 import type { Release } from "../lib/changelog";
 import { Mascot } from "./Mascot";
 import { OwlTour } from "./OwlTour";
@@ -73,6 +75,8 @@ const STAFF_LINKS = [
   // right after the board – the same place as in the employee's menu
   { to: "/naat", label: "נעתים", match: (p: string) => p === "/naat" },
   { to: "/admin", label: "הגדרות", match: (p: string) => p === "/admin" },
+  // what runs unseen and the free plan's limits (3.6.0) – a red dot when something needs a look
+  { to: "/health", label: "מצב המערכת", match: (p: string) => p === "/health" },
 ];
 
 /** A soldier with his own account: his duties and the published board. */
@@ -332,6 +336,19 @@ export function Layout({ children }: { children: ReactNode }) {
     window.addEventListener(TOUR_EVENT, start);
     return () => window.removeEventListener(TOUR_EVENT, start);
   }, []);
+  // "מצב המערכת" (3.6.0): a red dot on the menu when something needs a look; errors carry the role
+  const [healthBad, setHealthBad] = useState(0);
+  useEffect(() => {
+    setErrorRole(me ? me.roles.map((r) => ROLE_LABEL[r] ?? r).join(", ") : "");
+  }, [me]);
+  useEffect(() => {
+    if (!(staff || isUnitCommander(me)) || !api) return;
+    api.systemHealth(APP_VERSION).then((r) => setHealthBad(r.filter((x) => x.state === "bad").length), () => undefined);
+  }, [api, staff, me, pathname]);
+  const dot = (to: string) =>
+    to === "/health" && healthBad > 0 ? (
+      <Box component="span" aria-label={`${healthBad} דורשים בדיקה`} sx={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", bgcolor: "error.main", ms: 0.75, verticalAlign: "middle" }} />
+    ) : null;
   const [contacts, setContacts] = useState(false);
   const [feedback, setFeedback] = useState(false);
   // אחראי השיבוצים, מ"מ and the unit commander: how many new messages wait in "הצעות ומשוב"
@@ -360,10 +377,10 @@ export function Layout({ children }: { children: ReactNode }) {
     ? STAFF_LINKS
     : isFrameCommander(me)
       ? // his home is "נתוני המסגרת" – his frameworks' numbers, not the unit's
-        STAFF_LINKS.filter((l) => l.to !== "/admin" && l.to !== "/dashboard").map((l) => (l.to === "/" ? { ...l, label: "נתוני המסגרת" } : l))
+        STAFF_LINKS.filter((l) => l.to !== "/admin" && l.to !== "/health" && l.to !== "/dashboard").map((l) => (l.to === "/" ? { ...l, label: "נתוני המסגרת" } : l))
       : reader
       ? // the unit commander's home is "נתוני היחידה": it stays first, by that name
-        STAFF_LINKS.filter((l) => l.to !== "/admin" && !(isUnitCommander(me) && l.to === "/dashboard")).map((l) =>
+        STAFF_LINKS.filter((l) => l.to !== "/admin" && (l.to !== "/health" || isUnitCommander(me)) && !(isUnitCommander(me) && l.to === "/dashboard")).map((l) =>
           isUnitCommander(me) && l.to === "/" ? { ...l, label: "נתוני היחידה" } : l,
         )
       : isSoldier(me)
@@ -376,7 +393,9 @@ export function Layout({ children }: { children: ReactNode }) {
         <Toolbar sx={{ gap: 1 }}>
           {compact && links.length > 0 && (
             <IconButton color="inherit" edge="start" aria-label="תפריט" onClick={() => setOpen(true)}>
-              <MenuIcon />
+              <Badge color="error" variant="dot" invisible={!healthBad}>
+                <MenuIcon />
+              </Badge>
             </IconButton>
           )}
           <Box component="img" src="/brand/owl/head-96.png" alt="" sx={{ height: 36, width: 36, ml: 1 }} />
@@ -400,6 +419,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 sx={{ "&.active": { bgcolor: "rgba(255,255,255,.15)" } }}
               >
                 {l.label}
+                {dot(l.to)}
               </Button>
             ))}
           {!compact && mine && <MyMenu pathname={pathname} />}
@@ -465,7 +485,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <List>
             {links.map((l) => (
               <ListItemButton key={l.to} component={NavLink} to={l.to} end selected={l.match(pathname)} onClick={() => setOpen(false)}>
-                <ListItemText primary={l.label} />
+                <ListItemText primary={<>{l.label}{dot(l.to)}</>} />
               </ListItemButton>
             ))}
           </List>

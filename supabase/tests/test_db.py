@@ -3838,8 +3838,11 @@ def test_exemption_type_set_aside_keeps_old_rows_but_not_new_ones(conn):
 
 
 def test_view_as_an_employee_reads_his_screens_and_blocks_actions(conn):
+    # one with someone else active in his frame (ids are random: the last one could be alone – flaky)
     emp, g1 = conn.execute("select s.id, s.gaf_id from soldiers s where s.gaf_id is not null and s.is_active "
-                           "and not exists (select 1 from app_users u where u.soldier_id = s.id) order by s.id desc limit 1").fetchone()
+                           "and not exists (select 1 from app_users u where u.soldier_id = s.id) "
+                           "and exists (select 1 from soldiers t where t.gaf_id = s.gaf_id and t.is_active and t.id <> s.id) "
+                           "order by s.id desc limit 1").fetchone()
     mine = conn.execute("select id from soldiers where gaf_id = %s and is_active and id <> %s order by id limit 1", (g1, emp)).fetchone()[0]
     other = conn.execute("select id from soldiers where gaf_id <> %s and is_active order by id limit 1", (g1,)).fetchone()[0]
     cmd = _as_coord(conn, "select public.create_user(%s, %s, 'gaf_commander', %s)", "cmd.viewas", "temp-pass-123", emp)[0][0]
@@ -4830,4 +4833,45 @@ def test_board_team_is_each_users_own(conn):
         _claims(conn, COORD)
         assert conn.execute("select names from board_teams").fetchall() == [(["דנה", "יוסי"],)]
         conn.execute("reset role")
+        raise psycopg.Rollback()
+
+
+def test_system_health_and_its_alert(conn):
+    """3.6.0: "מצב המערכת" – the rows, errors reported by anyone, the coordinator, his deputy and the
+    unit commander only to read, and a red row notifies the coordinators once a day."""
+    COMMANDER = _as_coord(conn, "select public.create_user('health.unitcmd', 'temp-pass-123', 'unit_commander', null)")[0][0]
+    with conn.transaction():
+        # an error from the app, even before signing in; nothing typed, no name
+        conn.execute("set local role anon")
+        conn.execute("select public.report_client_error('TypeError: x is undefined', '/board', 'עובד', '3.6.0')")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("select count(*) from client_errors")
+        conn.execute("reset role")
+        # staff only
+        conn.execute("set local role authenticated")
+        _claims(conn, VIEWER)
+        with pytest.raises(psycopg.Error), conn.transaction():
+            conn.execute("select public.system_health('3.6.0')")
+        _claims(conn, COMMANDER)                                          # the unit commander too
+        assert len(conn.execute("select public.system_health('0.0.1')").fetchone()[0]) >= 11
+        _claims(conn, COORD)
+        rows = {r["key"]: r for r in conn.execute("select public.system_health('0.0.1')").fetchone()[0]}
+        conn.execute("reset role")
+        assert set(rows) >= {"backup", "clock", "push", "engine", "errors", "version", "db_size", "storage", "users", "pause", "egress"}
+        assert rows["errors"]["state"] == "bad" and "x is undefined" in rows["errors"]["detail"] and "/board" in rows["errors"]["detail"]
+        assert rows["version"]["state"] == "bad"                          # the site 0.0.1, the database not
+        assert rows["db_size"]["state"] in ("ok", "warn") and "מתוך 500" in rows["db_size"]["value"]
+        # a failed backup: red, and the coordinators hear of it – once a day
+        conn.execute("insert into system_events (kind, ok, detail) values ('backup', false, 'נכשל בבדיקה')")
+        assert conn.execute("select state from app.health_rows(null) where key = 'backup'").fetchone()[0] == "bad"
+        conn.execute("delete from notifications where type = 'system_health'")
+        first = conn.execute("select app.health_alert()").fetchone()[0]
+        assert first >= 1
+        assert conn.execute("select count(*) from notifications where type = 'system_health' and payload ->> 'key' = 'backup'").fetchone()[0] >= 1
+        assert conn.execute("select app.health_alert()").fetchone()[0] == 0   # not again today
+        # one the coordinator stopped is not a failed run
+        cyc = conn.cycle_id
+        conn.execute("insert into schedule_jobs (cycle_id, status, error, created_at) values (%s, 'failed', 'בוטל על ידי נע\"ת', now())", (cyc,))
+        assert conn.execute("select state from app.health_rows(null) where key = 'engine'").fetchone()[0] in ("ok",) or \
+            "בוטל" not in conn.execute("select detail from app.health_rows(null) where key = 'engine'").fetchone()[0]
         raise psycopg.Rollback()

@@ -44,6 +44,7 @@ alter table auth.users
   add column if not exists raw_user_meta_data jsonb,
   add column if not exists created_at timestamptz,
   add column if not exists updated_at timestamptz,
+  add column if not exists last_sign_in_at timestamptz,
   add column if not exists confirmation_token text,
   add column if not exists recovery_token text,
   add column if not exists email_change_token_new text,
