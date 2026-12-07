@@ -1,5 +1,6 @@
 import { Alert, Box, CircularProgress } from "@mui/material";
-import { lazy, Suspense, useEffect, type ReactElement } from "react";
+import { Suspense, useEffect, type ReactElement } from "react";
+import { lazyPage as lazy } from "./lib/lazyPage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import {
