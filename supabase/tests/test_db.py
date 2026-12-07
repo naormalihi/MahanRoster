@@ -3838,8 +3838,11 @@ def test_exemption_type_set_aside_keeps_old_rows_but_not_new_ones(conn):
 
 
 def test_view_as_an_employee_reads_his_screens_and_blocks_actions(conn):
+    # one with someone else active in his frame (ids are random: the last one could be alone – flaky)
     emp, g1 = conn.execute("select s.id, s.gaf_id from soldiers s where s.gaf_id is not null and s.is_active "
-                           "and not exists (select 1 from app_users u where u.soldier_id = s.id) order by s.id desc limit 1").fetchone()
+                           "and not exists (select 1 from app_users u where u.soldier_id = s.id) "
+                           "and exists (select 1 from soldiers t where t.gaf_id = s.gaf_id and t.is_active and t.id <> s.id) "
+                           "order by s.id desc limit 1").fetchone()
     mine = conn.execute("select id from soldiers where gaf_id = %s and is_active and id <> %s order by id limit 1", (g1, emp)).fetchone()[0]
     other = conn.execute("select id from soldiers where gaf_id <> %s and is_active order by id limit 1", (g1,)).fetchone()[0]
     cmd = _as_coord(conn, "select public.create_user(%s, %s, 'gaf_commander', %s)", "cmd.viewas", "temp-pass-123", emp)[0][0]
