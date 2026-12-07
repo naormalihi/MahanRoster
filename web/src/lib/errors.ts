@@ -49,3 +49,6 @@ export function installErrorReporting(): void {
   window.addEventListener("error", (ev) => reportError(ev.error ?? ev.message));
   window.addEventListener("unhandledrejection", (ev) => reportError(ev.reason));
 }
+
+/** "מצב המערכת" changed (after "סימנתי כנקרא", 3.6.3) – the menu's dot looks again */
+export const HEALTH_CHANGED = "mahan:health-changed";

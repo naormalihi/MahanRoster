@@ -4861,6 +4861,19 @@ def test_system_health_and_its_alert(conn):
         # one error: yellow (3.6.2); red from three
         assert rows["errors"]["state"] == "warn" and "x is undefined" in rows["errors"]["detail"] and "/board" in rows["errors"]["detail"]
         assert rows["version"]["state"] == "bad"                          # the site 0.0.1, the database not
+        # 3.6.3: "סימנתי כנקרא" – by the screen's people only; then green until a new error
+        conn.execute("set local role authenticated")
+        _claims(conn, VIEWER)
+        with pytest.raises(psycopg.Error), conn.transaction():
+            conn.execute("select public.mark_client_errors_seen()")
+        _claims(conn, COORD)
+        assert conn.execute("select public.mark_client_errors_seen()").fetchone()[0] >= 1
+        conn.execute("reset role")
+        st, det = conn.execute("select state, detail from app.health_rows(null) where key = 'errors'").fetchone()
+        assert st == "ok" and "סומנו כנקראו" in det
+        conn.execute("select public.report_client_error('TypeError: y', '/my', 'עובד', '3.6.3')")
+        st, det = conn.execute("select state, detail from app.health_rows(null) where key = 'errors'").fetchone()
+        assert st == "warn" and "TypeError: y" in det and "x is undefined" not in det
         assert rows["db_size"]["state"] in ("ok", "warn") and "מתוך 500" in rows["db_size"]["value"]
         # a failed backup: red, and the coordinators hear of it – once a day
         conn.execute("insert into system_events (kind, ok, detail) values ('backup', false, 'נכשל בבדיקה')")

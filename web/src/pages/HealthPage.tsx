@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Box, Button, Collapse, Link, Paper, Stack, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
 import { useAuth } from "../lib/auth";
 import type { HealthRow } from "../lib/api";
 import { APP_VERSION } from "../lib/version";
+import { HEALTH_CHANGED } from "../lib/errors";
 
 /** "מצב המערכת" (3.6.0): what runs unseen, and how near the free plan's limits are. */
 const LABEL: Record<string, string> = {
@@ -26,8 +28,9 @@ const RUNS = ["backup", "clock", "push", "engine", "errors", "version"];
 const LIMITS = ["db_size", "storage", "users", "pause", "egress"];
 const DOT: Record<HealthRow["state"], string> = { ok: "success.main", warn: "warning.main", bad: "error.main", unknown: "grey.500" };
 
-function Row({ r, first }: { r: HealthRow; first: boolean }) {
+function Row({ r, first, onSeen }: { r: HealthRow; first: boolean; onSeen?: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   return (
     <Box sx={{ borderTop: first ? 0 : 1, borderColor: "divider" }}>
       <Box
@@ -56,6 +59,22 @@ function Row({ r, first }: { r: HealthRow; first: boolean }) {
               {line}
             </Typography>
           ))}
+          {/* errors: "סימנתי כנקרא" – they leave the count and the alert until a new one (3.6.3) */}
+          {r.key === "errors" && r.state !== "ok" && onSeen && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<DoneAllIcon />}
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                onSeen().finally(() => setBusy(false));
+              }}
+              sx={{ mt: 1 }}
+            >
+              סימנתי כנקרא
+            </Button>
+          )}
           {/* egress has no API: the organization's usage page (3.6.1) */}
           {r.key === "egress" && (
             <Link href={USAGE_URL} target="_blank" rel="noopener" variant="body2" sx={{ display: "inline-block", mt: 0.5 }}>
@@ -68,13 +87,13 @@ function Row({ r, first }: { r: HealthRow; first: boolean }) {
   );
 }
 
-function Section({ title, rows }: { title: string; rows: HealthRow[] }) {
+function Section({ title, rows, onSeen }: { title: string; rows: HealthRow[]; onSeen?: () => Promise<void> }) {
   if (!rows.length) return null;
   return (
     <Paper variant="outlined" sx={{ px: 1.75, py: 0.5 }}>
       <Typography sx={{ fontWeight: 700, fontSize: 15, pt: 1 }}>{title}</Typography>
       {rows.map((r, i) => (
-        <Row key={r.key} r={r} first={i === 0} />
+        <Row key={r.key} r={r} first={i === 0} onSeen={onSeen} />
       ))}
     </Paper>
   );
@@ -96,6 +115,14 @@ export default function HealthPage() {
     );
   }, [api]);
   useEffect(load, [load]);
+  const seen = () =>
+    api!.markClientErrorsSeen().then(
+      () => {
+        load();
+        window.dispatchEvent(new Event(HEALTH_CHANGED)); // the dot on the menu
+      },
+      (e) => setError((e as Error).message),
+    );
   const pick = (keys: string[]) => keys.map((k) => rows?.find((r) => r.key === k)).filter((r): r is HealthRow => !!r);
   const bad = (rows ?? []).filter((r) => r.state === "bad").length;
   const warn = (rows ?? []).filter((r) => r.state === "warn").length;
@@ -124,7 +151,7 @@ export default function HealthPage() {
               : "הכול תקין"}
         </Alert>
       )}
-      <Section title="מה רץ ברקע" rows={pick(RUNS)} />
+      <Section title="מה רץ ברקע" rows={pick(RUNS)} onSeen={seen} />
       <Section title="מגבלות השירות החינמי" rows={pick(LIMITS)} />
       <Typography variant="caption" color="text.secondary">
         כשמשהו הופך לאדום – התראה לאחראי השיבוצים, פעם ביום לכל סוג.

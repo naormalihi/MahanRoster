@@ -290,6 +290,8 @@ export interface Api {
   systemHealth(version: string): Promise<HealthRow[]>;
   /** an error in the app: the screen, the role and the version – no name, nothing typed */
   reportClientError(message: string, page: string, role: string, version: string): Promise<void>;
+  /** "סימנתי כנקרא" (3.6.3): the errors so far leave the count and the alert; returns how many */
+  markClientErrorsSeen(): Promise<number>;
   /** "הצוות שלי" on the board (3.5.0): the names this user keeps, his own only */
   myTeam(): Promise<string[]>;
   saveMyTeam(names: string[]): Promise<void>;

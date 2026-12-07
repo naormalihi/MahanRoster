@@ -375,13 +375,22 @@ export class DemoApi implements Api {
     return this.boardRows.filter((r) => r.starts_at >= fromIso).map((r) => r.starts_at).sort()[0] ?? null;
   }
 
+  private errorsSeen = false;
+  async markClientErrorsSeen() {
+    this.errorsSeen = true;
+    return 12;
+  }
+
   async systemHealth(version: string) {
+    const errors = this.errorsSeen
+      ? { key: "errors", state: "ok", value: "אין", detail: "אין שגיאות חדשות. 12 מהשבוע סומנו כנקראו." }
+      : null;
     return [
       { key: "backup", state: "ok", value: "הצליח היום 03:12", detail: "גיבוי מוצפן נשמר ב-GitHub ל-30 יום (schedule) · 412 ק״ב" },
       { key: "clock", state: "ok", value: "רץ לפני 6 דק׳", detail: "השעון מריץ תזכורות, התראות ובדיקות כל 15 דקות." },
       { key: "push", state: "bad", value: "7 לא נשלחו מעל שעתיים", detail: "7 התראות מחכות מאז 07.12 12:40 – הן בפעמון, רק לא בטלפון." },
       { key: "engine", state: "ok", value: "הרצה אחרונה 06.12 21:05", detail: "אין הרצות שנכשלו ב-7 הימים האחרונים, ואין בקשות שתקועות בתור." },
-      { key: "errors", state: "bad", value: "12 השבוע · 2 סוגים", detail: "9 פעמים · /my · עובד · 3.6.0\nTypeError: Failed to fetch\n3 פעמים · /board · אחראי שיבוצים · 3.6.0\nTypeError: Cannot read properties of undefined (reading 'name')" },
+      errors ?? { key: "errors", state: "bad", value: "12 השבוע · 2 סוגים", detail: "9 פעמים · /my · עובד · 3.6.0\nTypeError: Failed to fetch\n3 פעמים · /board · אחראי שיבוצים · 3.6.0\nTypeError: Cannot read properties of undefined (reading 'name')" },
       { key: "version", state: "ok", value: `האתר והמסד – ${version}`, detail: "האתר ובסיס הנתונים באותה גרסה." },
       { key: "db_size", state: "ok", value: "31 מ״ב מתוך 500 · 6%", detail: "גדל 1.8 מ״ב בחודש – בקצב הזה מלא בעוד כ-260 חודשים. מעל 500 מ״ב השירות החינמי עלול לעבור לקריאה בלבד. הטבלאות הגדולות:\n6.3 מ״ב – audit_log\n1.9 מ״ב – cycle_soldier_snapshot" },
       { key: "storage", state: "ok", value: "לא בשימוש", detail: "המערכת לא שומרת קבצים. המגבלה: 1 ג״ב." },
