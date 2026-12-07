@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.6.1",
+    date: "2026-12-07",
+    items: ["מצב המערכת: הרצה שנכשלה ואחריה הרצה מוצלחת של אותו מחזור – נפתרה, לא אדום"],
+  },
+  {
     version: "3.6.0",
     date: "2026-12-07",
     items: [
