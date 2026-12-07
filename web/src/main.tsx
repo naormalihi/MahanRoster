@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { AppTheme } from "./theme";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { installErrorReporting } from "./lib/errors";
 // the font comes with the app (3.5.5): no blocking trip to Google before the first paint, and kept
 // by the service worker like the rest of the files; the browser fetches only the Hebrew/Latin parts in use
 import "@fontsource/assistant/400.css";
@@ -20,10 +22,15 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => undefined));
 }
 
+// errors in the app reach "מצב המערכת" (3.6.0)
+installErrorReporting();
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppTheme>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </AppTheme>
   </StrictMode>,
 );

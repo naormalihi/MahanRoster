@@ -23,7 +23,7 @@ import type { MyDuty, UnackedDuty } from "../lib/me";
 import type { MySwap, SwapLogRow, SwapOptions } from "../lib/swaps";
 import type { NaatBoard, NaatInput, NaatRow } from "../lib/naat";
 import { addMonths, monthStart, rotaDays, rotaGaf, type FrameRota, type FrameRotaInput, type FrameRotaMonth, type MyFrameRota } from "../lib/frameRota";
-import type { AnnualLast, AnnualRepeat, Api, ApplyResult, BoardRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson, SpecDocument } from "../lib/api";
+import type { AnnualLast, AnnualRepeat, Api, ApplyResult, BoardRow, HealthRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson, SpecDocument } from "../lib/api";
 import { DAY_TYPE_LABEL, HOLIDAY_KIND_NAME, HOLIDAY_NAME, israeliHolidays, type HolidayKey, type HolidayKind, type CalendarDay, type DayTypeRef, type Population, type ScoreMultiplier, type ScoreMultiplierInput, type ScoringSettings, type TaskType, type TaskTypeInput } from "../lib/catalog";
 import {
   absenceSpan,
@@ -374,6 +374,24 @@ export class DemoApi implements Api {
   async nextPublished(fromIso: string) {
     return this.boardRows.filter((r) => r.starts_at >= fromIso).map((r) => r.starts_at).sort()[0] ?? null;
   }
+
+  async systemHealth(version: string) {
+    return [
+      { key: "backup", state: "ok", value: "הצליח היום 03:12", detail: "גיבוי מוצפן נשמר ב-GitHub ל-30 יום (schedule) · 412 ק״ב" },
+      { key: "clock", state: "ok", value: "רץ לפני 6 דק׳", detail: "השעון מריץ תזכורות, התראות ובדיקות כל 15 דקות." },
+      { key: "push", state: "bad", value: "7 לא נשלחו מעל שעתיים", detail: "7 התראות מחכות מאז 07.12 12:40 – הן בפעמון, רק לא בטלפון." },
+      { key: "engine", state: "ok", value: "הרצה אחרונה 06.12 21:05", detail: "אין הרצות שנכשלו ב-7 הימים האחרונים, ואין בקשות שתקועות בתור." },
+      { key: "errors", state: "bad", value: "12 השבוע · 2 סוגים", detail: "9 פעמים · /my · עובד · 3.6.0\nTypeError: Failed to fetch\n3 פעמים · /board · אחראי שיבוצים · 3.6.0\nTypeError: Cannot read properties of undefined (reading 'name')" },
+      { key: "version", state: "ok", value: `האתר והמסד – ${version}`, detail: "האתר ובסיס הנתונים באותה גרסה." },
+      { key: "db_size", state: "ok", value: "31 מ״ב מתוך 500 · 6%", detail: "גדל 1.8 מ״ב בחודש – בקצב הזה מלא בעוד כ-260 חודשים. מעל 500 מ״ב השירות החינמי עלול לעבור לקריאה בלבד. הטבלאות הגדולות:\n6.3 מ״ב – audit_log\n1.9 מ״ב – cycle_soldier_snapshot" },
+      { key: "storage", state: "ok", value: "לא בשימוש", detail: "המערכת לא שומרת קבצים. המגבלה: 1 ג״ב." },
+      { key: "users", state: "ok", value: "164 מתוך 50,000", detail: "משתמשים שנכנסו ב-30 הימים האחרונים." },
+      { key: "pause", state: "ok", value: "פעיל", detail: "שירות חינמי מושהה אחרי שבוע בלי שימוש. keep-alive פונה כל 3 ימים." },
+      { key: "egress", state: "unknown", value: "לא נמדד מכאן", detail: "תעבורה יוצאת – 5 ג״ב בחודש. רואים אותה רק בלוח של Supabase: Settings › Usage." },
+    ] as HealthRow[];
+  }
+
+  async reportClientError() {}
 
   private team: string[] = [];
   async myTeam() {

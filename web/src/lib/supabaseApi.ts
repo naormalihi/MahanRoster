@@ -46,6 +46,7 @@ import type {
   ScoreCorrection,
   SlotPeople,
   SpecDocument,
+  HealthRow,
 } from "./api";
 import { usernameToEmail } from "./api";
 import {
@@ -344,6 +345,14 @@ export class SupabaseApi implements Api {
         .maybeSingle(),
     ) as { starts_at: string } | null;
     return row?.starts_at ?? null;
+  }
+
+  async systemHealth(version: string) {
+    return (check(await this.sb.rpc("system_health", { p_version: version })) ?? []) as HealthRow[];
+  }
+
+  async reportClientError(message: string, page: string, role: string, version: string) {
+    await this.sb.rpc("report_client_error", { p_message: message, p_page: page, p_role: role, p_version: version });
   }
 
   async myTeam(): Promise<string[]> {

@@ -77,6 +77,7 @@ function prefetchScreens() {
 }
 
 // Excel parsing is heavy and only אחראי השיבוצים needs it (the cycle steps load lazily inside the workspace).
+const HealthPage = lazy(() => import("./pages/HealthPage"));
 const AdminPage = lazy(() =>
   import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })),
 );
@@ -220,6 +221,7 @@ function Gate() {
                   element={lazyEl(<RosterImportPage />)}
                 />
                 <Route path="/admin" element={lazyEl(<AdminPage />)} />
+                <Route path="/health" element={lazyEl(<HealthPage />)} />
                 {/* old addresses, kept so bookmarks still work */}
                 <Route
                   path="/constraints"
