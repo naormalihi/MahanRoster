@@ -210,7 +210,7 @@ function Workforce({
           }}
         >
           <Typography variant="body2" color="text.secondary">
-            משתמשים פעילים · 7 ימים
+            פעילים · 7 ימים
           </Typography>
           <Typography sx={{ fontSize: 22, fontWeight: 800 }}>
             {k.users_7d}
@@ -221,6 +221,7 @@ function Workforce({
           </Typography>
         </Box>
         <Box
+          {...clickable(() => show("online", "מחוברים עכשיו"), true)}
           sx={{
             flex: 1,
             minWidth: 120,
@@ -228,13 +229,25 @@ function Workforce({
             borderRadius: 2,
             px: 1.5,
             py: 1,
+            cursor: "pointer",
           }}
         >
-          <Typography variant="body2" color="text.secondary">
-            משתמשים פעילים · 30 יום
-          </Typography>
+          <Stack direction="row" sx={{ alignItems: "center", gap: 0.75 }}>
+            <Box
+              sx={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                bgcolor: (k.users_online ?? 0) > 0 ? "success.main" : "text.disabled",
+                boxShadow: (k.users_online ?? 0) > 0 ? (th) => `0 0 0 3px ${alpha(th.palette.success.main, 0.25)}` : "none",
+              }}
+            />
+            <Typography variant="body2" color="text.secondary">
+              מחוברים עכשיו
+            </Typography>
+          </Stack>
           <Typography sx={{ fontSize: 22, fontWeight: 800 }}>
-            {k.users_30d}
+            {k.users_online ?? 0}
             <Typography component="span" variant="body2" color="text.secondary">
               {" "}
               / {k.users}
@@ -370,6 +383,17 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
       .then(setWeekend)
       .catch(() => setWeekend([]));
   }, [api, live, mine]);
+  // "מחוברים עכשיו" moves without a data change: the numbers again every minute, while the screen is shown
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible")
+        api!
+          .unitKpis(mine)
+          .then(setK)
+          .catch(() => undefined);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [api, mine]);
 
   if (error) return <Alert severity="error">{error}</Alert>;
   if (!d)

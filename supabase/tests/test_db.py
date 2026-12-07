@@ -4067,6 +4067,23 @@ def test_unit_kpis_added_after_publish_and_swaps(conn):
         raise psycopg.Rollback()
 
 
+def test_users_online_from_data_version(conn):
+    """3.5.4: the live poll stamps presence; the dashboard counts it; no audit row for it."""
+    uid, sid = _soldier_account(conn, "online.now")
+    audits = lambda: conn.execute("select count(*) from audit_log where entity_type = 'app_users' and entity_id = %s", (str(uid),)).fetchone()[0]
+    before = audits()
+    with session_as(conn, uid, aal="aal1") as c:
+        c.execute("select public.data_version()")
+        c.execute("select public.touch_last_login()")
+        c.execute("reset role")
+        assert c.execute("select seen_at > now() - interval '1 minute' from user_presence where user_id = %s", (uid,)).fetchone() == (True,)
+        assert audits() == before
+        c.execute("set local role authenticated")
+        _claims(c, COORD)
+        assert c.execute("select public.unit_kpis()").fetchone()[0]["users_online"] >= 1
+        assert str(sid) in [str(x) for x in c.execute("select public.dashboard_ids('online')").fetchone()[0]]
+
+
 def test_every_dashboard_number_opens_exactly_its_people(conn):
     k = _as_coord(conn, "select public.unit_kpis()")[0][0]
     d = _as_coord(conn, "select public.unit_dashboard()")[0][0]

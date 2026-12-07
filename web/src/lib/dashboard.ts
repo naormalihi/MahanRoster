@@ -46,6 +46,8 @@ export interface UnitKpis {
   users: number;
   users_7d: number;
   users_30d: number;
+  /** the app open on a screen in the last 5 minutes (3.5.4) */
+  users_online?: number;
   new_in_cycle: number | null;
   to_career: number | null;
   cycle?: {
