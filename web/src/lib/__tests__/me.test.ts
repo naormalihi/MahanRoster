@@ -98,6 +98,12 @@ describe("המחזור הבא", () => {
     expect(nextCycleInfo([cy("n", "2027-01-01", "2027-06-30", { open: false })], null, "2026-11-27")?.stage).toBe("preparing");
     expect(nextCycleInfo([cy("n", "2027-01-01", "2027-06-30", { open: false, published: true })], null, "2026-11-27")?.stage).toBe("published");
   });
+  it("gives way three days after it was published (3.5.7)", () => {
+    const pub = [cy("n", "2027-01-01", "2027-06-30", { open: false, published: true, published_at: "2026-12-06T12:00:00Z" })];
+    expect(nextCycleInfo(pub, null, "2026-12-06")?.stage).toBe("published");
+    expect(nextCycleInfo(pub, null, "2026-12-09")).not.toBeNull();
+    expect(nextCycleInfo(pub, null, "2026-12-10")).toBeNull();
+  });
   it("his requests for it", () => {
     const req = {
       exemptions: [
