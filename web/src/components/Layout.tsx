@@ -11,6 +11,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Container,
   Divider,
   Drawer,
@@ -40,7 +41,8 @@ import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
 import { useReturnCounter } from "../lib/refreshOnReturn";
 import { stageLabel } from "../lib/cycles";
-import { APP_VERSION, BUILD_DATE, BUILD_SHA, CHANGELOG } from "../lib/changelog";
+import { APP_VERSION, BUILD_DATE, BUILD_SHA } from "../lib/version";
+import type { Release } from "../lib/changelog";
 import { Mascot } from "./Mascot";
 import { OwlTour } from "./OwlTour";
 import { markTourSeen, tourKind, tourSeen, tourSteps } from "../lib/tour";
@@ -225,6 +227,11 @@ export const TOUR_EVENT = "toranchik:tour";
 
 export function VersionFooter() {
   const [open, setOpen] = useState(false);
+  // the long list loads only when "מה חדש" opens (3.5.5)
+  const [log, setLog] = useState<Release[] | null>(null);
+  useEffect(() => {
+    if (open && !log) void import("../lib/changelog").then((m) => setLog(m.CHANGELOG));
+  }, [open, log]);
   const built = BUILD_DATE ? new Date(BUILD_DATE).toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem" }) : "";
   return (
     <>
@@ -268,7 +275,8 @@ export function VersionFooter() {
           מה חדש בתורנצ׳יק
         </DialogTitle>
         <DialogContent dividers>
-          {CHANGELOG.map((r) => (
+          {!log && <CircularProgress size={24} />}
+          {(log ?? []).map((r) => (
             <Box key={r.version} sx={{ "& + &": { mt: 2 } }}>
               <Typography sx={{ fontWeight: 700 }}>
                 גרסה {r.version}

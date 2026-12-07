@@ -146,6 +146,13 @@ export async function allPages<T>(
   }
 }
 
+/** Why an account may not use the system now (my_access: service ended, locked), or null. */
+function blockedReason(access: string | null): string | null {
+  if (access === "released") return "השירות שלך הסתיים, ולכן אין אפשרות להתחבר. אם זו טעות – פנה לאחראי השיבוצים.";
+  if (access === "locked") return "החשבון נעול. לפתיחה – פנה לאחראי השיבוצים.";
+  return null;
+}
+
 export class SupabaseApi implements Api {
   readonly demo = false;
   private sb: SupabaseClient;
@@ -156,7 +163,6 @@ export class SupabaseApi implements Api {
     });
   }
 
-  private touched = false;
 
   async signIn(username: string, password: string) {
     const { error } = await this.sb.auth.signInWithPassword({
@@ -172,17 +178,14 @@ export class SupabaseApi implements Api {
       await this.sb.auth.signOut();
       throw new Error(blocked);
     }
-    await this.sb.rpc("touch_last_login");
+    // the sign-in stamp: my_boot(), on the load that follows (3.5.5)
   }
 
   /** Why this account may not use the system now (service ended, locked), or null. */
   private async accessBlocked(): Promise<string | null> {
     const { data, error } = await this.sb.rpc("my_access");
     if (error) return null; // the database answers for itself anyway
-    if (data === "released")
-      return "השירות שלך הסתיים, ולכן אין אפשרות להתחבר. אם זו טעות – פנה לאחראי השיבוצים.";
-    if (data === "locked") return "החשבון נעול. לפתיחה – פנה לאחראי השיבוצים.";
-    return null;
+    return blockedReason(data as string | null);
   }
 
   async signOut() {
@@ -190,68 +193,30 @@ export class SupabaseApi implements Api {
   }
 
   async me(): Promise<Me | null> {
-    const { data, error } = await this.sb.auth.getUser();
-    // no reception: not "signed out" – the caller may show the copy kept on the device
-    if (!data.user && error && isOfflineError(error)) throw new OfflineError();
-    if (!data.user) return null;
-    const uid = data.user.id;
-    // "active users" on the dashboard: opening the app counts, once a load – not only a password sign-in
-    if (!this.touched) {
-      this.touched = true;
-      void this.sb.rpc("touch_last_login").then(
-        () => undefined,
-        () => undefined,
-      );
-    }
-    const user = maybe(
-      await this.sb
-        .from("app_users")
-        .select("username, must_change_password, ui_theme, request_alerts")
-        .eq("id", uid)
-        .maybeSingle(),
-    );
-    if (!user) return null;
-    // a session opened before his service ended: out, with the reason on the sign-in screen
-    const blocked = await this.accessBlocked();
-    if (blocked) {
-      await this.sb.auth.signOut();
-      clearOffline(); // his duties kept on the device go with him
-      setSignInNotice(blocked);
+    // the session kept on the device (renewed by itself when its token ran out) – no trip to the
+    // auth server; the database checks the token on the call below anyway (3.5.5)
+    const { data: sess, error: sessError } = await this.sb.auth.getSession();
+    if (!sess.session) {
+      // no reception: not "signed out" – the caller may show the copy kept on the device
+      if (sessError && isOfflineError(sessError)) throw new OfflineError();
       return null;
     }
-    const now = Date.now();
-    const roles = check(
-      await this.sb
-        .from("user_roles")
-        .select("role, valid_from, valid_to")
-        .eq("user_id", uid),
-    ) as {
-      role: Role;
-      valid_from: string | null;
-      valid_to: string | null;
-    }[];
-    const active = roles
-      .filter(
-        (r) =>
-          (!r.valid_from || Date.parse(r.valid_from) <= now) &&
-          (!r.valid_to || Date.parse(r.valid_to) > now),
-      )
-      .map((r) => r.role);
-    const base = {
-      userId: uid,
-      username: user.username,
-      roles: active,
-      mustChangePassword: user.must_change_password,
-      uiTheme: user.ui_theme,
-      requestAlerts: user.request_alerts ?? true,
-    };
-    // viewing the app as one employee (staff, or a gaf commander for his people): his screens only
-    if (
-      active.some(
-        (r) => r === "coordinator" || r === "deputy" || r === "gaf_commander",
-      )
-    ) {
-      const v = maybe(await this.sb.rpc("view_as_current")) as {
+    const uid = sess.session.user.id;
+    // everything the frame needs, in one call: the account, access, roles, "צפייה כעובד" – and it
+    // stamps "active users" and "מחוברים עכשיו" (before 3.5.5: five calls one after another)
+    const { data, error } = await this.sb.rpc("my_boot");
+    if (error) {
+      if (isOfflineError(error)) throw new OfflineError();
+      return null;
+    }
+    const boot = data as {
+      username: string;
+      must_change_password: boolean;
+      ui_theme: Me["uiTheme"];
+      request_alerts: boolean | null;
+      access: "released" | "locked" | null;
+      roles: Role[];
+      view_as: {
         soldier_id: string;
         name: string;
         until: string;
@@ -260,36 +225,56 @@ export class SupabaseApi implements Api {
         last_login?: string | null;
         push_devices?: number;
       } | null;
-      // a gaf commander viewed: his menu and his "נתוני המסגרת" too (2.71.1)
-      if (v)
-        return {
-          ...base,
-          roles: (v.commander
-            ? ["soldier", "gaf_commander"]
-            : ["soldier"]) as Role[],
-          viewAs: {
-            soldierId: v.soldier_id,
-            name: v.name,
-            until: v.until,
-            username: v.username ?? null,
-            lastLogin: v.last_login ?? null,
-            pushDevices: v.push_devices ?? 0,
-          },
-        };
+    } | null;
+    if (!boot) return null;
+    // a session opened before his service ended: out, with the reason on the sign-in screen
+    const blocked = blockedReason(boot.access);
+    if (blocked) {
+      await this.sb.auth.signOut();
+      clearOffline(); // his duties kept on the device go with him
+      setSignInNotice(blocked);
+      return null;
     }
+    const active = boot.roles;
+    const base = {
+      userId: uid,
+      username: boot.username,
+      roles: active,
+      mustChangePassword: boot.must_change_password,
+      uiTheme: boot.ui_theme,
+      requestAlerts: boot.request_alerts ?? true,
+    };
+    // viewing the app as one employee (staff, or a gaf commander for his people): his screens only
+    const v = boot.view_as;
+    if (v && active.some((r) => r === "coordinator" || r === "deputy" || r === "gaf_commander"))
+      // a gaf commander viewed: his menu and his "נתוני המסגרת" too (2.71.1)
+      return {
+        ...base,
+        roles: (v.commander ? ["soldier", "gaf_commander"] : ["soldier"]) as Role[],
+        viewAs: {
+          soldierId: v.soldier_id,
+          name: v.name,
+          until: v.until,
+          username: v.username ?? null,
+          lastLogin: v.last_login ?? null,
+          pushDevices: v.push_devices ?? 0,
+        },
+      };
     return base;
   }
 
   async mfaState(): Promise<MfaState> {
+    // the assurance level is read from the session on the device; the factor list (a trip to the
+    // auth server) only when a code is about to be asked for (3.5.5)
     const aal = check(await this.sb.auth.mfa.getAuthenticatorAssuranceLevel());
+    const hasFactor = aal.nextLevel === "aal2";
+    if (!hasFactor) return { needsVerify: false, needsEnroll: true };
+    if (aal.currentLevel === "aal2") return { needsVerify: false, needsEnroll: false };
     const factors = check(await this.sb.auth.mfa.listFactors());
     const totp = factors.totp.find((f) => f.status === "verified");
-    return {
-      needsVerify: !!totp && aal.currentLevel !== "aal2",
-      needsEnroll: !totp,
-      factorId: totp?.id,
-    };
+    return { needsVerify: !!totp, needsEnroll: !totp, factorId: totp?.id };
   }
+
 
   async mfaEnroll() {
     // Drop half-finished enrolments first, so a reload does not pile them up.

@@ -4084,6 +4084,22 @@ def test_users_online_from_data_version(conn):
         assert str(sid) in [str(x) for x in c.execute("select public.dashboard_ids('online')").fetchone()[0]]
 
 
+def test_my_boot_answers_the_frame_in_one_call(conn):
+    """3.5.5: account, access, active roles and view-as in one call; stamps sign-in and presence."""
+    uid, _ = _soldier_account(conn, "boot.one")
+    with session_as(conn, uid, aal="aal1") as c:
+        b = c.execute("select public.my_boot()").fetchone()[0]
+        assert b["username"] == "boot.one" and b["roles"] == ["soldier"] and b["access"] is None and b["view_as"] is None
+        c.execute("reset role")
+        assert c.execute("select last_login_at > now() - interval '1 minute' from app_users where id = %s", (uid,)).fetchone() == (True,)
+        assert c.execute("select count(*) from user_presence where user_id = %s", (uid,)).fetchone()[0] == 1
+    with session_as(conn, COORD) as c:
+        assert "coordinator" in c.execute("select public.my_boot()").fetchone()[0]["roles"]
+    with session_as(conn, None, role="anon") as c:
+        with pytest.raises(psycopg.Error):
+            c.execute("select public.my_boot()")
+
+
 def test_every_dashboard_number_opens_exactly_its_people(conn):
     k = _as_coord(conn, "select public.unit_kpis()")[0][0]
     d = _as_coord(conn, "select public.unit_dashboard()")[0][0]

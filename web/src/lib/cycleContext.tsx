@@ -48,8 +48,12 @@ export function CycleProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     if (!staff) return;
     // the stage follows the facts: let it catch up before reading (staff only; readers just read)
-    if (isStaff(me)) await api!.refreshCycleStages().catch(() => 0);
-    const c = await api!.cycles();
+    // both at once (3.5.5): the list shows now, and is read again only when a stage really moved
+    const [moved, first] = await Promise.all([
+      isStaff(me) ? api!.refreshCycleStages().catch(() => 0) : Promise.resolve(0),
+      api!.cycles(),
+    ]);
+    const c = moved > 0 ? await api!.cycles().catch(() => first) : first;
     setCycles(c);
     setId((id) => (c.some((x) => x.id === id) ? id : defaultCycle(c, dayKey(new Date()))?.id ?? ""));
   }, [api, staff, me]);
