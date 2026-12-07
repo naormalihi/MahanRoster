@@ -4,10 +4,11 @@ import BoltIcon from "@mui/icons-material/BoltOutlined";
 import CareerIcon from "@mui/icons-material/EastOutlined";
 import ApprovedIcon from "@mui/icons-material/TaskAltOutlined";
 import NewIcon from "@mui/icons-material/PersonAddAltOutlined";
-import PendingIcon from "@mui/icons-material/ScheduleOutlined";
 import RangeIcon from "@mui/icons-material/GpsFixedOutlined";
 import SwapIcon from "@mui/icons-material/SwapHoriz";
 import AddedIcon from "@mui/icons-material/PlaylistAddOutlined";
+import UnackedIcon from "@mui/icons-material/VisibilityOffOutlined";
+import { UnackedByPerson } from "../components/UnackedByPerson";
 import { SwapLogCard } from "../components/SwapDialog";
 import { alpha, useTheme } from "@mui/material/styles";
 import {
@@ -337,6 +338,7 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
   const { api } = useAuth();
   const navigate = useNavigate();
   const [swapsOpen, setSwapsOpen] = useState(false);
+  const [unackedOpen, setUnackedOpen] = useState(false);
   // a number opens exactly the people it counts (the server's list) in כוח אדם
   const show = (key: string, label: string) =>
     void api!
@@ -506,19 +508,28 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
             <Kpi
               title="פטורים מאושרים"
               value={k.exemptions_approved ?? "—"}
+              // the pending requests live here since 3.5.10 (their own tile gave way to "לא אישרו קריאה")
               note={
-                k.exemptions_pending
-                  ? `ועוד ${k.exemptions_pending} ממתינים להחלטה`
-                  : "אין ממתינים"
+                [
+                  k.exemptions_pending ? `${k.exemptions_pending} ממתינים` : "אין ממתינים",
+                  k.exemptions_urgent ? `${k.exemptions_urgent} דחופים` : null,
+                  k.absences_pending ? `${k.absences_pending} היעדרויות ממתינות` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               }
-              noteTone={k.exemptions_pending ? "warning" : undefined}
+              noteTone={k.exemptions_urgent ? "warning" : k.exemptions_pending || k.absences_pending ? "warning" : undefined}
               icon={<ApprovedIcon />}
               tone="success"
               open={k.cycle ? () => exemptionsOf("status=approved") : undefined}
               noteOpen={
-                k.exemptions_pending
-                  ? () => exemptionsOf("status=pending")
-                  : undefined
+                k.exemptions_urgent
+                  ? () => exemptionsOf("status=pending&urgent=1")
+                  : k.exemptions_pending
+                    ? () => exemptionsOf("status=pending")
+                    : k.absences_pending && k.cycle
+                      ? () => navigate(`/cycle/constraints?tab=absences&cycle=${k.cycle!.id}`)
+                      : undefined
               }
             />
             <Kpi
@@ -564,37 +575,6 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
               }
             />
             <Kpi
-              title="בקשות פטור ממתינות"
-              value={k.exemptions_pending ?? "—"}
-              note={`${k.exemptions_by_soldiers ?? 0} הגישו בעצמם · ${k.exemptions_urgent ? `${k.exemptions_urgent} דחופות` : "אין דחופות"}${
-                k.absences_pending
-                  ? ` · ${k.absences_pending} היעדרויות מעל שבוע ממתינות`
-                  : ""
-              }`}
-              noteTone={
-                k.exemptions_urgent
-                  ? "error"
-                  : k.absences_pending
-                    ? "warning"
-                    : undefined
-              }
-              icon={<PendingIcon />}
-              tone="warning"
-              open={k.cycle ? () => exemptionsOf("status=pending") : undefined}
-              noteOpen={
-                k.absences_pending && k.cycle && !k.exemptions_urgent
-                  ? () =>
-                      navigate(
-                        `/cycle/constraints?tab=absences&cycle=${k.cycle!.id}`,
-                      )
-                  : k.exemptions_urgent
-                    ? () => exemptionsOf("status=pending&urgent=1")
-                    : k.exemptions_by_soldiers
-                      ? () => exemptionsOf("status=pending&by=soldier")
-                      : undefined
-              }
-            />
-            <Kpi
               title="החלפות במחזור"
               value={k.swaps ?? 0}
               note={`${k.swaps_open ?? 0} פתוחות · ${k.swaps_closed ?? 0} נדחו או בוטלו`}
@@ -621,9 +601,37 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
                   : undefined
               }
             />
+            <Kpi
+              title="לא אישרו קריאה"
+              value={k.cycle?.published ? (k.unacked ?? 0) : "—"}
+              note={
+                k.cycle?.published
+                  ? [
+                      `${k.unacked_soldiers ?? 0} עובדים`,
+                      k.unacked_72h ? `${k.unacked_72h} ב-72 שעות` : null,
+                      k.unacked_reserves ? `ועוד ${k.unacked_reserves} עתודות` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "נספר אחרי הפרסום"
+              }
+              noteTone={k.unacked_72h ? "error" : undefined}
+              icon={<UnackedIcon />}
+              tone="warning"
+              open={k.cycle?.published && (k.unacked ?? 0) + (k.unacked_reserves ?? 0) > 0 ? () => setUnackedOpen(true) : undefined}
+            />
           </>
         )}
       </Box>
+      <Dialog open={unackedOpen} onClose={() => setUnackedOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>
+          לא אישרו קריאה · {k?.unacked_soldiers ?? 0} עובדים
+          <Typography variant="body2" color="text.secondary">
+            משימות עתידיות במחזור בלי "ראיתי" · הקרובה ביותר למעלה
+          </Typography>
+        </DialogTitle>
+        <DialogContent sx={{ px: 2 }}>{unackedOpen && k?.cycle && <UnackedByPerson cycleId={k.cycle.id} />}</DialogContent>
+      </Dialog>
       <Dialog open={swapsOpen} onClose={() => setSwapsOpen(false)} fullWidth maxWidth="md">
         <DialogTitle>החלפות ב-60 הימים האחרונים</DialogTitle>
         <DialogContent sx={{ px: 1 }}>{swapsOpen && <SwapLogCard all />}</DialogContent>

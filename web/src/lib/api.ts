@@ -633,7 +633,8 @@ export interface Api {
   /** אחראי השיבוצים: "spoke with him on the phone" */
   staffAck(assignmentId: string): Promise<void>;
   /** duties of the coming hours not acknowledged yet (a gaf commander: his gaf) */
-  unackedDuties(hours?: number): Promise<UnackedDuty[]>;
+  /** 3.5.10: cycleId – that cycle only (the dashboard tile, the whole cycle ahead) */
+  unackedDuties(hours?: number, cycleId?: string): Promise<UnackedDuty[]>;
   /** the WhatsApp message about one duty (assignment) or all his coming duties in a cycle; a fresh join code if he has no account */
   dutyMessage(q: {
     soldierId?: string;

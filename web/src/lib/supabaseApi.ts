@@ -2335,9 +2335,9 @@ export class SupabaseApi implements Api {
     maybe(await this.sb.rpc("staff_ack", { p_assignment: assignmentId }));
   }
 
-  async unackedDuties(hours = 72): Promise<UnackedDuty[]> {
+  async unackedDuties(hours = 72, cycleId?: string): Promise<UnackedDuty[]> {
     return check(
-      await this.sb.rpc("unacked_duties", { p_hours: hours }),
+      await this.sb.rpc("unacked_duties", { p_hours: hours, p_cycle: cycleId ?? null }),
     ) as UnackedDuty[];
   }
 

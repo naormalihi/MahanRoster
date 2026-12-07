@@ -4075,6 +4075,15 @@ def test_unit_kpis_added_after_publish_and_swaps(conn):
             assert c.execute("select added_after_publish from published_board where slot_id = %s", (sid,)).fetchone() == (True,)
         conn.execute("reset role")
         assert (k1["added"], k1["added_surprise"], k1["added_special"]) == (1, 1, 0)
+        # 3.5.10: a coming duty without "ראיתי" is counted, and listed for the cycle
+        sold = conn.execute("select id, gaf_id from soldiers where is_active limit 1").fetchone()
+        aid = conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
+                           "values (%s, %s, %s, 'performer', 'assigned', 'manual', 'בדיקה', 1, 1) returning id", (sid, sold[0], sold[1])).fetchone()[0]
+        with session_as(conn, COORD) as c:
+            k2 = c.execute("select public.unit_kpis()").fetchone()[0]
+            ids = [r[0] for r in c.execute("select assignment_id from public.unacked_duties(9600, %s)", (cyc[0],)).fetchall()]
+        conn.execute("reset role")
+        assert k2["unacked"] >= 1 and k2["unacked_soldiers"] >= 1 and aid in ids
         raise psycopg.Rollback()
 
 
