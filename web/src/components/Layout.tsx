@@ -43,7 +43,7 @@ import { useCycle } from "../lib/cycleContext";
 import { useReturnCounter } from "../lib/refreshOnReturn";
 import { stageLabel } from "../lib/cycles";
 import { APP_VERSION, BUILD_DATE, BUILD_SHA } from "../lib/version";
-import { setErrorRole } from "../lib/errors";
+import { HEALTH_CHANGED, setErrorRole } from "../lib/errors";
 import type { Release } from "../lib/changelog";
 import { Mascot } from "./Mascot";
 import { OwlTour } from "./OwlTour";
@@ -343,7 +343,11 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [me]);
   useEffect(() => {
     if (!(staff || isUnitCommander(me)) || !api) return;
-    api.systemHealth(APP_VERSION).then((r) => setHealthBad(r.filter((x) => x.state === "bad").length), () => undefined);
+    const look = () =>
+      api.systemHealth(APP_VERSION).then((r) => setHealthBad(r.filter((x) => x.state === "bad").length), () => undefined);
+    void look();
+    window.addEventListener(HEALTH_CHANGED, look);
+    return () => window.removeEventListener(HEALTH_CHANGED, look);
   }, [api, staff, me, pathname]);
   const dot = (to: string) =>
     to === "/health" && healthBad > 0 ? (

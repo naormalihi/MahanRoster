@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.6.3",
+    date: "2026-12-07",
+    items: [
+      "מצב המערכת: \"סימנתי כנקרא\" בשגיאות אצל עובדים – הן יוצאות מהספירה ומההתראה עד שגיאה חדשה",
+      "נתוני המסגרת (וצפייה במפקד מסגרת): נטען מיד, במקום שגיאת \"statement timeout\"",
+    ],
+  },
+  {
     version: "3.6.2",
     date: "2026-12-07",
     items: [

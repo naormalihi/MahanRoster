@@ -351,6 +351,10 @@ export class SupabaseApi implements Api {
     return (check(await this.sb.rpc("system_health", { p_version: version })) ?? []) as HealthRow[];
   }
 
+  async markClientErrorsSeen() {
+    return (check(await this.sb.rpc("mark_client_errors_seen")) ?? 0) as number;
+  }
+
   async reportClientError(message: string, page: string, role: string, version: string) {
     await this.sb.rpc("report_client_error", { p_message: message, p_page: page, p_role: role, p_version: version });
   }
