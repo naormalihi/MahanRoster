@@ -4858,7 +4858,8 @@ def test_system_health_and_its_alert(conn):
         rows = {r["key"]: r for r in conn.execute("select public.system_health('0.0.1')").fetchone()[0]}
         conn.execute("reset role")
         assert set(rows) >= {"backup", "clock", "push", "engine", "errors", "version", "db_size", "storage", "users", "pause", "egress"}
-        assert rows["errors"]["state"] == "bad" and "x is undefined" in rows["errors"]["detail"] and "/board" in rows["errors"]["detail"]
+        # one error: yellow (3.6.2); red from three
+        assert rows["errors"]["state"] == "warn" and "x is undefined" in rows["errors"]["detail"] and "/board" in rows["errors"]["detail"]
         assert rows["version"]["state"] == "bad"                          # the site 0.0.1, the database not
         assert rows["db_size"]["state"] in ("ok", "warn") and "מתוך 500" in rows["db_size"]["value"]
         # a failed backup: red, and the coordinators hear of it – once a day

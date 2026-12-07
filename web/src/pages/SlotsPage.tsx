@@ -30,7 +30,8 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazyPage as lazy } from "../lib/lazyPage";
 import type { NamedRef } from "../lib/api";
 import { DutyNote } from "../components/DutyNote";
 import { useAuth } from "../lib/auth";

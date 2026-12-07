@@ -19,7 +19,8 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazyPage as lazy } from "../lib/lazyPage";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
