@@ -622,6 +622,7 @@ export function BoardPage() {
   const [teamMsg, setTeamMsg] = useState<string | null>(null);
   // the people picker offers personnel too (3.5.1), not only who is on the board: אחראי השיבוצים
   // and the unit commander – the whole unit; a frame commander – his frame(s); anyone else – the board
+  const viewing = !!me?.viewAs;
   const frameCmd = isFrameCommander(me);
   const wide = staff || isUnitCommander(me) || frameCmd;
   const [roster, setRoster] = useState<{ name: string; gaf: string }[]>([]);
@@ -747,7 +748,7 @@ export function BoardPage() {
   const unstaffed = shown.filter((r) => !r.performers.length).length;
   const active = (gaf ? 1 : 0) + category.length + tasks.length;
   const sameAsTeam = !!team && team.length === names.length && team.every((n) => names.includes(n));
-  const teamButtons = (team?.length ? 1 : 0) + (rosterGafs.length ? 1 : 0) + (names.length && !sameAsTeam ? 1 : 0) + (names.length ? 1 : 0);
+  const teamButtons = (team?.length ? 1 : 0) + (rosterGafs.length ? 1 : 0) + (names.length && !sameAsTeam && !viewing ? 1 : 0) + (names.length ? 1 : 0);
   const title =
     view === "month" || (view === "list" && range === "month")
       ? monthFmt.format(month)
@@ -967,7 +968,8 @@ export function BoardPage() {
                 }}
               />
             )}
-            {names.length > 0 && !sameAsTeam && (
+            {/* "צפייה כעובד" is display only (3.5.9): his team is shown, never saved over */}
+            {names.length > 0 && !sameAsTeam && !viewing && (
               <Chip size="small" variant="outlined" label={team?.length ? "עדכן צוות" : "שמור כצוות שלי"} onClick={saveTeam} />
             )}
             {rosterGafs.length > 0 && (
@@ -979,7 +981,7 @@ export function BoardPage() {
               />
             )}
             {names.length > 0 && <Chip size="small" variant="outlined" label="נקה" onClick={() => (setNames([]), setFocus(null))} />}
-            {!team?.length && !names.length && (
+            {!team?.length && !names.length && !viewing && (
               <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center", gridColumn: rosterGafs.length ? "span 2" : undefined }}>
                 בחר כמה אנשים ושמור אותם כ"הצוות שלי"
               </Typography>

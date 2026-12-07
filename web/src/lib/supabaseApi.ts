@@ -347,9 +347,10 @@ export class SupabaseApi implements Api {
   }
 
   async myTeam(): Promise<string[]> {
-    const { data, error } = await this.sb.from("board_teams").select("names").maybeSingle();
+    // in "צפייה כעובד" – the viewed employee's team (3.5.9)
+    const { data, error } = await this.sb.rpc("my_board_team");
     if (error) throw new Error(error.message);
-    return (data?.names as string[] | undefined) ?? [];
+    return (data as string[] | null) ?? [];
   }
 
   async saveMyTeam(names: string[]): Promise<void> {
