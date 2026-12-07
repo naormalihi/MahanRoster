@@ -76,6 +76,11 @@ export interface UnitKpis {
   added?: number;
   added_surprise?: number;
   added_special?: number;
+  /** 3.5.10: coming duties of the cycle without "ראיתי" – performers, how many people, in 72 hours; reserves apart */
+  unacked?: number;
+  unacked_soldiers?: number;
+  unacked_72h?: number;
+  unacked_reserves?: number;
 }
 
 export const ENTITY_LABEL: Record<string, string> = {
