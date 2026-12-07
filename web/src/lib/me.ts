@@ -279,6 +279,9 @@ export function requestsByCycle(
  * "המחזור הבא" (2.72): the one cycle after today's – the only one whose stage still changes. Its
  * step for the employee, and where his requests for it stand (pending / in force / rejected).
  */
+/** how many days after publishing "המחזור הבא" still shows on the employee's home */
+export const PUBLISHED_CARD_DAYS = 3;
+
 export function nextCycleInfo(
   cycles: InputCycle[],
   req: MyRequests | null,
@@ -288,6 +291,12 @@ export function nextCycleInfo(
     .sort((a, b) => a.start_date.localeCompare(b.start_date))
     .find((x) => x.start_date > today);
   if (!c) return null;
+  // published (3.5.7): the card stays three more days with "הלוח פורסם", then gives way – the duties
+  // are on the screen already; it comes back with the next cycle that opens for requests
+  if (c.published && c.published_at) {
+    const days = (Date.parse(today) - Date.parse(c.published_at.slice(0, 10))) / 86_400_000;
+    if (days > PUBLISHED_CARD_DAYS) return null;
+  }
   const stage: "open" | "preparing" | "published" = c.published
     ? "published"
     : c.open
