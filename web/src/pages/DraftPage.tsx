@@ -79,6 +79,7 @@ import type { ExistingSoldier } from "../lib/roster";
 import { POOL_LABEL, poolName, poolNames } from "../lib/schedule";
 import { careerSwitch } from "../lib/soldiers";
 import { useLiveTick } from "../lib/live";
+import { RepairPanel } from "../components/RepairPanel";
 import { inParts } from "../lib/parts";
 
 const dayFmt = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, weekday: "long", day: "numeric", month: "numeric" });
@@ -1740,6 +1741,7 @@ function DraftBody(props: {
 
   return (
     <Stack spacing={2} sx={{ minWidth: 0 }}>
+      {ctx.operate && <RepairPanel cycleId={ctx.cycle.id} />}
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1.5, alignItems: "start" }}>
         <ChecksCard title="מצב הטיוטה" summary={status}>
           <CheckRow
@@ -1830,6 +1832,7 @@ function DraftBody(props: {
           name={(id) => ctx.soldiers.get(id)?.full_name ?? "?"}
           groupNames={fair.groupName}
           onOpenSoldier={setSoldier}
+          onRepair={ctx.operate ? async (ids) => void (await api!.requestRepair(ctx.cycle.id, ids)) : undefined}
         />
       </Box>
 

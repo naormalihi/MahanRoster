@@ -51,7 +51,7 @@ import type { AppUser, CreatableRole } from "../lib/users";
 import type { AppNotification } from "../lib/notifications";
 import type { UnitDashboard } from "../lib/dashboard";
 import type { Candidate, DraftAssignment, Role as DraftRole } from "../lib/draft";
-import type { ScheduleJob } from "../lib/schedule";
+import type { RepairRow, ScheduleJob } from "../lib/schedule";
 import type { DailyAvailability, PotentialCell, SnapshotSoldier } from "../lib/potential";
 import type { ExistingSoldier, RosterPlan } from "../lib/roster";
 import type { LoadRoleRef, SoldierDetail, SoldierLoadRole, SoldierPatch } from "../lib/soldiers";
@@ -1425,6 +1425,20 @@ export class DemoApi implements Api {
     this.draft = this.draft.filter((a) => a.slot_id !== slotId);
     for (const [c, l] of this.slotsByCycle) this.slotsByCycle.set(c, l.filter((s) => s.id !== slotId));
   }
+
+  async requestRepair(): Promise<string> {
+    throw new Error("בהדגמה אין מנוע שיבוץ");
+  }
+
+  async repairPreview(): Promise<RepairRow[]> {
+    return [];
+  }
+
+  async publishRepair() {
+    return 0;
+  }
+
+  async discardRepair() {}
 
   async unassignPublished(assignmentId: string, reason: string) {
     await delay(300);

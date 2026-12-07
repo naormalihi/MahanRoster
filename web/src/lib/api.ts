@@ -67,7 +67,7 @@ import type {
 } from "./baseSchedule";
 import type { AppUser, CreatableRole } from "./users";
 import type { Candidate, DraftAssignment, Role as DraftRole } from "./draft";
-import type { ScheduleJob } from "./schedule";
+import type { RepairRow, ScheduleJob } from "./schedule";
 import type {
   DailyAvailability,
   PotentialCell,
@@ -363,6 +363,11 @@ export interface Api {
   /** Undoes a reserve activation while the duty has not started. */
   undoReserveActivation(reserveId: string): Promise<void>;
   /** Takes a performer or an idle reserve off a published duty that has not started (reason required). */
+  /** 3.6.4: a run that repairs the published board – only these assignments (no longer valid) move */
+  requestRepair(cycleId: string, assignmentIds: string[]): Promise<string>;
+  repairPreview(cycleId: string): Promise<RepairRow[]>;
+  publishRepair(cycleId: string): Promise<number>;
+  discardRepair(cycleId: string): Promise<void>;
   unassignPublished(assignmentId: string, reason: string): Promise<void>;
   /** Deletes a duty that waits for staffing and has nothing published on it. */
   deletePendingSlot(slotId: string): Promise<void>;

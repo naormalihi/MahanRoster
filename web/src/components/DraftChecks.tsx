@@ -6,6 +6,7 @@
 import { inParts } from "../lib/parts";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -304,8 +305,12 @@ export function DraftChecksBoard(p: {
   name: (soldierId: string) => string;
   groupNames: Map<string, string>;
   onOpenSoldier: (soldierId: string) => void;
+  /** a published board (3.6.4): "תיקון בלי ביטול פרסום" – a run that moves only these */
+  onRepair?: (assignmentIds: string[]) => Promise<void>;
 }) {
   const c = p.checks;
+  const [repairing, setRepairing] = useState(false);
+  const [repairError, setRepairError] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
   const task = (k: { task_type_id: string; special_name?: string | null }) => slotName(k, (id) => p.tasks.get(id)?.name);
@@ -426,8 +431,40 @@ export function DraftChecksBoard(p: {
             <DialogTitle>שיבוצים שכבר לא חוקיים</DialogTitle>
             <DialogContent dividers>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                שינוי אחרי הריצה (פטור, היעדרות, חסימה, ת"ש…) פגע בשיבוצים האלה. "עדכון" של השיבוץ מחליף אותם בלי לגעת בשאר.
+                {p.onRepair
+                  ? "שינוי אחרי הפרסום (פטור, היעדרות, הגדרות המשימה…) פגע בשיבוצים האלה. \"תיקון בלי ביטול פרסום\" מחליף רק אותם – הלוח נשאר מפורסם, ואף אחד לא זז לפני שתאשר."
+                  : "שינוי אחרי הריצה (פטור, היעדרות, חסימה, ת\"ש…) פגע בשיבוצים האלה. \"עדכון\" של השיבוץ מחליף אותם בלי לגעת בשאר."}
               </Typography>
+              {p.onRepair && (
+                <Box sx={{ mb: 1.5 }}>
+                  <Button
+                    variant="contained"
+                    color="warning"
+                    disabled={repairing}
+                    onClick={() => {
+                      setRepairing(true);
+                      setRepairError(null);
+                      p.onRepair!(c.invalid!.map((x) => x.assignment_id)).then(
+                        () => {
+                          setRepairing(false);
+                          setOpen(null);
+                        },
+                        (e) => {
+                          setRepairing(false);
+                          setRepairError((e as Error).message);
+                        },
+                      );
+                    }}
+                  >
+                    תיקון בלי ביטול פרסום
+                  </Button>
+                  {repairError && (
+                    <Alert severity="error" sx={{ mt: 1 }}>
+                      {repairError}
+                    </Alert>
+                  )}
+                </Box>
+              )}
               {c.invalid.map((x) => {
                 const k = slotById.get(x.slot_id);
                 return (

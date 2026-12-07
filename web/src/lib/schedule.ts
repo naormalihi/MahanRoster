@@ -25,7 +25,7 @@ export interface PoolStats {
 export interface ScheduleJob {
   id: string;
   status: JobStatus;
-  kind: "full" | "stability" | "update" | "simulation";
+  kind: "full" | "stability" | "update" | "simulation" | "repair";
   progress: number;
   created_at: string;
   started_at: string | null;
@@ -162,4 +162,19 @@ export function typicalRunSeconds(jobs: ScheduleJob[], kind: ScheduleJob["kind"]
 export function aboutMinutes(seconds: number): string {
   const m = Math.round(seconds / 60);
   return m < 1 ? "פחות מדקה" : m === 1 ? "כדקה" : `כ-${m} דקות`;
+}
+
+/** "תיקון בלי ביטול פרסום" (3.6.4): one assignment that no longer holds, and who would take it (null: nobody found). */
+export interface RepairRow {
+  slot_id: string;
+  starts_at: string;
+  ends_at: string;
+  task_name: string;
+  role: string;
+  old_assignment: string;
+  old_soldier: string;
+  old_name: string;
+  new_assignment: string | null;
+  new_soldier: string | null;
+  new_name: string | null;
 }

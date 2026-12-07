@@ -87,7 +87,7 @@ import type {
 } from "./baseSchedule";
 import type { AppUser, CreatableRole } from "./users";
 import type { Candidate, DraftAssignment, Role as DraftRole } from "./draft";
-import type { ScheduleJob } from "./schedule";
+import type { RepairRow, ScheduleJob } from "./schedule";
 import type {
   DailyAvailability,
   PotentialCell,
@@ -1737,6 +1737,22 @@ export class SupabaseApi implements Api {
 
   async deletePendingSlot(slotId: string) {
     maybe(await this.sb.rpc("delete_pending_slot", { p_slot: slotId }));
+  }
+
+  async requestRepair(cycleId: string, assignmentIds: string[]) {
+    return String(check(await this.sb.rpc("request_repair", { p_cycle: cycleId, p_assignments: assignmentIds })));
+  }
+
+  async repairPreview(cycleId: string): Promise<RepairRow[]> {
+    return check(await this.sb.rpc("repair_preview", { p_cycle: cycleId })) as RepairRow[];
+  }
+
+  async publishRepair(cycleId: string) {
+    return Number(check(await this.sb.rpc("publish_repair", { p_cycle: cycleId })));
+  }
+
+  async discardRepair(cycleId: string) {
+    check(await this.sb.rpc("discard_repair", { p_cycle: cycleId }));
   }
 
   async unassignPublished(assignmentId: string, reason: string) {

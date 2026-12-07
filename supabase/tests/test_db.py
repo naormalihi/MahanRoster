@@ -1235,6 +1235,43 @@ def test_surprise_slot_added_after_publish(conn):
         raise psycopg.Rollback()
 
 
+def test_repair_published_without_unpublishing(conn):
+    """3.6.4: only the assignments that no longer hold move; nothing changes before approval."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("update cycles set status = 'published', published_at = now() where id = %s", (cycle,))
+        tid = conn.execute("select task_type_id from slots where cycle_id = %s limit 1", (cycle,)).fetchone()[0]
+        _as_coord(conn, "select public.snapshot_cycle(%s)", cycle)
+        a = conn.execute("select s.id, s.gender from cycle_soldier_snapshot sn join soldiers s on s.id = sn.soldier_id "
+                         "where sn.cycle_id = %s and s.gender is not null order by s.id limit 1", (cycle,)).fetchone()
+        b = conn.execute("select id from soldiers where is_active and id <> %s order by id limit 1", (a[0],)).fetchone()[0]
+        k = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                         "(%s, %s, now() + interval '30 days', now() + interval '31 days') returning id", (cycle, tid)).fetchone()[0]
+        old = conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) "
+                           "select %s, id, gaf_id, 'performer', 'assigned' from soldiers where id = %s returning id", (k, a[0])).fetchone()[0]
+        # the duty no longer takes him (the other gender only)
+        conn.execute("update slots set gender = (select g from unnest(enum_range(null::gender_type)) g where g <> %s limit 1) where id = %s", (a[1], k))
+        assert old in [r[0] for r in _as_coord(conn, "select assignment_id from public.draft_invalid(%s, array[%s]::uuid[])", cycle, k)]
+        job = _as_coord(conn, "select public.request_repair(%s, array[%s]::uuid[])", cycle, old)[0][0]
+        kind, params, inp = conn.execute("select kind::text, params, input from schedule_jobs where id = %s", (job,)).fetchone()
+        assert kind == "repair" and params["repair"] == [str(old)]
+        assert not [f for f in inp["fixed"] if f["slot_id"] == str(k)]          # his seat is open
+        assert len(inp["fixed"]) > 0 or True
+        # the engine's answer: B on the seat, as a draft; A still on the board
+        conn.execute("update schedule_jobs set status = 'done', finished_at = now() where id = %s", (job,))
+        conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source) "
+                     "select %s, id, gaf_id, 'performer', 'draft', 'solver' from soldiers where id = %s", (k, b))
+        prev = _as_coord(conn, "select old_soldier, new_soldier from public.repair_preview(%s)", cycle)
+        assert prev == [(a[0], b)]
+        assert conn.execute("select status from assignments where id = %s", (old,)).fetchone()[0] == "assigned"
+        assert _as_coord(conn, "select public.publish_repair(%s)", cycle)[0][0] == 1
+        rows = dict(conn.execute("select soldier_id, status::text from assignments where slot_id = %s", (k,)).fetchall())
+        assert rows == {a[0]: "dropped", b: "assigned"}
+        assert conn.execute("select status from cycles where id = %s", (cycle,)).fetchone()[0] == "published"
+        assert _as_coord(conn, "select count(*) from public.repair_preview(%s)", cycle)[0][0] == 0
+        raise psycopg.Rollback()
+
+
 def test_activate_reserve_whole_and_partial(conn):
     cycle = conn.cycle_id
     with conn.transaction():

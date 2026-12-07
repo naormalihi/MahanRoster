@@ -505,9 +505,10 @@ export function SchedulePage({ onDone, onPublish }: { onDone?: () => void; onPub
 
   if (!cycles) return error ? <Alert severity="error">{error}</Alert> : <Loading />;
   const cycle = cycles.find((c) => c.id === cycleId);
-  const last = jobs?.find((j) => !isActive(j));
+  // a repair of the published board (3.6.4) has its own card in the draft – not "the run" of the cycle
+  const last = jobs?.find((j) => !isActive(j) && j.kind !== "repair");
   // a published cycle keeps showing its published run, even when a later run failed
-  const shown = last?.status === "done" ? last : (jobs?.find((j) => j.status === "done") ?? last);
+  const shown = last?.status === "done" ? last : (jobs?.find((j) => j.status === "done" && j.kind !== "repair") ?? last);
   const slotMap = new Map((slots ?? []).map((s) => [s.id, s]));
 
   return (
