@@ -4869,8 +4869,18 @@ def test_system_health_and_its_alert(conn):
         assert first >= 1
         assert conn.execute("select count(*) from notifications where type = 'system_health' and payload ->> 'key' = 'backup'").fetchone()[0] >= 1
         assert conn.execute("select app.health_alert()").fetchone()[0] == 0   # not again today
-        # one the coordinator stopped is not a failed run
+        # 3.6.1: a failure a later good run of the cycle followed is resolved; one after it is not
         cyc = conn.cycle_id
+        conn.execute("delete from schedule_jobs where cycle_id = %s", (cyc,))
+        conn.execute("insert into schedule_jobs (cycle_id, status, error, created_at) values (%s, 'failed', 'קרס', now() - interval '2 hours')", (cyc,))
+        conn.execute("insert into schedule_jobs (cycle_id, status, created_at, finished_at) values (%s, 'done', now() - interval '1 hour', now() - interval '50 minutes')", (cyc,))
+        st, det = conn.execute("select state, detail from app.health_rows(null) where key = 'engine'").fetchone()
+        assert st == "ok" and "נפתרה" in det
+        conn.execute("insert into schedule_jobs (cycle_id, status, error, created_at) values (%s, 'failed', 'קרס שוב', now() - interval '10 minutes')", (cyc,))
+        st, det = conn.execute("select state, detail from app.health_rows(null) where key = 'engine'").fetchone()
+        assert st == "bad" and "קרס שוב" in det
+        conn.execute("delete from schedule_jobs where cycle_id = %s and status = 'failed'", (cyc,))
+        # one the coordinator stopped is not a failed run
         conn.execute("insert into schedule_jobs (cycle_id, status, error, created_at) values (%s, 'failed', 'בוטל על ידי נע\"ת', now())", (cyc,))
         assert conn.execute("select state from app.health_rows(null) where key = 'engine'").fetchone()[0] in ("ok",) or \
             "בוטל" not in conn.execute("select detail from app.health_rows(null) where key = 'engine'").fetchone()[0]

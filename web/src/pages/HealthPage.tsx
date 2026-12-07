@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Box, Button, Collapse, Paper, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Collapse, Link, Paper, Stack, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { useAuth } from "../lib/auth";
@@ -20,6 +20,8 @@ const LABEL: Record<string, string> = {
   pause: "השהיה אחרי שבוע בלי שימוש",
   egress: "תעבורה יוצאת",
 };
+/** the organization's usage page – egress is seen only there ("_" opens the user's organization) */
+const USAGE_URL = "https://supabase.com/dashboard/org/_/usage#egress";
 const RUNS = ["backup", "clock", "push", "engine", "errors", "version"];
 const LIMITS = ["db_size", "storage", "users", "pause", "egress"];
 const DOT: Record<HealthRow["state"], string> = { ok: "success.main", warn: "warning.main", bad: "error.main", unknown: "grey.500" };
@@ -54,6 +56,12 @@ function Row({ r, first }: { r: HealthRow; first: boolean }) {
               {line}
             </Typography>
           ))}
+          {/* egress has no API: the organization's usage page (3.6.1) */}
+          {r.key === "egress" && (
+            <Link href={USAGE_URL} target="_blank" rel="noopener" variant="body2" sx={{ display: "inline-block", mt: 0.5 }}>
+              לדף השימוש בלוח הבקרה של Supabase ↗
+            </Link>
+          )}
         </Box>
       </Collapse>
     </Box>
