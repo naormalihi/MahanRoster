@@ -173,7 +173,9 @@ class EligibilityIndex:
         if task.qualifying_duty:
             # Open to everyone (decided 24.11): parents, qualifying-exemption holders and the populations
             # listed on the type come first – see priority(); the others only when none of them can.
-            pass
+            # "רק לבעלי פטור" (3.7.0): only them – the slot stays empty rather than go to another.
+            if task.id in self.problem.priority_only_tasks and not self.priority(soldier, slot):
+                reasons.append("not_priority")
         else:
             if soldier.qualifies_day_only:
                 reasons.append("qualifying_only")

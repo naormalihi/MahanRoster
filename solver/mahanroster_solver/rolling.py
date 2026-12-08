@@ -34,6 +34,15 @@ from .verify import violations
 STATUS_RANK = {"OPTIMAL": 0, "FEASIBLE": 1, "UNKNOWN": 2, "INFEASIBLE": 3, "MODEL_INVALID": 4}
 
 
+
+def _priority_only_gaf_ok(problem, soldiers, holders_kid, fixed_res, kid, giver, taker) -> bool:
+    """"רק לבעלי פטור" (3.7.0): a reserve may be from another gaf than the performers' – but a move must
+    not take one out of his performers' gaf that was in it."""
+    before = {soldiers[sid].gaf_id for sid, r in holders_kid if r == ROLE_PERFORMER}
+    after = {soldiers[sid].gaf_id for sid, r in holders_kid if r == ROLE_PERFORMER and sid != giver} | {soldiers[taker].gaf_id}
+    return all(soldiers[sid].gaf_id in after or soldiers[sid].gaf_id not in before
+               for sid, r in holders_kid if r == ROLE_RESERVE and not fixed_res(sid))
+
 def windows(problem: Problem) -> list[list]:
     by_month = defaultdict(list)
     for k in problem.slots:
@@ -506,6 +515,8 @@ def move_duties(problem: Problem, prep, chosen: list[tuple[str, str, str]], cred
         return n < cap
 
     def gaf_ok(kid, giver, taker) -> bool:
+        if problem.priority_only(slots[kid]):
+            return _priority_only_gaf_ok(problem, soldiers, holders[kid], lambda sid: (sid, kid, ROLE_RESERVE) in fixed, kid, giver, taker)
         perf = [sid for sid, r in holders[kid] if r == ROLE_PERFORMER and sid != giver] + [taker]
         gafs = {soldiers[sid].gaf_id for sid in perf}
         for sid, r in holders[kid]:
@@ -656,6 +667,8 @@ def diversify(problem: Problem, prep, chosen: list[tuple[str, str, str]], credit
         return all(n <= limit for n in nights_by_week(nights).values())
 
     def gaf_ok(kid, giver, taker) -> bool:
+        if problem.priority_only(slots[kid]):
+            return _priority_only_gaf_ok(problem, soldiers, holders[kid], lambda sid: (sid, kid) in fixed, kid, giver, taker)
         p = [sid for sid, r in holders[kid] if r == ROLE_PERFORMER and sid != giver] + [taker]
         gafs = {soldiers[sid].gaf_id for sid in p}
         for sid, r in holders[kid]:
@@ -808,6 +821,8 @@ def close_gaps(problem: Problem, prep, chosen: list[tuple[str, str, str]], credi
         return all(n <= limit for n in nights_by_week(nights).values())
 
     def gaf_ok(kid, giver, taker) -> bool:
+        if problem.priority_only(slots[kid]):
+            return _priority_only_gaf_ok(problem, soldiers, holders[kid], lambda sid: (sid, kid) in fixed, kid, giver, taker)
         p = [sid for sid, r in holders[kid] if r == ROLE_PERFORMER and sid != giver] + [taker]
         gafs = {soldiers[sid].gaf_id for sid in p}
         return all(not (r == ROLE_RESERVE and (sid, kid) not in fixed and soldiers[sid].service_type == "mandatory"

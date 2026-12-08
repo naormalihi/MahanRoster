@@ -87,6 +87,8 @@ export interface TaskType {
   /** auto = by night hours; home = fit for הת"ש (never a night on base); closed = not for הת"ש */
   tash_rule: "auto" | "home" | "closed";
   qualifying_duty: boolean;
+  /** "רק לבעלי פטור" (3.7.0): performer and reserve only from those with priority */
+  priority_only?: boolean;
   /** ranks that may do it (any of them); null = every rank */
   allowed_rank_ids: string[] | null;
   gender: "male" | "female" | null;

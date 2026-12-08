@@ -874,3 +874,28 @@ def test_close_gaps_probe_says_what_stops_a_move():
     assert close_gaps(p, prep, chosen, {}, {}, deadline=1e18, probe=("d1", "A", "B")) == []
     why = close_gaps(p, prep, chosen, {}, {"A": 2.0}, deadline=1e18, probe=("d1", "A", "B"))
     assert any("giver under target" in w for w in why)
+
+
+def test_priority_only_duty_reserve_only_with_priority_own_gaf_first():
+    """"רק לבעלי פטור" (3.7.0): performer and reserve only from those with priority; the reserve from the
+    performer's gaf when one can, else from another gaf (even mandatory); none – left empty."""
+    day = ("2027-01-04T08:30", "2027-01-04T16:30")
+    P1, P2 = soldier("P1", gaf="G1", qualifies_day_only=True), soldier("P2", gaf="G1", qualifies_day_only=True, baseline_score=4)
+    Q = soldier("Q", gaf="G2", qualifies_day_only=True, baseline_score=2)
+    A = soldier("A", gaf="G1", baseline_score=-20)  # lowest of all, same gaf – but no priority
+    # two with priority in the gaf: both from it
+    p = problem([P1, P2, Q, A], [slot("d", "day", *day)], settings=FAST, priority_only_tasks=["day"])
+    sol = solve(p)
+    roles = {a.soldier_id: a.role for a in sol.assignments}
+    assert roles == {"P1": "performer", "P2": "reserve"} and violations(p, sol) == []
+    # one in the gaf: the reserve from another gaf, not A
+    p = problem([P1, Q, A], [slot("d", "day", *day)], settings=FAST, priority_only_tasks=["day"])
+    sol = solve(p)
+    assert {a.soldier_id for a in sol.assignments} == {"P1", "Q"} and violations(p, sol) == []
+    # one with priority only: the reserve stays empty
+    p = problem([P1, A], [slot("d", "day", *day)], settings=FAST, priority_only_tasks=["day"])
+    sol = solve(p)
+    assert [a.soldier_id for a in sol.assignments] == ["P1"] and sol.unfilled
+    # the same duty without the switch: A, of the gaf, as reserve (as before)
+    sol = solve(problem([P1, A], [slot("d", "day", *day)], settings=FAST))
+    assert {a.soldier_id for a in sol.assignments} == {"P1", "A"}

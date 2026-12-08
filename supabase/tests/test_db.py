@@ -3693,6 +3693,34 @@ def test_qualifying_duty_open_to_all_with_priority(conn):
         assert {r[0] for r in cands} - set(prio)
 
 
+def test_priority_only_duty(conn):
+    """3.7.0 "רק לבעלי פטור": on for ממלכ"ת יום; who lacks priority is "not_priority" (manual – a
+    warning; the draft's check – invalid); the engine gets the list; only on a qualifying duty."""
+    k = conn.execute("""select s.id, t.id from slots s join task_types t on t.id = s.task_type_id
+                        where t.qualifying_duty and s.cycle_id = %s limit 1""", (conn.cycle_id,)).fetchone()
+    if k is None:
+        return
+    conn.execute("update task_types set priority_only = true where id = %s", (k[1],))
+    with pytest.raises(psycopg.errors.CheckViolation):
+        with conn.transaction():
+            conn.execute("update task_types set priority_only = true where not qualifying_duty")
+    with session_as(conn, COORD) as c:
+        c.execute("select public.snapshot_cycle(%s)", (conn.cycle_id,))
+        prio = set(c.execute("select public.qualifying_priority(%s)", (k[0],)).fetchone()[0])
+        cands = c.execute("select soldier_id, reasons from public.slot_candidates(%s)", (k[0],)).fetchall()
+        others = [r for sid, r in cands if sid not in prio]
+        assert others and all("not_priority" in (r or []) for r in others)
+        assert not any("not_priority" in (r or []) for sid, r in cands if sid in prio)
+        c.execute("reset role")
+        inp = c.execute("select public.build_solver_input(%s)", (conn.cycle_id,)).fetchone()[0]
+        assert str(k[1]) in inp["priority_only_tasks"]
+    # the potential matrix counts only a duty with a category
+    conn.execute("update task_types set category_id = (select id from duty_categories limit 1) where id = %s and category_id is null", (k[1],))
+    pot = conn.execute("""select count(*) from app.potential_static(%s) where task_type_id = %s and 'not_priority' = any(reasons)""",
+                       (conn.cycle_id, k[1])).fetchone()[0]
+    assert pot > 0
+
+
 def test_tour_opens_by_itself_three_times_or_until_dismissed(conn):
     with session_as(conn, COORD) as c:
         c.execute("reset role")

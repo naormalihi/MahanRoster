@@ -350,6 +350,13 @@ class Problem:
     # last one before this run (the date entered for before the system, or any cycle's – the draft's
     # too). Not twice within a year unless no one else fits; whoever did one longest ago first.
     annual_slots: list[str] = field(default_factory=list)
+    # "רק לבעלי פטור" (3.7.0): qualifying duties whose performers and reserves come only from those
+    # with priority for them (see EligibilityIndex.priority); a reserve from the performer's gaf
+    # when one can, else from another gaf – even a mandatory one.
+    priority_only_tasks: list[str] = field(default_factory=list)
+
+    def priority_only(self, slot: "Slot") -> bool:
+        return slot.task_type_id in self.priority_only_tasks
     annual_last: dict[str, date] = field(default_factory=dict)
 
     def eve_days(self) -> set[date]:

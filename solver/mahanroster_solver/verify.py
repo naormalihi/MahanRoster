@@ -52,7 +52,8 @@ def violations(problem: Problem, solution: Solution) -> list[str]:
         for res in roles[ROLE_RESERVE]:
             if (res, kid, ROLE_RESERVE) in fixed:
                 continue  # published facts are kept as they are
-            if soldiers[res].service_type == SERVICE_MANDATORY and soldiers[res].gaf_id not in perf_gafs:
+            if soldiers[res].service_type == SERVICE_MANDATORY and soldiers[res].gaf_id not in perf_gafs \
+                    and not problem.priority_only(k):  # "רק לבעלי פטור": another gaf when none of his (3.7.0)
                 out.append(f"{kid}: עתודת חובה {res} לא ממסגרת המבצע")
 
     eves = problem.eve_days()

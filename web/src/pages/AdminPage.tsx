@@ -121,6 +121,7 @@ const EMPTY_TASK: TaskTypeInput = {
   second_role_allowed: false,
   tash_rule: "auto",
   qualifying_duty: false,
+  priority_only: false,
   allowed_rank_ids: null,
   gender: null,
   default_start_time: "08:00",
@@ -504,8 +505,19 @@ export function TaskDialog(props: {
               label="משימה מזכה"
               info="פתוחה גם למשרתי הורה ולבעלי פטור מזכה."
               checked={t.qualifying_duty}
-              onChange={(v) => set("qualifying_duty", v)}
+              onChange={(v) => {
+                set("qualifying_duty", v);
+                if (!v) set("priority_only", false);
+              }}
             />
+            {t.qualifying_duty && (
+              <SwitchRow
+                label="רק לבעלי פטור"
+                info="המנוע משבץ מבצע ועתודה רק מבעלי העדיפות – משרתי הורה, בעלי פטור מזכה והאוכלוסיות שהוגדרו במשימה. עתודה מהמסגרת של המבצע אם יש, אחרת ממסגרת אחרת. אין אף אחד פנוי – המשבצת נשארת ריקה ומופיעה בחוסרים. שיבוץ ידני של אחר – מותר, עם אזהרה."
+                checked={!!t.priority_only}
+                onChange={(v) => set("priority_only", v)}
+              />
+            )}
             <SwitchRow label="פעילה" info="משימה לא פעילה לא משובצת." checked={t.is_active} onChange={(v) => set("is_active", v)} last />
           </Box>
         </Stack>
@@ -589,7 +601,7 @@ function CatalogTab() {
       {t.is_weekend_type && <Chip size="small" label="שבת" />}
       {t.includes_holidays && <Chip size="small" label="כולל חג" />}
       {t.is_annual && <Chip size="small" color="primary" variant="outlined" label="שנתית" />}
-      {t.qualifying_duty && <Chip size="small" color="primary" variant="outlined" label="מזכה" />}
+      {t.qualifying_duty && <Chip size="small" color="primary" variant="outlined" label={t.priority_only ? "רק לבעלי פטור" : "מזכה"} />}
       {t.requires_weapon && <Chip size="small" variant="outlined" label="נשק" />}
       {t.second_role_allowed && <Chip size="small" variant="outlined" label="גם תפקיד שני" />}
       {t.shachar_only ? <Chip size="small" color="primary" label='רק שח"ר' /> : t.shachar_compatible && <Chip size="small" variant="outlined" label='שח"ר' />}
