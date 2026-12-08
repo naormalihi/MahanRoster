@@ -622,3 +622,14 @@ export function cycleProgress(
     text: left === 1 ? "היום האחרון" : `עוד ${left} ימים`,
   };
 }
+
+/** "2027-01-01" → "1.1" */
+export const dayMonth = (d: string) => {
+  const [, m, day] = d.slice(0, 10).split("-");
+  return `${Number(day)}.${Number(m)}`;
+};
+
+/** A cycle in one short line (3.5.8, 3.7.2): the name carries the year, the dates without it –
+ * "ינואר – יוני 2027 · 1.1–8.7". */
+export const cycleSpan = (c: { name: string; start_date: string; end_date: string }) =>
+  `${c.name} · ${dayMonth(c.start_date)}–${dayMonth(c.end_date)}`;

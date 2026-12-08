@@ -24,7 +24,7 @@ import { lazyPage as lazy } from "../lib/lazyPage";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
-import { stageLabel, type Cycle } from "../lib/cycles";
+import { cycleSpan, stageLabel, type Cycle } from "../lib/cycles";
 import { draftFacts, pendingSlots, nextAction, STEPS, stepNav, stepStates, type CycleFacts, type StepKey, type StepState, type Tone } from "../lib/workspace";
 import { StagePanel } from "./CyclesPage";
 import { announceBoardChange } from "../components/SlotActions";
@@ -261,15 +261,16 @@ export function CycleWorkspace({ step }: { step: StepKey }) {
   const states = facts ? stepStates(cycle, facts) : null;
   return (
     <Stack spacing={2}>
-      <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-        <Box sx={{ flex: 1, minWidth: 220 }}>
-          <Typography variant="h1">תכנון ושיבוץ</Typography>
+      {/* one short line, as in "נתוני היחידה" (3.7.2): the name carries the year, the dates without it, the stage as a tag */}
+      <Box>
+        <Typography variant="h1">תכנון ושיבוץ</Typography>
+        <Stack direction="row" sx={{ alignItems: "center", gap: 1, flexWrap: "wrap", mt: 0.25 }}>
           <Typography variant="body2" color="text.secondary">
-            {cycle.name} · {fmt(cycle.start_date)} – {fmt(cycle.end_date)}
+            {cycleSpan(cycle)}
           </Typography>
-        </Box>
-        <Chip label={`שלב: ${stageLabel(cycle.status)}`} color={locked ? "success" : "primary"} variant={locked ? "filled" : "outlined"} />
-      </Stack>
+          <Chip size="small" label={stageLabel(cycle.status)} color={locked ? "success" : "primary"} variant="outlined" sx={{ height: 22 }} />
+        </Stack>
+      </Box>
       <StepTabs step={step} states={states} />
       {/* the schedule step says it on its own status card */}
       {locked && step !== "overview" && step !== "operate" && step !== "schedule" && (

@@ -48,6 +48,7 @@ import {
   addDaysIso,
   autoArchiveDay,
   canArchive,
+  dayMonth,
   planningCycle,
   cycleProblems,
   cycleProgress,
@@ -179,7 +180,7 @@ export function StagePanel({ cycle, inWorkspace }: { cycle: Cycle; inWorkspace?:
           </Typography>
           {!inWorkspace && (
             <Typography variant="body2" color="text.secondary">
-              {fmt(cycle.start_date)} – {fmt(cycle.end_date)}
+              {dayMonth(cycle.start_date)}–{dayMonth(cycle.end_date)}
             </Typography>
           )}
           <DeadlineEditor cycle={cycle} />

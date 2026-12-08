@@ -16,7 +16,7 @@ import { isStaff, type BoardRow } from "../lib/api";
 import { mfaResetters } from "../lib/users";
 import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
-import { stageLabel } from "../lib/cycles";
+import { dayMonth, stageLabel } from "../lib/cycles";
 import { addDays } from "../lib/dates";
 import { currentStep, nextAction, STEPS, stepStates, type StepKey } from "../lib/workspace";
 import { weekDays, type WeekDay } from "../lib/weekDays";
@@ -393,7 +393,7 @@ export function HomePage() {
             action={
               <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
                 <Typography variant="caption" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
-                  {fmtDay(cycle.start_date)} – {fmtDay(cycle.end_date)}
+                  {dayMonth(cycle.start_date)}–{dayMonth(cycle.end_date)}
                 </Typography>
                 <Chip size="small" label={step >= 1 && step <= 5 ? `שלב ${step} מתוך 5` : stageLabel(cycle.status)} color="primary" variant="outlined" />
               </Stack>

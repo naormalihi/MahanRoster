@@ -29,7 +29,7 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { myGafNames, saveDashboardSet } from "../lib/dashboardSet";
 import type { BoardRow } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { stageLabel, type CycleStatus } from "../lib/cycles";
+import { cycleSpan, stageLabel, type CycleStatus } from "../lib/cycles";
 import {
   ACTION_LABEL,
   collapseRepeats,
@@ -44,11 +44,6 @@ import { dayLabel, spanLabel, upcomingWeekend } from "../lib/dates";
 import { useLiveTick } from "../lib/live";
 
 const fmt = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
-/** "2027-01-01" → "1.1" */
-const dayMonth = (d: string) => {
-  const [, m, day] = d.slice(0, 10).split("-");
-  return `${Number(day)}.${Number(m)}`;
-};
 const POP: Record<string, string> = { mandatory: "חובה", career: "קבע" };
 
 type Tone = "info" | "secondary" | "success" | "error" | "warning";
@@ -532,7 +527,7 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
         {/* one short line (3.5.8): the name carries the year, the dates without it, the stage as a tag */}
         <Stack direction="row" sx={{ alignItems: "center", gap: 1, flexWrap: "wrap", mt: 0.25 }}>
           <Typography variant="body2" color="text.secondary">
-            {d.cycle ? `${d.cycle.name} · ${dayMonth(d.cycle.start_date)}–${dayMonth(d.cycle.end_date)}` : "עוד אין מחזור שפורסם"}
+            {d.cycle ? cycleSpan(d.cycle) : "עוד אין מחזור שפורסם"}
           </Typography>
           {d.cycle && <Chip size="small" color="success" variant="outlined" label="פורסם" sx={{ height: 22 }} />}
         </Stack>
