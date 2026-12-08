@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.7.4",
+    date: "2026-12-09",
+    items: [
+      "פוטנציאל: לחיצה על משימה ב\"סה״כ פוטנציאל\" – מי יכול לבצע אותה, הזמינים קודם; מי שלא – מקופל בסוף עם הסיבה",
+    ],
+  },
+  {
     version: "3.7.3",
     date: "2026-12-08",
     items: [
