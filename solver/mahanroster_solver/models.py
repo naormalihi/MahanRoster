@@ -166,6 +166,9 @@ class Exemption:
     restricted_hours: Optional[str] = None
     # Qualifying duties the holder may do while exempt (פטור רפואי → ממלכ"ת יום).
     qualifies_task_type_ids: list[str] = field(default_factory=list)
+    # 3.7.2: it really relieved him of a duty he is fit for (or it is full) – only such an exemption
+    # gives priority for a duty "לבעלי פטור בלבד".
+    relieves: bool = True
 
 
 @dataclass

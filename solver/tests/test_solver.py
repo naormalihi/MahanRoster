@@ -915,3 +915,18 @@ def test_priority_only_duty_any_exemption_in_force_counts():
     p = problem([E, F, A], [slot("d", "day", *day)], settings=FAST, priority_only_tasks=["day"], exemptions=ex)
     sol = solve(p)
     assert {a.soldier_id: a.role for a in sol.assignments} == {"F": "performer", "E": "reserve"} and violations(p, sol) == []
+
+
+def test_priority_only_duty_an_exemption_that_relieved_nothing_does_not_count():
+    """3.7.2: an exemption gives priority only when it really relieved him of a duty he is fit for
+    (the database marks it "relieves"); otherwise he does his duties like everyone."""
+    from mahanroster_solver.models import Exemption
+    day = ("2027-01-04T08:30", "2027-01-04T16:30")
+    E = soldier("E", gaf="G1", baseline_score=-20)
+    F = soldier("F", gaf="G1", baseline_score=10)
+    ex = [Exemption("E", date(2027, 1, 1), date(2027, 1, 31), excluded_task_type_ids=["guard"], relieves=False),
+          Exemption("F", date(2027, 1, 1), date(2027, 1, 31), excluded_task_type_ids=["guard"])]
+    p = problem([E, F], [slot("d", "day", *day)], settings=FAST, priority_only_tasks=["day"], exemptions=ex)
+    sol = solve(p)
+    assert {a.soldier_id: a.role for a in sol.assignments if a.role == "performer"} == {"F": "performer"}
+    assert "E" not in {a.soldier_id for a in sol.assignments}
