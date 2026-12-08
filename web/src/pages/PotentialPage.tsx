@@ -8,11 +8,13 @@ import {
   Box,
   Button,
   CircularProgress,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  IconButton,
   InputAdornment,
   MenuItem,
   Paper,
@@ -35,6 +37,10 @@ import {
   useTheme,
 } from "@mui/material";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import CloseIcon from "@mui/icons-material/Close";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import type { NamedRef } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCycle } from "../lib/cycleContext";
@@ -217,6 +223,21 @@ function MatrixTab(props: {
   const sortBy = (key: string) =>
     setSort((cur) => (cur.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: key.startsWith("cat:") ? "desc" : "asc" }));
   const narrow = useNarrow();
+  // "מי יכול לבצע" (3.7.4): a category picked in "סה״כ פוטנציאל" – only those who can, the most available
+  // first; the others folded at the end with the reason. Kept in the address, as on the board.
+  const [params, setParams] = useSearchParams();
+  const pick = params.get("cat") && categories.some((c) => c.id === params.get("cat")) ? params.get("cat")! : "";
+  const setPick = (id: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (id && id !== pick) n.set("cat", id);
+        else n.delete("cat");
+        return n;
+      },
+      { replace: true },
+    );
+  const [showOut, setShowOut] = useState(false);
 
   const at = useMemo(() => new Map(data.cells.map((c) => [`${c.soldier_id}|${c.category_id}`, c])), [data.cells]);
   const rank = useMemo(() => new Map(data.snapshot.map((s) => [s.soldier_id, s.rank_name])), [data.snapshot]);
@@ -229,7 +250,10 @@ function MatrixTab(props: {
       if (q && !info?.full_name.includes(q.trim())) return false;
       if (gaf && info?.gaf_name !== gaf) return false;
       const mine = categories.map((c) => at.get(`${s.soldier_id}|${c.id}`)).filter(Boolean) as PotentialCell[];
-      if (onlyEligible && !mine.some((c) => effective(c) > 0)) return false;
+      if (pick) {
+        const c = at.get(`${s.soldier_id}|${pick}`);
+        if (!c || effective(c) <= 0) return false;
+      } else if (onlyEligible && !mine.some((c) => effective(c) > 0)) return false;
       if (onlyMarked && !mine.some((c) => c.override_value !== null || (effective(c) > 0 && effective(c) < 1))) return false;
       return true;
     })
@@ -237,6 +261,10 @@ function MatrixTab(props: {
       const name = (a.info?.full_name ?? "").localeCompare(b.info?.full_name ?? "", "he");
       const sign = sort.dir === "asc" ? 1 : -1;
       let d = 0;
+      if (pick) {
+        const v = (id: string) => effective(at.get(`${id}|${pick}`)!);
+        return v(b.s.soldier_id) - v(a.s.soldier_id) || name;
+      }
       if (sort.key === "gaf") d = (a.info?.gaf_name ?? "").localeCompare(b.info?.gaf_name ?? "", "he");
       else if (sort.key === "rank") d = (rank.get(a.s.soldier_id) ?? "").localeCompare(rank.get(b.s.soldier_id) ?? "", "he", { numeric: true });
       else if (sort.key.startsWith("cat:")) {
@@ -249,6 +277,47 @@ function MatrixTab(props: {
       } else return sign * name;
       return sign * d || name;
     });
+  const picked = categories.find((c) => c.id === pick);
+  const out = pick
+    ? data.snapshot
+        .map((s) => ({ s, info: props.soldiers.get(s.soldier_id), cell: at.get(`${s.soldier_id}|${pick}`) }))
+        .filter(({ info, cell }) => (!q || info?.full_name.includes(q.trim())) && (!gaf || info?.gaf_name === gaf) && !(cell && effective(cell) > 0))
+        .sort((a, b) => (a.info?.full_name ?? "").localeCompare(b.info?.full_name ?? "", "he"))
+    : [];
+  const pickedBar = picked && (
+    <Paper variant="outlined" sx={{ px: 1.5, py: 0.75, display: "flex", alignItems: "center", gap: 1, borderColor: "primary.main" }}>
+      <Typography variant="body2" sx={{ flex: 1 }}>
+        <b>{picked.name}</b> · {rows.length} יכולים לבצע{out.length ? ` · ${out.length} לא` : ""}
+      </Typography>
+      <IconButton size="small" aria-label="ביטול הסינון" onClick={() => setPick("")}>
+        <CloseIcon fontSize="small" />
+      </IconButton>
+    </Paper>
+  );
+  const outList = pick && out.length > 0 && (
+    <Paper variant="outlined">
+      <Button fullWidth onClick={() => setShowOut((v) => !v)} endIcon={showOut ? <ExpandLessIcon /> : <ExpandMoreIcon />} sx={{ justifyContent: "space-between", px: 1.5 }} color="inherit">
+        לא זכאים ({out.length})
+      </Button>
+      <Collapse in={showOut} unmountOnExit>
+        <Stack sx={{ px: 1.5, pb: 1 }} divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+          {out.map(({ s, info, cell }) => (
+            <Box key={s.soldier_id} sx={{ py: 0.75, cursor: cell ? "pointer" : undefined }} onClick={() => cell && setEditing(cell)}>
+              <Typography variant="body2">
+                {info?.full_name ?? "—"}{" "}
+                <Typography component="span" variant="caption" color="text.secondary">
+                  {frameworkName(info?.gaf_name)} · {rank.get(s.soldier_id) ?? ""}
+                </Typography>
+              </Typography>
+              <Typography variant="caption" color="text.secondary" dir="auto">
+                {cell ? (cell.override_value !== null ? `תוקן ידנית ל-0 – ${cell.override_reason}` : reasonText(cell.reasons) || "לא זכאי") : "לא זכאי"}
+              </Typography>
+            </Box>
+          ))}
+        </Stack>
+      </Collapse>
+    </Paper>
+  );
   const head = (key: string, label: ReactNode, sx?: object) => (
     <TableCell key={key} sx={sx} sortDirection={sort.key === key ? sort.dir : false}>
       <TableSortLabel active={sort.key === key} direction={sort.key === key ? sort.dir : key.startsWith("cat:") ? "desc" : "asc"} onClick={() => sortBy(key)}>
@@ -342,12 +411,54 @@ function MatrixTab(props: {
             </Typography>
             <Stack direction="row" sx={{ gap: 0.75, flexWrap: "wrap" }}>
               {summary.map((x) => (
-                <Chip key={x.category_id} size="small" sx={{ bgcolor: "background.paper" }} label={`${categories.find((c) => c.id === x.category_id)?.name ?? ""} · ${x.total}`} />
+                <Chip
+                  key={x.category_id}
+                  size="small"
+                  clickable
+                  onClick={() => setPick(x.category_id)}
+                  color={pick === x.category_id ? "primary" : "default"}
+                  sx={pick === x.category_id ? undefined : { bgcolor: "background.paper" }}
+                  label={`${categories.find((c) => c.id === x.category_id)?.name ?? ""} · ${x.total}`}
+                />
               ))}
             </Stack>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+              לחיצה על משימה – מי יכול לבצע אותה
+            </Typography>
           </Paper>
+          {pickedBar}
           <CardList>
             {rows.map(({ s, info }) => {
+              if (picked) {
+                const cell = at.get(`${s.soldier_id}|${picked.id}`)!;
+                const v = effective(cell);
+                return (
+                  <RowCard
+                    key={s.soldier_id}
+                    title={info?.full_name ?? "—"}
+                    sub={`${frameworkName(info?.gaf_name)} · ${rank.get(s.soldier_id) ?? ""}`}
+                    lines={[
+                      <Stack key="v" component="span" direction="row" sx={{ gap: 0.5, mt: 0.25, alignItems: "center" }}>
+                        <Chip
+                          size="small"
+                          label={`${picked.name} ${cellText(v) || "0"}`}
+                          title={cellTitle(cell)}
+                          onClick={() => setEditing(cell)}
+                          sx={{
+                            bgcolor: (t) => (v === 1 ? alpha(t.palette.success.main, 0.16) : alpha(t.palette.warning.main, 0.18)),
+                            border: cell.override_value !== null ? "2px solid #e8700f" : undefined,
+                          }}
+                        />
+                        {v < 1 && (
+                          <Typography component="span" variant="caption" color="text.secondary">
+                            {cell.override_value !== null ? "תוקן ידנית" : `זמין ${cell.available_days} מתוך ${cell.cycle_days} ימים`}
+                          </Typography>
+                        )}
+                      </Stack>,
+                    ]}
+                  />
+                );
+              }
               const cells = categories.map((c) => ({ c, cell: at.get(`${s.soldier_id}|${c.id}`) })).filter((x) => x.cell) as { c: NamedRef; cell: PotentialCell }[];
               const open = cells.filter((x) => effective(x.cell) > 0 || x.cell.override_value !== null);
               const closed = cells.filter((x) => !(effective(x.cell) > 0 || x.cell.override_value !== null));
@@ -391,8 +502,11 @@ function MatrixTab(props: {
               );
             })}
           </CardList>
+          {outList}
         </>
       ) : (
+      <>
+      {pickedBar}
       <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: "70vh" }}>
         <Table size="small" stickyHeader>
           <TableHead>
@@ -420,7 +534,19 @@ function MatrixTab(props: {
                 סה״כ פוטנציאל
               </TableCell>
               {summary.map((s) => (
-                <TableCell key={s.category_id} sx={{ top: 37, textAlign: "center", fontWeight: 700, bgcolor: (t) => alpha(t.palette.primary.main, 0.1) }} title={`${s.full} מלאים · ${s.partial} חלקיים · ${s.overrides} תיקונים`}>
+                <TableCell
+                  key={s.category_id}
+                  onClick={() => setPick(s.category_id)}
+                  sx={{
+                    top: 37,
+                    textAlign: "center",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    bgcolor: (t) => alpha(t.palette.primary.main, pick === s.category_id ? 0.35 : 0.1),
+                    "&:hover": { bgcolor: (t) => alpha(t.palette.primary.main, 0.25) },
+                  }}
+                  title={`${s.full} מלאים · ${s.partial} חלקיים · ${s.overrides} תיקונים\nלחיצה – מי יכול לבצע`}
+                >
                   {s.total}
                 </TableCell>
               ))}
@@ -445,6 +571,8 @@ function MatrixTab(props: {
           </TableBody>
         </Table>
       </TableContainer>
+      {outList}
+      </>
       )}
       <Typography variant="caption" color="text.secondary">
         {rows.length} עובדים מוצגים מתוך {data.snapshot.length} במחזור.
