@@ -1252,8 +1252,14 @@ export function SoldiersPage() {
         <Typography variant="h1" sx={{ flex: { xs: "1 0 100%", sm: 1 }, whiteSpace: "nowrap" }}>
           כוח אדם
         </Typography>
+        {/* on a phone: the two buttons in equal halves of the line (3.7.4) */}
         {staffUser && (
-          <Button variant="outlined" startIcon={<PersonAddIcon />} onClick={() => setAdding(true)}>
+          <Button
+            variant="outlined"
+            startIcon={<PersonAddIcon />}
+            onClick={() => setAdding(true)}
+            sx={{ flex: { xs: "1 1 0", sm: "0 0 auto" }, minWidth: 0, whiteSpace: "nowrap" }}
+          >
             הוספת עובד
           </Button>
         )}
@@ -1262,6 +1268,7 @@ export function SoldiersPage() {
           startIcon={<UploadIcon />}
           component={RouterLink}
           to="/soldiers/import"
+          sx={{ flex: { xs: "1 1 0", sm: "0 0 auto" }, minWidth: 0, whiteSpace: "nowrap" }}
         >
           טעינת כוח אדם
         </Button>
