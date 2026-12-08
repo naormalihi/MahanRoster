@@ -501,23 +501,16 @@ export function TaskDialog(props: {
               checked={!!t.is_annual}
               onChange={(v) => set("is_annual", v)}
             />
+            {/* one setting since 3.7.2 ("מזכה" and "רק לבעלי פטור" were two) – by the instruction for ממלכ"ת יום */}
             <SwitchRow
-              label="משימה מזכה"
-              info="פתוחה גם למשרתי הורה ולבעלי פטור מזכה."
+              label="משימה לבעלי פטור בלבד"
+              info="מבצע ועתודה רק ממי שבעדיפות: בעלי פטור תורנויות גורף, בעלי פטור שפוטר אותם ממשימה שהם כשירים לה, משרתי הורה, בעלי פטור מזכה והאוכלוסיות שסומנו במשימה (למשל מתנדבים). תמיד בתוך הדרגות שסומנו. פטור ממשימה שהעובד ממילא לא מבצע לא מזכה. עתודה מהמסגרת של המבצע אם יש, אחרת ממסגרת אחרת. אין אף אחד פנוי – המשבצת נשארת ריקה ומופיעה בחוסרים. שיבוץ ידני של אחר – מותר, עם אזהרה."
               checked={t.qualifying_duty}
               onChange={(v) => {
                 set("qualifying_duty", v);
-                if (!v) set("priority_only", false);
+                set("priority_only", v);
               }}
             />
-            {t.qualifying_duty && (
-              <SwitchRow
-                label="רק לבעלי פטור"
-                info="המנוע משבץ מבצע ועתודה רק מבעלי פטור – כל מי שיש לו פטור מאושר בתוקף ביום המשימה (מכל סוג), וגם משרתי הורה, בעלי פטור מזכה והאוכלוסיות שהוגדרו במשימה. תמיד בתוך הדרגות שסומנו. עתודה מהמסגרת של המבצע אם יש, אחרת ממסגרת אחרת. אין אף אחד פנוי – המשבצת נשארת ריקה ומופיעה בחוסרים. שיבוץ ידני של אחר – מותר, עם אזהרה."
-                checked={!!t.priority_only}
-                onChange={(v) => set("priority_only", v)}
-              />
-            )}
             <SwitchRow label="פעילה" info="משימה לא פעילה לא משובצת." checked={t.is_active} onChange={(v) => set("is_active", v)} last />
           </Box>
         </Stack>
@@ -601,7 +594,7 @@ function CatalogTab() {
       {t.is_weekend_type && <Chip size="small" label="שבת" />}
       {t.includes_holidays && <Chip size="small" label="כולל חג" />}
       {t.is_annual && <Chip size="small" color="primary" variant="outlined" label="שנתית" />}
-      {t.qualifying_duty && <Chip size="small" color="primary" variant="outlined" label={t.priority_only ? "רק לבעלי פטור" : "מזכה"} />}
+      {t.qualifying_duty && <Chip size="small" color="primary" variant="outlined" label="לבעלי פטור בלבד" />}
       {t.requires_weapon && <Chip size="small" variant="outlined" label="נשק" />}
       {t.second_role_allowed && <Chip size="small" variant="outlined" label="גם תפקיד שני" />}
       {t.shachar_only ? <Chip size="small" color="primary" label='רק שח"ר' /> : t.shachar_compatible && <Chip size="small" variant="outlined" label='שח"ר' />}

@@ -546,7 +546,7 @@ def test_potential_matches_the_engine_eligibility(conn):
         slot = models.Slot(id="probe", task_type_id=t.id, starts_at=mid, ends_at=mid + timedelta(hours=24))
         for s in problem.soldiers:
             py = set(idx.check(s, slot)) & STATIC_REASONS
-            assert sql_static[(s.id, t.id)] == py, (s.id, t.name, sql_static[(s.id, t.id)], py)
+            assert sql_static[(s.id, t.id)] - {"not_priority"} == py, (s.id, t.name, sql_static[(s.id, t.id)], py)
             compared += 1
     assert compared > 1000
 
@@ -3292,7 +3292,7 @@ def test_order_inversions_only_beyond_one_duty(conn):
     cycle = conn.cycle_id
     with conn.transaction():
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
-        task = conn.execute("select id from task_types where is_active and not is_weekend_type order by code limit 1").fetchone()[0]
+        task = conn.execute("select id from task_types where is_active and not is_weekend_type and not qualifying_duty order by code limit 1").fetchone()[0]
         slot = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
                             "(%s, %s, date_trunc('day', now()) + interval '5 days 8 hours', date_trunc('day', now()) + interval '5 days 20 hours') returning id",
                             (cycle, task)).fetchone()[0]
@@ -3340,7 +3340,8 @@ def test_order_inversions_only_beyond_one_duty(conn):
         _claims(conn, COORD)
         q = conn.execute("select explained from public.order_inversions(%s) where slot_id = %s", (cycle, slot)).fetchall()
         conn.execute("reset role")
-        assert q and all("בעדיפות" in (e or "") for (e,) in q)
+        # 3.7.2: a qualifying duty is for those with priority only – b is not a candidate at all
+        assert q == [] or all("בעדיפות" in (e or "") for (e,) in q)
         conn.execute("update task_types set qualifying_duty = false where id = %s", (task,))
         conn.execute("update cycle_soldier_snapshot set qualifies_day_only = false where cycle_id = %s", (cycle,))
         # 3.4.5: what stops the engine is said too – a ת"ש 7 slot it does not move in
@@ -3701,9 +3702,11 @@ def test_priority_only_duty(conn):
     if k is None:
         return
     conn.execute("update task_types set priority_only = true where id = %s", (k[1],))
-    with pytest.raises(psycopg.errors.CheckViolation):
-        with conn.transaction():
-            conn.execute("update task_types set priority_only = true where not qualifying_duty")
+    # 3.7.2: one setting – "priority only" follows "qualifying", both ways
+    with conn.transaction():
+        conn.execute("update task_types set priority_only = true where not qualifying_duty")
+        assert conn.execute("select count(*) from task_types where priority_only <> qualifying_duty").fetchone()[0] == 0
+        raise psycopg.Rollback()
     with session_as(conn, COORD) as c:
         c.execute("select public.snapshot_cycle(%s)", (conn.cycle_id,))
         prio = set(c.execute("select public.qualifying_priority(%s)", (k[0],)).fetchone()[0])
@@ -3716,7 +3719,25 @@ def test_priority_only_duty(conn):
         assert str(k[1]) in inp["priority_only_tasks"]
         # 3.7.1: an ordinary exemption in force on the duty's day (here – from another duty) gives priority
         other = next(sid for sid, r in cands if sid not in prio and r == ["not_priority"])
-        guard = c.execute("select id from task_types where id <> %s and is_active limit 1", (k[1],)).fetchone()[0]
+        # 3.7.2: an exemption from a duty he is fit for (one that really relieved him)
+        day = c.execute("select (starts_at at time zone app.tz())::date from slots where id = %s", (k[0],)).fetchone()[0]
+        c.execute("update task_types set category_id = (select id from duty_categories limit 1) where category_id is null")
+        fit = c.execute("""select te.task_type_id from app.task_eligibility(%s, greatest(%s, current_date), greatest(%s, current_date)) te
+                           join task_types t on t.id = te.task_type_id where te.ok and not t.qualifying_duty limit 1""", (other, day, day)).fetchone()
+        unfit = c.execute("""select te.task_type_id from app.task_eligibility(%s, greatest(%s, current_date), greatest(%s, current_date)) te
+                             join task_types t on t.id = te.task_type_id where not te.ok and te.reason in ('דרגה', 'רק לחובה', 'רק לקבע', 'רק לגברים', 'רק לנשים')
+                               and not t.qualifying_duty limit 1""", (other, day, day)).fetchone()
+        if fit is None:
+            return
+        guard = fit[0]
+        if unfit:
+            # an exemption only from a duty he is not fit for relieved nothing: no priority
+            et0 = c.execute("insert into exemption_types (name, requires_duty_list) values ('פטור חלקי – 3.7.2', true) returning id").fetchone()[0]
+            e0 = c.execute("""insert into exemptions (soldier_id, exemption_type_id, kind, start_date, end_date, excluded_task_type_ids, status, proof_checked_at)
+                              values (%s, %s, 'partial', %s, %s, %s, 'approved', now()) returning id""", (other, et0, day, day, [unfit[0]])).fetchone()[0]
+            assert c.execute("select app.exemption_relieves(%s)", (e0,)).fetchone()[0] is False
+            assert c.execute("select app.qualifying_priority(%s, %s)", (other, k[0])).fetchone()[0] is False
+            c.execute("delete from exemptions where id = %s", (e0,))
         et = c.execute("insert into exemption_types (name, requires_duty_list) values ('פטור חלקי – 3.7.1', true) returning id").fetchone()[0]
         c.execute("""insert into exemptions (soldier_id, exemption_type_id, kind, start_date, end_date, excluded_task_type_ids, status, proof_checked_at)
                      select %s, %s, 'partial', (s.starts_at at time zone app.tz())::date, (s.starts_at at time zone app.tz())::date, %s, 'approved', now()
