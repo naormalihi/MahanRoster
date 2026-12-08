@@ -3714,6 +3714,17 @@ def test_priority_only_duty(conn):
         c.execute("reset role")
         inp = c.execute("select public.build_solver_input(%s)", (conn.cycle_id,)).fetchone()[0]
         assert str(k[1]) in inp["priority_only_tasks"]
+        # 3.7.1: an ordinary exemption in force on the duty's day (here – from another duty) gives priority
+        other = next(sid for sid, r in cands if sid not in prio and r == ["not_priority"])
+        guard = c.execute("select id from task_types where id <> %s and is_active limit 1", (k[1],)).fetchone()[0]
+        et = c.execute("insert into exemption_types (name, requires_duty_list) values ('פטור חלקי – 3.7.1', true) returning id").fetchone()[0]
+        c.execute("""insert into exemptions (soldier_id, exemption_type_id, kind, start_date, end_date, excluded_task_type_ids, status, proof_checked_at)
+                     select %s, %s, 'partial', (s.starts_at at time zone app.tz())::date, (s.starts_at at time zone app.tz())::date, %s, 'approved', now()
+                     from slots s where s.id = %s""", (other, et, [guard], k[0]))
+        assert c.execute("select app.qualifying_priority(%s, %s)", (other, k[0])).fetchone()[0] is True
+        assert other in c.execute("select public.qualifying_priority(%s)", (k[0],)).fetchone()[0]
+        r = c.execute("select reasons from app.slot_candidates_for(%s, %s)", (k[0], other)).fetchone()[0]
+        assert "not_priority" not in r
     # the potential matrix counts only a duty with a category
     conn.execute("update task_types set category_id = (select id from duty_categories limit 1) where id = %s and category_id is null", (k[1],))
     pot = conn.execute("""select count(*) from app.potential_static(%s) where task_type_id = %s and 'not_priority' = any(reasons)""",

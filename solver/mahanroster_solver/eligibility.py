@@ -155,7 +155,12 @@ class EligibilityIndex:
             task.id in e.qualifies_task_type_ids and e.start_date <= first_day and e.end_date >= last_day
             for e in self.exemptions.get(soldier.id, ())
         )
-        return soldier.qualifies_day_only or listed or by_exemption
+        # "רק לבעלי פטור" (3.7.1): any approved exemption in force on the duty's days – of any type (one
+        # that exempts him from this duty keeps him out anyway, by the "exemption" reason)
+        any_exemption = task.id in self.problem.priority_only_tasks and any(
+            e.start_date <= last_day and e.end_date >= first_day for e in self.exemptions.get(soldier.id, ())
+        )
+        return soldier.qualifies_day_only or listed or by_exemption or any_exemption
 
     def check(self, soldier: Soldier, slot: Slot) -> list[str]:
         task = self.tasks[slot.task_type_id]

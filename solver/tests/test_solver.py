@@ -899,3 +899,19 @@ def test_priority_only_duty_reserve_only_with_priority_own_gaf_first():
     # the same duty without the switch: A, of the gaf, as reserve (as before)
     sol = solve(problem([P1, A], [slot("d", "day", *day)], settings=FAST))
     assert {a.soldier_id for a in sol.assignments} == {"P1", "A"}
+
+
+def test_priority_only_duty_any_exemption_in_force_counts():
+    """3.7.1: in a duty "רק לבעלי פטור", a holder of any exemption in force (here – from guard duty
+    only) has priority; one whose exemption ended does not."""
+    from mahanroster_solver.models import Exemption
+    day = ("2027-01-04T08:30", "2027-01-04T16:30")
+    E = soldier("E", gaf="G1", baseline_score=10)
+    F = soldier("F", gaf="G1", baseline_score=5)
+    A = soldier("A", gaf="G1", baseline_score=-20)
+    ex = [Exemption("E", date(2027, 1, 1), date(2027, 1, 31), excluded_task_type_ids=["guard"]),
+          Exemption("F", date(2027, 1, 4), date(2027, 1, 4), excluded_task_type_ids=["guard"]),
+          Exemption("A", date(2026, 12, 1), date(2027, 1, 2), excluded_task_type_ids=["guard"])]
+    p = problem([E, F, A], [slot("d", "day", *day)], settings=FAST, priority_only_tasks=["day"], exemptions=ex)
+    sol = solve(p)
+    assert {a.soldier_id: a.role for a in sol.assignments} == {"F": "performer", "E": "reserve"} and violations(p, sol) == []
