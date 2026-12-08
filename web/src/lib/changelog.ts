@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.7.5",
+    date: "2026-12-09",
+    items: ["כוח אדם: \"הוספת עובד\" ו\"טעינת כוח אדם\" ברוחב שווה בטלפון"],
+  },
+  {
     version: "3.7.4",
     date: "2026-12-09",
     items: [
