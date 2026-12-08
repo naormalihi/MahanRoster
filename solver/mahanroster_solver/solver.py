@@ -64,6 +64,8 @@ NON_PRIORITY_PENALTY = 10**7
 # fairness term, below a qualifying duty without priority and leaving the slot empty.
 ANNUAL_REPEAT_PENALTY = 30 * NON_PRIORITY_PENALTY
 ANNUAL_YEAR = 365
+# "רק לבעלי פטור" (3.7.0): a reserve from another gaf than the performer's – only when none of his can.
+PRIORITY_ONLY_CROSS_GAF_PENALTY = NON_PRIORITY_PENALTY // 10
 # Above the load cap (3.2): per duty over it – above every fairness term, below an annual repeat.
 LOAD_CAP_PENALTY = 15 * NON_PRIORITY_PENALTY
 
@@ -540,6 +542,7 @@ def solve(
 
     # Reserve from the performer's gaf: hard for mandatory reserves, soft for career reserves.
     cross_gaf_terms = []
+    strict_cross_gaf = []
     for k in problem.slots:
         if k.id not in unfilled_r:
             continue
@@ -557,7 +560,13 @@ def solve(
             g = soldiers[sid].gaf_id
             if fixed.get((sid, k.id)) == ROLE_RESERVE:
                 continue  # a published reserve stays, whatever the gaf
-            if soldiers[sid].service_type == SERVICE_MANDATORY and "gaf" not in relax:
+            if problem.priority_only(k):
+                # "רק לבעלי פטור" (3.7.0): from the performer's gaf when one can – else another gaf,
+                # above every fairness term, below leaving the reserve empty
+                c = m.NewBoolVar(f"cg_{sid}_{k.id}")
+                m.Add(c >= r[sid, k.id] - z[g])
+                strict_cross_gaf.append(c)
+            elif soldiers[sid].service_type == SERVICE_MANDATORY and "gaf" not in relax:
                 m.Add(r[sid, k.id] <= z[g])
             else:
                 c = m.NewBoolVar(f"cg_{sid}_{k.id}")
@@ -769,6 +778,10 @@ def solve(
                 objective.append(coef(w.home_nightly_preference * SCALE) * x[sid, k.id])
                 if (sid, k.id) in r:
                     objective.append(coef(w.home_nightly_preference * SCALE) * r[sid, k.id])
+
+    # "רק לבעלי פטור": a reserve from another gaf only when none of the performer's can.
+    for c in strict_cross_gaf:
+        objective.append(PRIORITY_ONLY_CROSS_GAF_PENALTY * c)
 
     # Qualifying duty: to one without priority only when no one with priority can take it.
     for sid, kid in prep.non_priority or ():

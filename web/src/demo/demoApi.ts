@@ -107,7 +107,7 @@ const DEMO_TASKS: TaskType[] = [
   tt("hagnash", "הגנ\"ש", 0, 9, { is_annual: true, includes_holidays: true, is_weekend_type: true, allowed_rank_ids: ["r4", "r5", "r6", "r7", "r8", "r9"], requires_weapon: true, color: "#2f7d5b" }),
   tt("katzin_toran", "קצין תורן", 1, 1, { allowed_rank_ids: ["r7", "r8", "r9"], color: "#3b6ea8" }),
   tt("katzin_toran_shabbat", "קצין הגנ\"ק", 1, 2.6, { allowed_rank_ids: ["r7", "r8", "r9"], is_weekend_type: true, color: "#3b6ea8" }),
-  tt("mamlachat_yom", "ממלכת יום", 3, 1, { qualifying_duty: true, shachar_compatible: true, default_end_time: "17:00", color: "#6a7ab0" }),
+  tt("mamlachat_yom", "ממלכת יום", 3, 1, { qualifying_duty: true, priority_only: true, shachar_compatible: true, default_end_time: "17:00", color: "#6a7ab0" }),
   tt("shmirot_chova", "שמירות חובה", 4, 1, { service_restriction: "mandatory", allowed_rank_ids: ["r0", "r1", "r2", "r3"], requires_weapon: true, min_rest_hours: 24, default_start_time: "13:00", default_end_time: "13:00", color: "#9a6a1f" }),
   tt("mefaked_shaar", "מפקד שער | ש.ג קבע", 2, 2.6, { allowed_rank_ids: ["r4", "r5", "r6", "r7", "r8", "r9"], requires_weapon: true, color: "#9a6a1f" }),
   tt("mesimot_chayliyot", "אמ\"ת", 5, 13, { is_annual: true, includes_holidays: true, is_weekend_type: true, allowed_rank_ids: ["r7", "r8", "r9", "r10"], requires_weapon: true, min_rest_hours: 24, default_start_time: "10:00", default_end_time: "10:00", color: "#7a3e9d" }),

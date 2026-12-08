@@ -46,6 +46,7 @@ export const REASON_LABEL: Record<string, string> = {
   rank: "הדרגה מחוץ לטווח",
   gender: "מגדר",
   qualifying_only: "משרת הורה או פטור מזכה – רק ממלכת יום",
+  not_priority: "לא בעל פטור – המשימה רק לבעלי פטור",
   not_qualifying: "ממלכת יום – רק לאוכלוסיות שהוגדרו לה, למשרתי הורה ולבעלי פטור מזכה",
   shachar: "שח\"ר – המשימה לא מסומנת מתאימה",
   shachar_only: "המשימה רק לשח\"ר",

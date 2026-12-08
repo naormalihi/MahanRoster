@@ -114,7 +114,7 @@ def greedy(problem: Problem, prep) -> list[tuple[str, str, str]]:
             rc = [
                 sid
                 for sid in cand
-                if soldiers[sid].service_type != SERVICE_MANDATORY or soldiers[sid].gaf_id in gafs
+                if soldiers[sid].service_type != SERVICE_MANDATORY or soldiers[sid].gaf_id in gafs or problem.priority_only(k)
             ]
             rc.sort(key=lambda sid: (soldiers[sid].gaf_id not in gafs, reserves[sid], score[sid], sid))
             while len(res_list) < k.reserves_needed and rc:
