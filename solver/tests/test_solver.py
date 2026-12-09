@@ -930,3 +930,31 @@ def test_priority_only_duty_an_exemption_that_relieved_nothing_does_not_count():
     sol = solve(p)
     assert {a.soldier_id: a.role for a in sol.assignments if a.role == "performer"} == {"F": "performer"}
     assert "E" not in {a.soldier_id for a in sol.assignments}
+
+
+def test_duty_target_follows_who_can_do_what():
+    """3.8.0: two of eight may take the heavy duty. Each carries his part of it (target 3), not the
+    pool's average (2), and the light duties go first to the others – so both of the two get the
+    same target, and the card shows it by duty."""
+    from collections import Counter
+    from datetime import timedelta
+    from mahanroster_solver.rolling import solve_rolling
+
+    heavy = TaskType("h", "כבדה", 2.0, min_rest_hours=12, rank_min=3)
+    light = TaskType("l", "קלה", 1.0, min_rest_hours=12)
+    ss = [soldier(n, rank_order=3) for n in "AB"] + [soldier(n, rank_order=2) for n in "CDEFGH"]
+    start = datetime(2027, 1, 3, 8)
+    sl = []
+    for i in range(16):
+        a = start + timedelta(days=i)
+        sl.append(slot(f"k{i}", "h" if i % 8 < 3 else "l", a.isoformat(), (a + timedelta(hours=8)).isoformat(), r=0))
+    st = replace(FAST, time_limit_seconds=20)
+    st = replace(st, weights=replace(st.weights, duty_count=10))
+    p = problem(ss, sl, tasks=(heavy, light), settings=st)
+    sol = solve_rolling(p)
+    n = Counter(a.soldier_id for a in sol.assignments)
+    assert violations(p, sol) == []
+    assert sol.duty_targets["A"] == pytest.approx(3, abs=0.3) == sol.duty_targets["B"]
+    assert sol.duty_target_parts["A"].get("h", 0) == pytest.approx(3, abs=0.3)
+    assert all(sol.duty_targets[s] < 2 for s in "CDEFGH")
+    assert abs(n["A"] - n["B"]) <= 1

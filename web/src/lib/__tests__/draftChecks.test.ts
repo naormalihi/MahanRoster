@@ -48,6 +48,7 @@ describe("draft checks", () => {
     const [s] = countStats(ls);
     expect(s).toMatchObject({ soldiers: 4, min: 0, max: 5, mean: 2, minIds: ["D"], maxIds: ["B"] });
     expect(s.off.map((o) => [o.soldier_id, o.off])).toEqual([["D", -3], ["B", 2]]);
+    expect(s.targets).toEqual([1, 3]); // by who can do what – not all alike (3.8.0)
   });
 
   it("weekends: well above the group and in two weeks in a row", () => {

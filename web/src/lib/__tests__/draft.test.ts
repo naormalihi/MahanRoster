@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bySlot, loads, poolMeans, rankCandidates, weeksOf, type Candidate, type DraftAssignment } from "../draft";
+import { bySlot, loads, poolMeans, rankCandidates, targetByType, weeksOf, type Candidate, type DraftAssignment } from "../draft";
 
 const a = (id: string, slot_id: string, soldier_id: string, role: "performer" | "reserve", pts = 1, o: Partial<DraftAssignment> = {}): DraftAssignment => ({
   id, slot_id, soldier_id, role, status: "draft", source: "solver", points: pts, normalized_points: pts, weekend_units: 0, explanation: null, manual_reason: null, ...o,
@@ -54,7 +54,7 @@ describe("draft", () => {
   });
   it("groups soldiers by the duties open to them", async () => {
     const { byProfile } = await import("../draft");
-    const l = (id: string, expected: number) => ({ soldier_id: id, pool: "m", baseline: 0, earlierCredit: 0, credit: 0, creditDays: 0, dutyTarget: null, points: expected, expected, duties: 0, reserves: 0, weekends: 0, manual: 0 });
+    const l = (id: string, expected: number) => ({ soldier_id: id, pool: "m", baseline: 0, earlierCredit: 0, credit: 0, creditDays: 0, dutyTarget: null, dutyTargetParts: null, points: expected, expected, duties: 0, reserves: 0, weekends: 0, manual: 0 });
     const open: Record<string, string[]> = { a: ["שמירות", "רס\"ר"], b: ["רס\"ר", "שמירות"], c: ["רס\"ר"], d: [] };
     const r = byProfile([l("a", 30), l("b", 34), l("c", 10), l("d", 0)], (id) => [...open[id]]);
     expect(r[0]).toEqual({ key: "רס\"ר + שמירות", soldiers: 2, mean: 32, min: 30, max: 34 });
@@ -95,6 +95,18 @@ describe("duties by type (2.88)", () => {
     expect(dutiesByType(mine as never, slots, (id) => id.toUpperCase())).toEqual([
       { name: "X", n: 2, slots: 3 },
       { name: "Z", n: 1, slots: 1 },
+    ]);
+  });
+});
+
+describe("targetByType", () => {
+  it("his target by duty beside what he got, the most first", () => {
+    const m = (t: string, role: "performer" | "reserve" = "performer") => ({ a: { role, status: "proposed" }, k: { task_type_id: t } });
+    const rows = targetByType([m("lead"), m("lead"), m("lead"), m("tower"), m("tower", "reserve"), m("kitchen")], { lead: 2.43, tower: 0.6 }, (id) => id);
+    expect(rows).toEqual([
+      { name: "lead", target: 2.4, n: 3 },
+      { name: "kitchen", target: 0, n: 1 },
+      { name: "tower", target: 0.6, n: 1 },
     ]);
   });
 });
