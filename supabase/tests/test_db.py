@@ -4200,6 +4200,37 @@ def test_board_team_in_view_as_is_the_viewed_ones(conn):
         raise psycopg.Rollback()
 
 
+def test_exemption_that_only_qualifies_excludes_all_but_those(conn):
+    """3.7.6: a type with no duty it excludes but one it qualifies for – everything but that one."""
+    with conn.transaction():
+        q = conn.execute("select id from task_types where qualifying_duty limit 1").fetchone()
+        other = conn.execute("select id from task_types where not qualifying_duty and is_active limit 1").fetchone()[0]
+        if q is None:
+            raise psycopg.Rollback()
+        et = conn.execute("insert into exemption_types (name) values ('פטור מלא – 3.7.6') returning id").fetchone()[0]
+        conn.execute("insert into exemption_type_duties (exemption_type_id, task_type_id, effect) values (%s, %s, 'qualifies')", (et, q[0]))
+        scope = conn.execute("select app.exemption_scope(%s, null)", (et,)).fetchone()[0]
+        assert scope is not None and q[0] not in scope and other in scope
+        # no mapping at all – still everything
+        et2 = conn.execute("insert into exemption_types (name) values ('בלי מיפוי – 3.7.6') returning id").fetchone()[0]
+        assert conn.execute("select app.exemption_scope(%s, null)", (et2,)).fetchone()[0] is None
+        raise psycopg.Rollback()
+
+
+def test_snapshot_rank_follows_the_card(conn):
+    """3.7.6: a rank changed on the card reaches the snapshot of a cycle not closed."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        _as_coord(conn, "select public.snapshot_cycle(%s)", cycle)
+        sid, rank = conn.execute("select soldier_id, rank_id from cycle_soldier_snapshot where cycle_id = %s and rank_id is not null limit 1", (cycle,)).fetchone()
+        other = conn.execute("select id from ranks where id <> %s order by sort_order desc limit 1", (rank,)).fetchone()[0]
+        conn.execute("update soldiers set appointment_rank_id = %s, appointment_rank_until = null where id = %s", (other, sid))
+        assert conn.execute("select rank_id from cycle_soldier_snapshot where cycle_id = %s and soldier_id = %s", (cycle, sid)).fetchone()[0] == other
+        rows = _as_coord(conn, "select soldier_id, cycle_rank, card_rank from public.snapshot_ranks(%s, array[%s]::uuid[])", cycle, sid)
+        assert rows and rows[0][1] == rows[0][2]
+        raise psycopg.Rollback()
+
+
 def test_every_dashboard_number_opens_exactly_its_people(conn):
     k = _as_coord(conn, "select public.unit_kpis()")[0][0]
     d = _as_coord(conn, "select public.unit_dashboard()")[0][0]
