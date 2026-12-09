@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.8.1",
+    date: "2026-12-09",
+    items: [
+      "משימות לעובד: כרטיס לכל קבוצה עם פס – טווח היעד, מהמינימום למקסימום והממוצע, על סרגל אחד, עם מקרא",
+    ],
+  },
+  {
     version: "3.8.0",
     date: "2026-12-09",
     items: [
