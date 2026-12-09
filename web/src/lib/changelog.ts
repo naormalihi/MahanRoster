@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.8.2",
+    date: "2026-12-10",
+    items: [
+      "יומן הביקורת שומר שנה: רישומים ישנים יותר נמחקים פעם ביום, כדי שלא יתפוס מקום בבסיס הנתונים",
+    ],
+  },
+  {
     version: "3.8.1",
     date: "2026-12-09",
     items: [

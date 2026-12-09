@@ -1970,7 +1970,7 @@ def test_soldier_cancels_his_own_requests_after_the_deadline(conn):
     from datetime import date, timedelta
     uid, sid = _soldier_account(conn, "self.cancel")
     with conn.transaction():
-        today = date.today()
+        today = conn.execute("select (now() at time zone app.tz())::date").fetchone()[0]   # Israel's day, not the runner's
         etype = conn.execute("select id from exemption_types where auto_rule is null order by name limit 1").fetchone()[0]
         atype = conn.execute("select id from absence_types order by name limit 1").fetchone()[0]
         conn.execute("update cycles set exemption_deadline = now() - interval '1 day', status = 'approving', "
@@ -3808,6 +3808,33 @@ def test_priority_only_duty(conn):
     pot = conn.execute("""select count(*) from app.potential_static(%s) where task_type_id = %s and 'not_priority' = any(reasons)""",
                        (conn.cycle_id, k[1])).fetchone()[0]
     assert pot > 0
+
+
+def test_audit_log_keeps_a_year(conn):
+    """3.8.2: once a day, records older than a year go (one record says how many); the rest of the log
+    stays append-only."""
+    with conn.transaction():
+        conn.execute("alter table audit_log disable trigger audit_log_no_update")
+        conn.execute("delete from audit_log where entity_type = 'audit_log' and action = 'audit_rotate'")
+        conn.execute("alter table audit_log enable trigger audit_log_no_update")
+        old = conn.execute("""insert into audit_log (action, entity_type, entity_id, at)
+                              values ('update', 'soldiers', 'x', now() - interval '13 months') returning id""").fetchone()[0]
+        recent = conn.execute("""insert into audit_log (action, entity_type, entity_id, at)
+                                 values ('update', 'soldiers', 'y', now() - interval '11 months') returning id""").fetchone()[0]
+        # by hand – still refused, old or not
+        with pytest.raises(psycopg.Error, match="append-only"), conn.transaction():
+            conn.execute("delete from audit_log where id = %s", (old,))
+        assert conn.execute("select app.rotate_audit_log()").fetchone()[0] >= 1
+        ids = {r[0] for r in conn.execute("select id from audit_log where id in (%s, %s)", (old, recent)).fetchall()}
+        assert ids == {recent}
+        note = conn.execute("select after from audit_log where action = 'audit_rotate' order by id desc limit 1").fetchone()[0]
+        assert note["removed"] >= 1
+        assert conn.execute("select app.rotate_audit_log()").fetchone()[0] == 0     # once a day
+        # the rotation's own switch does not open younger records
+        conn.execute("select set_config('app.audit_rotate', 'on', true)")
+        with pytest.raises(psycopg.Error, match="append-only"), conn.transaction():
+            conn.execute("delete from audit_log where id = %s", (recent,))
+        raise psycopg.Rollback()
 
 
 def test_tour_opens_by_itself_three_times_or_until_dismissed(conn):
