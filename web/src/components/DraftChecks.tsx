@@ -29,6 +29,7 @@ import {
 import ChevronIcon from "@mui/icons-material/ChevronLeft";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { alpha } from "@mui/material/styles";
 import { useAuth } from "../lib/auth";
 import { slotName, type SlotRow } from "../lib/baseSchedule";
 import type { AnnualRepeat } from "../lib/api";
@@ -297,6 +298,103 @@ function GroupCell(p: { full: string; soldiers: number }) {
   );
 }
 
+/** "משימות לעובד" on one scale (3.8.1): 0 on the right (the RTL theme flips "left"), the target range as a green band, a line from
+ * the min to the max, the mean as a mark. */
+function RangeBar(p: { min: number; mean: number; max: number; targets: [number, number] | null; scale: number }) {
+  const at = (v: number) => `${Math.max(0, Math.min(100, (v / p.scale) * 100))}%`;
+  const len = (a: number, b: number) => `${Math.max(0, ((b - a) / p.scale) * 100)}%`;
+  return (
+    <Box sx={{ position: "relative", height: 22, mt: 1 }} aria-hidden>
+      <Box sx={{ position: "absolute", top: 9, left: 0, right: 0, height: 4, borderRadius: 2, bgcolor: "action.disabledBackground" }} />
+      {p.targets && (
+        <Box
+          sx={{
+            position: "absolute",
+            top: 5,
+            height: 12,
+            borderRadius: 1,
+            left: at(p.targets[0]),
+            width: p.targets[1] > p.targets[0] ? len(p.targets[0], p.targets[1]) : "4px",
+            bgcolor: (t) => alpha(t.palette.success.main, 0.25),
+            border: 1,
+            borderColor: (t) => alpha(t.palette.success.main, 0.6),
+          }}
+        />
+      )}
+      <Box sx={{ position: "absolute", top: 10, height: 2, left: at(p.min), width: len(p.min, p.max), bgcolor: "text.secondary" }} />
+      <Box sx={{ position: "absolute", top: 3, width: 4, height: 16, borderRadius: 1, left: `calc(${at(p.mean)} - 2px)`, bgcolor: "text.primary" }} />
+    </Box>
+  );
+}
+
+function RangeLegend() {
+  const item = (mark: ReactNode, text: string) => (
+    <Stack direction="row" sx={{ alignItems: "center", gap: 0.75 }}>
+      {mark}
+      <Typography variant="caption" color="text.secondary">
+        {text}
+      </Typography>
+    </Stack>
+  );
+  return (
+    <Stack direction="row" sx={{ gap: 2, flexWrap: "wrap", mb: 1.5 }}>
+      {item(<Box sx={{ width: 18, height: 10, borderRadius: 0.5, bgcolor: (t) => alpha(t.palette.success.main, 0.25), border: 1, borderColor: (t) => alpha(t.palette.success.main, 0.6) }} />, "טווח היעד")}
+      {item(<Box sx={{ width: 18, height: 2, bgcolor: "text.secondary" }} />, "מהמינימום למקסימום")}
+      {item(<Box sx={{ width: 4, height: 14, borderRadius: 0.5, bgcolor: "text.primary" }} />, "הממוצע")}
+    </Stack>
+  );
+}
+
+/** "משימות לעובד": a card a group, one scale for all (3.8.1) – legend, bar, the numbers in one line. */
+export function CountsByGroup(p: {
+  counts: { pool: string; soldiers: number; min: number; mean: number; max: number; targets: [number, number] | null }[];
+  groupNames: Map<string, string>;
+}) {
+  return (
+    <>
+              <RangeLegend />
+  {(() => {
+                const scale = Math.max(1, Math.ceil(Math.max(...p.counts.map((s) => Math.max(s.max, s.targets?.[1] ?? 0)))));
+                return (
+                  <Stack spacing={1}>
+                    {p.counts.map((s) => {
+                      const empty = s.max === 0 && !s.targets;
+                      const range = (a: number, b: number) => (a === b ? `${a}` : `\u2066${a}–${b}\u2069`);
+                      return (
+                        <Paper key={s.pool} variant="outlined" sx={{ px: 1.5, py: 1.25, borderRadius: 2.5 }}>
+                          <Stack direction="row" sx={{ alignItems: "flex-start", gap: 1 }}>
+                            <Box sx={{ flex: 1, minWidth: 0, opacity: empty ? 0.6 : 1 }}>
+                              <GroupCell full={poolName(p.groupNames, s.pool)} soldiers={s.soldiers} />
+                            </Box>
+                            {empty && (
+                              <Typography variant="caption" color="text.secondary">
+                                אין משימות
+                              </Typography>
+                            )}
+                          </Stack>
+                          {!empty && (
+                            <>
+                              <RangeBar min={s.min} mean={s.mean} max={s.max} targets={s.targets} scale={scale} />
+                              <Stack direction="row" sx={{ justifyContent: "space-between" }}>
+                                <Typography variant="caption" color="text.disabled">0</Typography>
+                                <Typography variant="caption" color="text.disabled">{scale}</Typography>
+                              </Stack>
+                              <Typography variant="body2" color="text.secondary">
+                                ממוצע <b style={{ color: "inherit", fontWeight: 600 }}>{s.mean}</b> · {range(s.min, s.max)} משימות
+                                {s.targets ? ` · יעד ${range(s.targets[0], s.targets[1])}` : ""}
+                              </Typography>
+                            </>
+                          )}
+                        </Paper>
+                      );
+                    })}
+                  </Stack>
+                );
+              })()}
+    </>
+  );
+}
+
 export function DraftChecksBoard(p: {
   checks: DraftChecks;
   slots: SlotRow[];
@@ -559,32 +657,7 @@ export function DraftChecksBoard(p: {
                 לכל קבוצת איזון: המינימום, הממוצע והמקסימום, וטווח היעדים. היעד של כל עובד = חלקו ההוגן בכל משימה שהוא כשיר לה – מי שמעטים
                 כשירים איתו למשימה נושא בחלקו בה, ולכן היעדים בקבוצה לא שווים. חורג = יותר ממשימה אחת מהיעד (היעד כבר מביא בחשבון היעדרויות).
               </Typography>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>קבוצה</TableCell>
-                    <TableCell align="center">מינ׳</TableCell>
-                    <TableCell align="center">ממוצע</TableCell>
-                    <TableCell align="center">מקס׳</TableCell>
-                    <TableCell align="center">יעד</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {c.counts.map((s) => (
-                    <TableRow key={s.pool}>
-                      <TableCell>
-                        <GroupCell full={poolName(p.groupNames, s.pool)} soldiers={s.soldiers} />
-                      </TableCell>
-                      <TableCell align="center">{s.min}</TableCell>
-                      <TableCell align="center">{s.mean}</TableCell>
-                      <TableCell align="center">{s.max}</TableCell>
-                      <TableCell align="center" sx={{ whiteSpace: "nowrap" }}>
-                        {!s.targets ? "–" : s.targets[0] === s.targets[1] ? s.targets[0] : `\u2066${s.targets[0]}–${s.targets[1]}\u2069`}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <CountsByGroup counts={c.counts} groupNames={p.groupNames} />
               {c.countOff > 0 && (
                 <>
                   <Typography variant="subtitle2" sx={{ mt: 2 }}>
