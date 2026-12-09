@@ -1970,7 +1970,7 @@ def test_soldier_cancels_his_own_requests_after_the_deadline(conn):
     from datetime import date, timedelta
     uid, sid = _soldier_account(conn, "self.cancel")
     with conn.transaction():
-        today = date.today()
+        today = conn.execute("select (now() at time zone app.tz())::date").fetchone()[0]   # Israel's day, not the runner's
         etype = conn.execute("select id from exemption_types where auto_rule is null order by name limit 1").fetchone()[0]
         atype = conn.execute("select id from absence_types order by name limit 1").fetchone()[0]
         conn.execute("update cycles set exemption_deadline = now() - interval '1 day', status = 'approving', "
