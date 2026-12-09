@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingLabel, hoursLabel, briefingProblems, cleanBriefing, EMPTY_MULTIPLIER, describeMultiplier, israeliHolidays, mergeHolidays, multiplierProblems, scoringProblems, taskTypeProblems, type TaskTypeInput } from "../catalog";
+import { rankRangeLabel, briefingLabel, hoursLabel, briefingProblems, cleanBriefing, EMPTY_MULTIPLIER, describeMultiplier, israeliHolidays, mergeHolidays, multiplierProblems, scoringProblems, taskTypeProblems, type TaskTypeInput } from "../catalog";
 
 const base: TaskTypeInput = {
   code: "new_duty",
@@ -147,5 +147,16 @@ describe("hoursLabel", () => {
     expect(hoursLabel({ default_start_time: "08:00:00", default_end_time: "08:00:00", weekday_hours: null })).toBe("יממה מ-08:00");
     expect(hoursLabel({ default_start_time: "08:00", default_end_time: "17:00", weekday_hours: { "5": "08-13" } })).toBe("לפי יום");
     expect(hoursLabel({ default_start_time: null, default_end_time: null, weekday_hours: null })).toBe("—");
+  });
+});
+
+describe("rankRangeLabel (3.7.10)", () => {
+  const ranks = ["חובה 1", "חובה 2", "חובה 3", "חובה 4", "מקצועי 2", "מוביל 1", "מוביל 2", "מוביל 3", "אקדמאי 2", "אע\"צ"].map((name, i) => ({ id: `r${i}`, name }));
+  const ids = (...names: string[]) => ranks.filter((r) => names.includes(r.name)).map((r) => r.id);
+  it("runs of one group become a range, in the ranks' order", () => {
+    expect(rankRangeLabel(ids("חובה 1", "חובה 2", "חובה 3", "חובה 4"), ranks)).toBe("חובה 1-4");
+    expect(rankRangeLabel(ids("מקצועי 2", "אקדמאי 2", "מוביל 3"), ranks)).toBe("מקצועי 2, מוביל 3, אקדמאי 2");
+    expect(rankRangeLabel(ids("מוביל 1", "מוביל 3", "אע\"צ"), ranks)).toBe("מוביל 1, 3, אע\"צ");
+    expect(rankRangeLabel(null, ranks)).toBe("");
   });
 });

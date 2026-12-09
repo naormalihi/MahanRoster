@@ -9,6 +9,8 @@ import AutorenewIcon from "@mui/icons-material/Autorenew";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import BriefingIcon from "@mui/icons-material/RecordVoiceOverOutlined";
+import ScheduleIcon from "@mui/icons-material/ScheduleOutlined";
+import GroupIcon from "@mui/icons-material/GroupOutlined";
 import {
   Collapse,
   Alert,
@@ -59,6 +61,7 @@ import {
   mergeHolidays,
   newTaskCode,
   rankListLabel,
+  rankRangeLabel,
   taskTypeProblems,
   EMPTY_MULTIPLIER,
   ISO_WEEK,
@@ -603,6 +606,18 @@ function CatalogTab() {
       {!t.is_active && <Chip size="small" label="לא פעילה" />}
     </>
   );
+  // the phone's card (3.7.10): who in short – ranks as ranges, the service as a word
+  const whoShort = (t: TaskType) => {
+    const parts: string[] = [];
+    if (t.allowed_rank_ids) parts.push(rankRangeLabel(t.allowed_rank_ids, ranks));
+    if (t.service_restriction === "mandatory") parts.push(t.allowed_rank_ids ? "בלי קצינים" : "חובה, בלי קצינים");
+    if (t.service_restriction === "career") parts.push("קבע וקצינים");
+    if (t.gender) parts.push(t.gender === "male" ? "גברים" : "נשים");
+    return parts.join(" · ") || "כולם";
+  };
+  const meta = { fontSize: 13, color: "text.secondary", display: "flex", flexWrap: "wrap", columnGap: 1.5, rowGap: 0.25, alignItems: "center" } as const;
+  const metaIcon = { fontSize: 15, verticalAlign: "-3px", marginInlineEnd: "4px" } as const;
+  const smallFlags = { mt: 0.5, gap: 0.5, flexWrap: "wrap", "& .MuiChip-root": { height: 20, fontSize: 11 }, "& .MuiChip-label": { px: 0.9 } } as const;
   const dot = (t: TaskType) => <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: t.color ?? "grey.400", flexShrink: 0 }} />;
   const weight = (t: TaskType) => <Chip size="small" color="secondary" variant="outlined" label={`משקל ${t.weight}`} />;
 
@@ -632,20 +647,28 @@ function CatalogTab() {
               lead={<Box sx={{ mt: 0.9 }}>{dot(t)}</Box>}
               title={t.name}
               chips={weight(t)}
-              sub={
-                <>
-                  {catName.get(t.category_id ?? "") ?? "בלי קטגוריה"} · <span dir={/^\d/.test(hoursLabel(t)) ? "ltr" : undefined}>{hoursLabel(t)}</span>
-                </>
-              }
               lines={[
-                `מי מבצע: ${who(t)}`,
+                // one line: the category only when it differs from the name, the hours, who
+                <Box key="m" component="span" sx={meta}>
+                  <span>
+                    <ScheduleIcon sx={metaIcon} />
+                    {catName.get(t.category_id ?? "") && catName.get(t.category_id ?? "") !== t.name ? `${catName.get(t.category_id ?? "")} · ` : ""}
+                    <span dir={/^\d/.test(hoursLabel(t)) ? "ltr" : undefined}>{hoursLabel(t)}</span>
+                  </span>
+                  <span>
+                    <GroupIcon sx={metaIcon} />
+                    {whoShort(t)}
+                  </span>
+                </Box>,
                 t.briefing ? (
-                  <Stack key="b" component="span" direction="row" sx={{ gap: 0.75, alignItems: "center", color: "text.secondary" }}>
-                    <BriefingIcon sx={{ fontSize: 16 }} />
-                    {briefingLabel(t.briefing)}
-                  </Stack>
+                  <Box key="b" component="span" sx={meta}>
+                    <span>
+                      <BriefingIcon sx={metaIcon} />
+                      {briefingLabel(t.briefing)}
+                    </span>
+                  </Box>
                 ) : null,
-                <Stack key="f" component="span" direction="row" sx={{ gap: 0.5, flexWrap: "wrap", mt: 0.25 }}>
+                <Stack key="f" component="span" direction="row" sx={smallFlags}>
                   {flags(t)}
                 </Stack>,
               ]}

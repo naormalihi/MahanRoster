@@ -113,6 +113,35 @@ export interface Population {
 export const newTaskCode = () => `t_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 /** "סג״מ, סגן, סרן" – or "רס״ל … סרן (6)" when long; ranks in their order. */
+/** Ranks in short (3.7.10): consecutive numbers of one group as a range – "חובה 1-4, מוביל 3", in the
+ * ranks' order; a name that isn't "group number" as it is. */
+export function rankRangeLabel(ids: string[] | null, ranks: { id: string; name: string }[]): string {
+  if (!ids) return "";
+  const groups: { group: string; nums: number[] }[] = [];
+  const plain: string[] = [];
+  for (const r of ranks.filter((x) => ids.includes(x.id))) {
+    const m = /^(.*\S)\s+(\d+)$/.exec(r.name.trim());
+    if (!m) {
+      plain.push(r.name);
+      continue;
+    }
+    const g = groups.find((x) => x.group === m[1]) ?? groups[groups.push({ group: m[1], nums: [] }) - 1];
+    g.nums.push(Number(m[2]));
+  }
+  const runs = groups.map(({ group, nums }) => {
+    const s = [...new Set(nums)].sort((a, b) => a - b);
+    const parts: string[] = [];
+    for (let i = 0; i < s.length; ) {
+      let j = i;
+      while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++;
+      parts.push(j > i ? `${s[i]}-${s[j]}` : `${s[i]}`); // a hyphen keeps "1-4" in reading order in RTL
+      i = j + 1;
+    }
+    return `${group} ${parts.join(", ")}`;
+  });
+  return [...runs, ...plain].join(", ");
+}
+
 export function rankListLabel(ids: string[] | null, ranks: { id: string; name: string }[]): string {
   if (!ids) return "";
   const names = ranks.filter((r) => ids.includes(r.id)).map((r) => r.name);
