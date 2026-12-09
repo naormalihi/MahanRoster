@@ -888,6 +888,8 @@ export class DemoApi implements Api {
     });
     this.absenceList.push({ id: this.nextId("ab"), soldier_id: s[3].id, absence_type_id: "a1", ...absenceSpan({ from: "2027-01-10", to: "2027-02-20" }), status: "active", cancel_reason: null, received_via: "excel" });
     this.blockList.push({ id: this.nextId("b"), soldier_id: s[4].id, cycle_id: "c2", day: "2026-12-24", status: "active", reason: "חתונה של חבר", received_via: "excel" });
+    // the demo employee's own (3.7.9): a block after the closing date – he can still cancel it
+    this.blockList.push({ id: this.nextId("b"), soldier_id: s[1].id, cycle_id: "c2", day: "2027-01-14", status: "active", reason: "יום הולדת לבן", received_via: "system" });
   }
 
   async cycles() {
@@ -1963,19 +1965,23 @@ export class DemoApi implements Api {
     const me = this.mySoldier();
     const exName = new Map(EXEMPTION_TYPES.map((t) => [t.id, t.name]));
     const abName = new Map(ABSENCE_TYPES.map((t) => [t.id, t.name]));
+    const today = new Date().toISOString().slice(0, 10);
     return {
       exemptions: this.exemptionList
         .filter((e) => e.soldier_id === me && e.source !== "computed")
         .map((e) => ({ id: e.id, type: exName.get(e.exemption_type_id) ?? "", start_date: e.start_date, end_date: e.end_date, status: e.status,
-          is_urgent: e.is_urgent, mine: e.source === "soldier", decision_reason: e.decision_reason })),
+          is_urgent: e.is_urgent, mine: e.source === "soldier", decision_reason: e.decision_reason,
+          can_cancel: e.source === "soldier" && (e.status === "pending" || (e.status === "approved" && e.end_date >= today)) })),
       blocks: this.blockList
         .filter((b) => b.soldier_id === me && b.status === "active")
-        .map((b) => ({ id: b.id, day: b.day, reason: b.reason ?? null, mine: b.received_via === "system", open: this.demoOpen(b.day) })),
+        .map((b) => ({ id: b.id, day: b.day, reason: b.reason ?? null, mine: b.received_via === "system", open: this.demoOpen(b.day),
+          can_cancel: b.received_via === "system" && b.day >= today })),
       absences: this.absenceList
         .filter((a) => a.soldier_id === me && a.status !== "cancelled")
         .map((a) => ({ id: a.id, type: abName.get(a.absence_type_id) ?? "", reason: a.reason ?? null, starts_at: a.starts_at, ends_at: a.ends_at,
           mine: a.received_via === "system", open: this.demoOpen(a.starts_at.slice(0, 10)),
-          status: a.status as "active" | "pending" | "rejected", decision_reason: a.decision_reason ?? null })),
+          status: a.status as "active" | "pending" | "rejected", decision_reason: a.decision_reason ?? null,
+          can_cancel: a.received_via === "system" && a.status !== "rejected" && a.ends_at > new Date().toISOString() })),
     };
   }
 
@@ -2149,9 +2155,9 @@ export class DemoApi implements Api {
   }
 
   async withdrawMyExemption(id: string) {
-    const e = this.exemptionList.find((x) => x.id === id && x.status === "pending");
-    if (!e) throw new Error("אפשר לבטל רק בקשה שעוד ממתינה");
-    Object.assign(e, { status: "cancelled", decision_reason: "בוטל על ידי העובד" });
+    const e = this.exemptionList.find((x) => x.id === id && (x.status === "pending" || x.status === "approved"));
+    if (!e) throw new Error("הבקשה לא נמצאה");
+    Object.assign(e, { status: "cancelled", decision_reason: e.status === "approved" ? "בוטל על ידי העובד אחרי האישור" : "בוטל על ידי העובד" });
   }
 
   async addMyDateBlock(day: string, reason: string) {

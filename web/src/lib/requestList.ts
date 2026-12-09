@@ -49,7 +49,7 @@ export function requestItems(
       urgent: e.is_urgent,
       byStaff: !e.mine,
       reason: e.status === "approved" ? null : e.decision_reason,
-      cancellable: e.mine && e.status === "pending",
+      cancellable: e.can_cancel ?? (e.mine && e.status === "pending"),
       past: false,
     })),
     ...mine.blocks.map((b) => ({
@@ -63,7 +63,7 @@ export function requestItems(
       urgent: false,
       byStaff: !b.mine,
       reason: b.reason ?? null,
-      cancellable: b.mine && b.open,
+      cancellable: b.can_cancel ?? (b.mine && b.open),
       past: false,
     })),
     ...mine.absences.map((a) => ({
@@ -84,7 +84,7 @@ export function requestItems(
         a.status === "rejected"
           ? (a.decision_reason ?? null)
           : (a.reason ?? null),
-      cancellable: a.mine && a.open && a.status !== "rejected",
+      cancellable: a.can_cancel ?? (a.mine && a.open && a.status !== "rejected"),
       past: false,
     })),
   ].map((r) => ({ ...r, past: r.to < today }));

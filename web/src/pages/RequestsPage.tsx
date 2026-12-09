@@ -121,6 +121,8 @@ export function RequestsPage() {
   }, [api]);
   useEffect(() => void load(), [load, live]);
 
+  // 3.7.9: a cancellation asks first; after the closing date or of an approved exemption נע"ת hears of it
+  const [cancelling, setCancelling] = useState<RequestItem | null>(null);
   async function act(fn: () => Promise<void>) {
     setError(null);
     try {
@@ -260,7 +262,7 @@ export function RequestsPage() {
         <Typography variant="body2" color="text.secondary">
           {dates(r)}
           {r.reason ? ` · ${r.reason}` : ""}
-          {r.byStaff ? ' · הוזן ע"י אחראי השיבוצים' : ""}
+          {r.byStaff ? ' · הוזן ע"י אחראי השיבוצים – לביטול פנה אליו' : ""}
         </Typography>
       </Box>
       {r.urgent && (
@@ -279,15 +281,7 @@ export function RequestsPage() {
         <Button
           size="small"
           color="inherit"
-          onClick={() =>
-            act(() =>
-              r.kind === "exemption"
-                ? api!.withdrawMyExemption(r.id)
-                : r.kind === "block"
-                  ? api!.cancelMyDateBlock(r.id)
-                  : api!.cancelMyAbsence(r.id),
-            )
-          }
+          onClick={() => setCancelling(r)}
         >
           ביטול
         </Button>
@@ -329,7 +323,7 @@ export function RequestsPage() {
           {closed.closed.deadline
             ? ` ב-${fmt(dayKey(closed.closed.deadline))}`
             : ""}
-          . חסימה, היעדרות או פטור דחוף לתאריכים האלה – דרך אחראי השיבוצים.
+          . חסימה, היעדרות או פטור דחוף לתאריכים האלה – דרך אחראי השיבוצים. ביטול של בקשה שלך – אפשר גם עכשיו.
           {closed.next
             ? ` ל${closed.next.name} אפשר להגיש כרגיל${closed.next.deadline ? ` עד ${fmt(dayKey(closed.next.deadline))}` : ""}.`
             : ""}
@@ -425,6 +419,49 @@ export function RequestsPage() {
         </Dialog>
       )}
       {contacts && <ContactsDialog onClose={() => setContacts(false)} />}
+      {cancelling && (() => {
+        const r = cancelling;
+        const today = dayKey(new Date());
+        const begun = r.from < today && r.kind !== "block";
+        const late = r.status === "approved" || (r.kind !== "exemption" && !entryOpen(r.from, opts?.cycles ?? []));
+        return (
+          <Dialog open onClose={() => setCancelling(null)} fullWidth maxWidth="xs">
+            <DialogTitle>{begun ? "לקצר" : "לבטל"} את {ITEM_TITLE(r)}?</DialogTitle>
+            <DialogContent dividers>
+              <Typography variant="body2">{dates(r)}</Typography>
+              {begun && (
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  כבר התחיל – {r.kind === "exemption" ? "יסתיים אתמול" : "יסתיים היום"}. הימים שעברו נשארים.
+                </Typography>
+              )}
+              {late && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  אחראי השיבוצים יקבל הודעה על הביטול. מהרגע הזה אפשר לשבץ אותך בתאריכים האלה.
+                </Typography>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setCancelling(null)}>חזרה</Button>
+              <Button
+                variant="contained"
+                color="error"
+                onClick={() => {
+                  setCancelling(null);
+                  void act(() =>
+                    r.kind === "exemption"
+                      ? api!.withdrawMyExemption(r.id)
+                      : r.kind === "block"
+                        ? api!.cancelMyDateBlock(r.id)
+                        : api!.cancelMyAbsence(r.id),
+                  );
+                }}
+              >
+                {begun ? "קיצור" : "ביטול הבקשה"}
+              </Button>
+            </DialogActions>
+          </Dialog>
+        );
+      })()}
 
       {form && (
         <Dialog open onClose={() => setForm(null)} fullWidth maxWidth="xs">
