@@ -1960,6 +1960,59 @@ def _soldier_account(conn, username):
     return conn.execute("select id from app_users where username = %s", (username,)).fetchone()[0], sid
 
 
+def test_soldier_cancels_his_own_requests_after_the_deadline(conn):
+    """3.7.9: after the closing date, and an approved exemption too – at once, with a notice to נע"ת;
+    what began is shortened (the past stays); what נע"ת entered – only through him; the past – no."""
+    from datetime import date, timedelta
+    uid, sid = _soldier_account(conn, "self.cancel")
+    with conn.transaction():
+        today = date.today()
+        etype = conn.execute("select id from exemption_types where auto_rule is null order by name limit 1").fetchone()[0]
+        atype = conn.execute("select id from absence_types order by name limit 1").fetchone()[0]
+        conn.execute("update cycles set exemption_deadline = now() - interval '1 day', status = 'approving', "
+                     "start_date = current_date - 5, end_date = current_date + 60 where id = %s", (conn.cycle_id,))
+        conn.execute("delete from date_blocks where soldier_id = %s", (sid,))
+        blk = conn.execute("insert into date_blocks (soldier_id, day, reason, received_via) values (%s, %s, 'אירוע', 'system') returning id",
+                           (sid, today + timedelta(days=10))).fetchone()[0]
+        staff_blk = conn.execute("insert into date_blocks (soldier_id, day, reason, received_via) values (%s, %s, 'אירוע', 'phone') returning id",
+                                 (sid, today + timedelta(days=50))).fetchone()[0]
+        past_blk = conn.execute("insert into date_blocks (soldier_id, day, reason, received_via) values (%s, %s, 'אירוע', 'system') returning id",
+                                (sid, today - timedelta(days=40))).fetchone()[0]
+        ab = conn.execute("""insert into absences (soldier_id, absence_type_id, starts_at, ends_at, status, received_via)
+                             values (%s, %s, (current_date - 2)::timestamptz, (current_date + 3)::timestamptz, 'active', 'system') returning id""",
+                          (sid, atype)).fetchone()[0]
+        ex = conn.execute("""insert into exemptions (soldier_id, exemption_type_id, kind, start_date, end_date, status, source, proof_checked_at)
+                             values (%s, %s, 'full', current_date - 3, current_date + 20, 'approved', 'soldier', now()) returning id""",
+                          (sid, etype)).fetchone()[0]
+        ex_future = conn.execute("""insert into exemptions (soldier_id, exemption_type_id, kind, start_date, end_date, status, source, proof_checked_at)
+                                    values (%s, %s, 'full', current_date + 30, current_date + 40, 'approved', 'soldier', now()) returning id""",
+                                 (sid, etype)).fetchone()[0]
+        before = conn.execute("select count(*) from notifications where type = 'request_cancelled'").fetchone()[0]
+        with session_as(conn, uid, aal="aal1") as c:
+            mine = c.execute("select public.my_requests()").fetchone()[0]
+            can = {x["id"]: x["can_cancel"] for k in ("blocks", "absences", "exemptions") for x in mine[k]}
+            assert can[str(blk)] and not can[str(staff_blk)] and can[str(ab)] and can[str(ex)] and can[str(ex_future)]
+            assert str(past_blk) not in can or not can[str(past_blk)]
+            c.execute("select public.cancel_my_date_block(%s)", (blk,))
+            with pytest.raises(psycopg.Error, match="הזין אחראי השיבוצים"), c.transaction():
+                c.execute("select public.cancel_my_date_block(%s)", (staff_blk,))
+            with pytest.raises(psycopg.Error, match="שעבר"), c.transaction():
+                c.execute("select public.cancel_my_date_block(%s)", (past_blk,))
+            c.execute("select public.cancel_my_absence(%s)", (ab,))
+            c.execute("select public.withdraw_my_exemption(%s)", (ex,))
+            c.execute("select public.withdraw_my_exemption(%s)", (ex_future,))
+            c.execute("reset role")
+            assert c.execute("select status from date_blocks where id = %s", (blk,)).fetchone()[0] == "cancelled"
+            st, ends = c.execute("select status, (ends_at at time zone app.tz())::date from absences where id = %s", (ab,)).fetchone()
+            assert st == "active" and ends == today                      # began: shortened, the past stays
+            st, end = c.execute("select status, end_date from exemptions where id = %s", (ex,)).fetchone()
+            assert st == "approved" and end == today - timedelta(days=1)
+            assert c.execute("select status from exemptions where id = %s", (ex_future,)).fetchone()[0] == "cancelled"
+            after = c.execute("select count(*) from notifications where type = 'request_cancelled'").fetchone()[0]
+            assert after - before >= 4    # four cancellations after the deadline, to at least one נע"ת
+        raise psycopg.Rollback()
+
+
 def test_soldier_enters_his_own_constraints_until_the_deadline(conn):
     from datetime import date, timedelta
 

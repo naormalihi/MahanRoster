@@ -179,6 +179,8 @@ export interface MyRequests {
     is_urgent: boolean;
     mine: boolean;
     decision_reason: string | null;
+    /** may he cancel it now (3.7.9): his own, pending, or approved and not over */
+    can_cancel?: boolean;
   }[];
   blocks: {
     id: string;
@@ -186,6 +188,8 @@ export interface MyRequests {
     reason?: string | null;
     mine: boolean;
     open: boolean;
+    /** his own, today or later (3.7.9) – also after the closing date */
+    can_cancel?: boolean;
   }[];
   absences: {
     id: string;
@@ -198,6 +202,8 @@ export interface MyRequests {
     /** active; pending – over the cap, waiting for approval; rejected (2.91) */
     status?: "active" | "pending" | "rejected";
     decision_reason?: string | null;
+    /** his own and not over (3.7.9) – also after the closing date; begun → shortened to today */
+    can_cancel?: boolean;
   }[];
 }
 
