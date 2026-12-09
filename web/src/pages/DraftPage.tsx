@@ -64,6 +64,7 @@ import {
   countOff,
   dutiesByType,
   loads,
+  targetByType,
   performs,
   rankCandidates,
   summarizeReasons,
@@ -71,6 +72,7 @@ import {
   type WhyItem,
   type Candidate,
   type DraftAssignment,
+  type SoldierLoad,
   type Role,
 } from "../lib/draft";
 import { effective, REASON_LABEL, reasonText, type PotentialCell, type SnapshotSoldier } from "../lib/potential";
@@ -997,7 +999,7 @@ function LoadTab({
                 קטגוריה, או שהוא היחיד בצירוף שלו, לא נבדק.
                 {credited && " זיכוי = ימים מחוץ ליחידה שלא מבחירה, כפול העומס היומי הממוצע של הקבוצה."}
                 {ls.some((l) => l.dutyTarget != null) &&
-                  " יעד = מספר המשימות שהמנוע כיוון אליו, לפי הניקוד שהעובד צריך לקבל (עד ±1 בלי מחיר); בכתום – רחוק מהיעד ביותר מ-2."}
+                  " יעד = מספר המשימות שהמנוע כיוון אליו: חלקו ההוגן בכל משימה שהוא כשיר לה (עד ±1 בלי מחיר); בכתום – רחוק מהיעד ביותר מ-2."}
               </Typography>
               {profiles.length > 0 && (
                 <Box sx={{ overflowX: "auto" }}>
@@ -1609,6 +1611,9 @@ function SoldierLoadDialog(props: {
               </>
             )}
           </Box>
+          {r.dutyTarget != null && r.dutyTarget > 0 && (
+            <TargetCard r={r} rows={targetByType(mine as { a: DraftAssignment; k: SlotRow }[], r.dutyTargetParts, (id) => ctx.tasks.get(id)?.name ?? "משימה")} />
+          )}
           <Box>
             <Typography variant="subtitle2" gutterBottom>
               המשימות שלו בטיוטה ({mine.length})
@@ -2177,6 +2182,48 @@ export function GroupList({
           );
         })}
       </Box>
+    </Paper>
+  );
+}
+
+/**
+ * היעד במחזור (3.8.0): how many duties the engine aimed at for him, and by duty – his fair share of
+ * each duty he can do – beside what he got.
+ */
+function TargetCard({ r, rows }: { r: SoldierLoad; rows: { name: string; target: number; n: number }[] }) {
+  const off = countOff(r);
+  return (
+    <Paper variant="outlined" sx={{ p: 1.5 }}>
+      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline", gap: 1 }}>
+        <Typography variant="subtitle2">היעד במחזור</Typography>
+        <Typography variant="body2" sx={{ color: off != null && Math.abs(off) > 1 ? "warning.main" : "text.secondary" }}>
+          {r.duties} משימות · יעד {r.dutyTarget!.toFixed(1)}
+        </Typography>
+      </Stack>
+      {r.dutyTargetParts && rows.length > 0 && (
+        <Table size="small" sx={{ mt: 0.5, "& td, & th": { px: 0.5 } }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>משימה</TableCell>
+              <TableCell align="center">יעד</TableCell>
+              <TableCell align="center">בפועל</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.map((t) => (
+              <TableRow key={t.name}>
+                <TableCell>{t.name}</TableCell>
+                <TableCell align="center">{t.target ? t.target.toFixed(1) : "–"}</TableCell>
+                <TableCell align="center">{t.n}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+        היעד = חלקו ההוגן בכל משימה שהוא כשיר לה, לפי כמה עובדים כשירים לה – משימה שמעטים כשירים לה מתחלקת ביניהם, והשאר
+        עוברות קודם לאחרים. עד ±1 מהיעד זה בטווח.
+      </Typography>
     </Paper>
   );
 }

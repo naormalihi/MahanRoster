@@ -1204,7 +1204,25 @@ export class DemoApi implements Api {
     return this.soldierList.filter((s) => s.is_active).map((s) => ({
       soldier_id: s.id, rank_name: s.rank_name, service_type: s.service_type, is_parent: s.parent_status, qualifies_day_only: s.parent_status,
       balance_population: s.service_type, baseline_score: 0, fairness_group: s.service_type, fairness_label: null, credit: 0, credit_days: 0,
+      ...this.demoTarget(cycleId, s.id),
     }));
+  }
+
+  /** A target by duty as the engine's (3.8.0), from the demo draft: near what he got, after a run. */
+  private demoTarget(cycleId: string, soldierId: string): { duty_target?: number; duty_target_parts?: Record<string, number> } {
+    if (!this.jobs.some((j) => j.cycle_id === cycleId && j.status === "done")) return {};
+    const slots = new Map((this.slotsByCycle.get(cycleId) ?? []).map((k) => [k.id, k]));
+    const parts: Record<string, number> = {};
+    for (const a of this.draft)
+      if (a.cycle_id === cycleId && a.soldier_id === soldierId && a.role === "performer") {
+        const t = slots.get(a.slot_id)?.task_type_id;
+        if (t) parts[t] = (parts[t] ?? 0) + 1;
+      }
+    let h = 0;
+    for (const c of soldierId) h = (h * 31 + c.charCodeAt(0)) % 997;
+    for (const t of Object.keys(parts)) parts[t] = Math.max(0.2, Math.round((parts[t] + ((h % 9) - 4) / 10) * 10) / 10);
+    const total = Object.values(parts).reduce((x, y) => x + y, 0);
+    return { duty_target: Math.round(total * 10) / 10, duty_target_parts: parts };
   }
 
   async setPotentialOverride(cycleId: string, soldierId: string, categoryId: string, value: number, reason: string) {

@@ -32,6 +32,8 @@ export interface SnapshotSoldier {
   credit?: number;
   /** The duty count the last run aimed at for him in the cycle (2.87). */
   duty_target?: number | null;
+  /** 3.8.0: the target by task type – his fair share of each duty he can do */
+  duty_target_parts?: Record<string, number> | null;
 }
 
 export interface DailyAvailability {

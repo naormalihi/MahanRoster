@@ -395,7 +395,7 @@ export function DraftChecksBoard(p: {
             title="משימות לעובד"
             value={!c.countOff ? "✓ בטווח" : c.countJustified ? `${c.countOff} · מוצדק` : `${c.countOff} חורגים מהיעד`}
             onClick={c.counts.length ? () => setOpen("count") : undefined}
-            info="כמה משימות כל עובד קיבל מול היעד שהמנוע קבע לו לפי הניקוד. כתום – יותר ממשימה אחת מהיעד."
+            info="כמה משימות כל עובד קיבל מול היעד שהמנוע קבע לו – חלקו ההוגן בכל משימה שהוא כשיר לה. כתום – יותר ממשימה אחת מהיעד."
           />
           <CheckRow
             tone={!wkCount ? "success" : c.wkJustified ? "default" : "warning"}
@@ -556,7 +556,8 @@ export function DraftChecksBoard(p: {
             <DialogTitle>משימות לעובד</DialogTitle>
             <DialogContent dividers>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                לכל קבוצת איזון: המינימום, הממוצע והמקסימום. חורג = יותר ממשימה אחת מהיעד שהמנוע קבע לו (היעד כבר מביא בחשבון היעדרויות והכשרה).
+                לכל קבוצת איזון: המינימום, הממוצע והמקסימום, וטווח היעדים. היעד של כל עובד = חלקו ההוגן בכל משימה שהוא כשיר לה – מי שמעטים
+                כשירים איתו למשימה נושא בחלקו בה, ולכן היעדים בקבוצה לא שווים. חורג = יותר ממשימה אחת מהיעד (היעד כבר מביא בחשבון היעדרויות).
               </Typography>
               <Table size="small">
                 <TableHead>
@@ -565,6 +566,7 @@ export function DraftChecksBoard(p: {
                     <TableCell align="center">מינ׳</TableCell>
                     <TableCell align="center">ממוצע</TableCell>
                     <TableCell align="center">מקס׳</TableCell>
+                    <TableCell align="center">יעד</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -576,6 +578,9 @@ export function DraftChecksBoard(p: {
                       <TableCell align="center">{s.min}</TableCell>
                       <TableCell align="center">{s.mean}</TableCell>
                       <TableCell align="center">{s.max}</TableCell>
+                      <TableCell align="center" sx={{ whiteSpace: "nowrap" }}>
+                        {!s.targets ? "–" : s.targets[0] === s.targets[1] ? s.targets[0] : `\u2066${s.targets[0]}–${s.targets[1]}\u2069`}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

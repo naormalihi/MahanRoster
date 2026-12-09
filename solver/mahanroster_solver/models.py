@@ -418,6 +418,8 @@ class Solution:
     credits: list[CreditOut] = field(default_factory=list)
     # Per soldier: the duty count he is measured against in the cycle (2.87).
     duty_targets: dict[str, float] = field(default_factory=dict)
+    # 3.8.0: each one's target by task type – his fair share of each type he can do
+    duty_target_parts: dict[str, dict[str, float]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     diagnosis: Optional[str] = None  # on INFEASIBLE: which rule family blocks, in words
     # When the run kept the draft because it scored better (2.96.1): the run's own best schedule,

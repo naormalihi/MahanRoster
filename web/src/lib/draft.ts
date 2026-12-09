@@ -85,6 +85,8 @@ export interface SoldierLoad {
   creditDays: number;
   /** the duty count the engine aimed at for him (2.87); null before a run */
   dutyTarget: number | null;
+  /** the target by task type (3.8.0): task type id -> duties */
+  dutyTargetParts: Record<string, number> | null;
   points: number; // this cycle, normalized, as performer
   expected: number; // baseline + credit + points
   duties: number;
@@ -103,6 +105,7 @@ export function loads(
     credit?: number;
     credit_days?: number;
     duty_target?: number | null;
+    duty_target_parts?: Record<string, number> | null;
   }[],
   assignments: DraftAssignment[],
 ): SoldierLoad[] {
@@ -117,6 +120,7 @@ export function loads(
         credit: s.credit ?? 0,
         creditDays: s.credit_days ?? 0,
         dutyTarget: s.duty_target ?? null,
+        dutyTargetParts: s.duty_target_parts ?? null,
         points: 0,
         expected: s.baseline_score + (s.credit ?? 0),
         duties: 0,
@@ -161,6 +165,24 @@ export function dutiesByType(
   const total = new Map<string, number>();
   for (const k of allSlots) total.set(k.task_type_id, (total.get(k.task_type_id) ?? 0) + 1);
   return [...n.entries()].map(([id, c]) => ({ name: name(id), n: c, slots: total.get(id) ?? 0 })).sort((x, y) => y.n - x.n || x.name.localeCompare(y.name));
+}
+
+/**
+ * The soldier's target by duty beside what he got (3.8.0): his fair share of each duty he can do,
+ * as the engine aimed – "מוביל תורן: יעד 2.4 · בפועל 3". Types he has neither a target nor a duty in
+ * are left out; the most first.
+ */
+export function targetByType(
+  mine: { a: Pick<DraftAssignment, "role" | "status">; k: { task_type_id: string } }[],
+  parts: Record<string, number> | null,
+  name: (taskTypeId: string) => string,
+): { name: string; target: number; n: number }[] {
+  const n = new Map<string, number>();
+  for (const { a, k } of mine) if (performs(a as DraftAssignment)) n.set(k.task_type_id, (n.get(k.task_type_id) ?? 0) + 1);
+  const ids = new Set([...Object.keys(parts ?? {}), ...n.keys()]);
+  return [...ids]
+    .map((id) => ({ name: name(id), target: Math.round((parts?.[id] ?? 0) * 10) / 10, n: n.get(id) ?? 0 }))
+    .sort((x, y) => Math.max(y.target, y.n) - Math.max(x.target, x.n) || x.name.localeCompare(y.name));
 }
 
 export function poolMeans(ls: SoldierLoad[]): Map<string, number> {

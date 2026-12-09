@@ -93,6 +93,8 @@ export interface CountStats {
   maxIds: string[];
   /** soldiers more than one duty off the engine's target, most off first */
   off: { soldier_id: string; duties: number; target: number; off: number }[];
+  /** the lowest and highest target in the group (3.8.0) – by who can do what, so not all alike; null before a run */
+  targets: [number, number] | null;
 }
 
 /** Duties per soldier in each fairness group: min, mean, max, and who is off his target. */
@@ -103,6 +105,7 @@ export function countStats(ls: SoldierLoad[]): CountStats[] {
   const out: CountStats[] = [];
   for (const [pool, list] of pools) {
     const n = list.map((l) => l.duties);
+    const ts = list.filter((l) => l.dutyTarget != null).map((l) => l.dutyTarget!);
     const min = Math.min(...n);
     const max = Math.max(...n);
     const off = list
@@ -119,6 +122,7 @@ export function countStats(ls: SoldierLoad[]): CountStats[] {
       minIds: list.filter((l) => l.duties === min).map((l) => l.soldier_id),
       maxIds: list.filter((l) => l.duties === max).map((l) => l.soldier_id),
       off,
+      targets: ts.length ? [Math.round(Math.min(...ts) * 10) / 10, Math.round(Math.max(...ts) * 10) / 10] : null,
     });
   }
   return out.sort((a, b) => b.off.length - a.off.length || b.soldiers - a.soldiers);

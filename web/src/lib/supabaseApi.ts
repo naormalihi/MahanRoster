@@ -1440,7 +1440,7 @@ export class SupabaseApi implements Api {
       >,
       this.sb
         .from("cycle_credits")
-        .select("soldier_id, days, points, duty_target")
+        .select("soldier_id, days, points, duty_target, duty_target_parts")
         .eq("cycle_id", cycleId)
         .then(check) as Promise<
         {
@@ -1448,6 +1448,7 @@ export class SupabaseApi implements Api {
           days: number;
           points: number;
           duty_target: number | null;
+          duty_target_parts: Record<string, number> | null;
         }[]
       >,
     ]);
@@ -1463,6 +1464,7 @@ export class SupabaseApi implements Api {
         cr.get(r.soldier_id)?.duty_target == null
           ? null
           : Number(cr.get(r.soldier_id)!.duty_target),
+      duty_target_parts: cr.get(r.soldier_id)?.duty_target_parts ?? null,
     }));
   }
 

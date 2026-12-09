@@ -28,7 +28,7 @@ from datetime import timedelta
 from .eligibility import is_holiday_slot
 from .models import ROLE_PERFORMER, ROLE_RESERVE, Absence, rest_after, CreditOut, FixedAssignment, Problem, Solution
 from .scoring import weekend_units
-from .solver import SCALE, build_assignments, count_penalty, counted, cycle_goals, load_cap, need_shares, pool_stats, prepare, solve, type_shares
+from .solver import SCALE, build_assignments, count_penalty, counted, cycle_goals, fair_allocation, load_cap, need_shares, pool_stats, prepare, solve, type_shares
 from .verify import violations
 
 STATUS_RANK = {"OPTIMAL": 0, "FEASIBLE": 1, "UNKNOWN": 2, "INFEASIBLE": 3, "MODEL_INVALID": 4}
@@ -115,8 +115,12 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
     # follow the points again (one behind after January gets more in February)
     share = {s.id: s.duty_share for s in problem.soldiers if s.duty_share is not None}
     full_prep = prepare(problem)
+    # 3.8.0: each one's fair share of every duty, by who can do what – the cycle's goal, and each
+    # month's target is his share of that month's duties (not the cycle's share of the month's count)
+    alloc = fair_allocation(problem, full_prep) if problem.settings.weights.duty_count else {}
+    given = dict(share)
     if problem.settings.weights.duty_count and len(share) < len(problem.soldiers):
-        share = {**need_shares(problem, full_prep), **share}
+        share = {**need_shares(problem, full_prep, alloc=alloc), **share}
     # variety and spacing (2.88) look at the whole cycle too: his goal, the types open to him
     goals = cycle_goals(problem, full_prep, share) if share else {}
     t_shares = type_shares(problem, full_prep)
@@ -144,7 +148,10 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
             problem,
             soldiers=[
                 replace(s, baseline_score=state[s.id][0], baseline_weekends=state[s.id][1], baseline_reserves=state[s.id][2],
-                        cycle_duties=n_duties[s.id], cycle_duty_target=n_target[s.id], duty_share=share.get(s.id, 0.0) if share else None,
+                        cycle_duties=n_duties[s.id], cycle_duty_target=n_target[s.id],
+                        duty_share=(given[s.id] if s.id in given
+                                    else sum(alloc.get(s.id, {}).get(k.id, 0.0) for k in slots) if alloc
+                                    else share.get(s.id, 0.0) if share else None),
                         recent_holiday=s.id in had_eve)
                 for s in problem.soldiers
             ],
@@ -242,9 +249,27 @@ def _solve_months(problem: Problem, groups, log, on_progress, t0) -> Solution:
         pools=pool_stats(problem, prep, chosen, credit_pts),
         credits=[CreditOut(sid, credit_days[sid], round(credit_pts[sid], 2)) for sid in sorted(credit_days)],
         duty_targets={sid: round(t, 2) for sid, t in n_target.items() if t},
+        duty_target_parts=_target_parts(problem, alloc, n_target),
         warnings=warnings,
         diagnosis=next((d for d in diagnoses if d), None),
     )
+
+
+def _target_parts(problem: Problem, alloc: dict[str, dict[str, float]], targets: dict[str, float]) -> dict[str, dict[str, float]]:
+    """Each one's target by task type (3.8.0): his fair share of each type, scaled to his target – what
+    the soldier's card shows ("מוביל תורן 2.4 · חיליות 0.2")."""
+    kind = {k.id: k.task_type_id for k in problem.slots}
+    out = {}
+    for sid, by_slot in alloc.items():
+        total = sum(by_slot.values())
+        t = targets.get(sid, 0.0)
+        if total <= 0 or not t:
+            continue
+        per = defaultdict(float)
+        for kid, v in by_slot.items():
+            per[kind[kid]] += v
+        out[sid] = {tt: round(v * t / total, 2) for tt, v in per.items() if v * t / total >= 0.05}
+    return out
 
 
 # A pool is polished when its scores spread by more than this many points.

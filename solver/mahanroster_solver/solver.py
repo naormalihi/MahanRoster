@@ -261,7 +261,90 @@ def type_shares(problem: Problem, prep: Prepared) -> dict[str, dict[str, float]]
     return out
 
 
-def need_shares(problem: Problem, prep: Prepared, credit: Optional[dict[str, tuple[int, int]]] = None) -> dict[str, float]:
+def _fill_seat(level: dict[str, float], costs: dict[str, float], amount: float) -> dict[str, float]:
+    """One duty's seats (amount, each one at most a whole seat) shared among those who can take it so
+    that they end as level as can be: the lowest take first, each seat raising him by its points."""
+    lo = min(level[s] for s in costs)
+    hi = max(level[s] + costs[s] for s in costs)
+
+    def taken(lam: float) -> float:
+        return sum(min(1.0, max(0.0, (lam - level[s]) / costs[s])) for s in costs)
+
+    if taken(hi) <= amount:
+        return {s: 1.0 for s in costs}
+    a, b = lo, hi
+    for _ in range(40):
+        mid = (a + b) / 2
+        if taken(mid) < amount:
+            a = mid
+        else:
+            b = mid
+    return {s: min(1.0, max(0.0, (b - level[s]) / costs[s])) for s in costs}
+
+
+def fair_allocation(problem: Problem, prep: Prepared, credit: Optional[dict[str, tuple[int, int]]] = None
+                    ) -> dict[str, dict[str, float]]:
+    """Each soldier's fair share of every counted duty (3.8.0) – by who can do what.
+
+    The duties are shared from the narrowest (fewest who can take them) to the broadest, each among
+    those who can take it so that their number of duties ends as level as can be. So one of the few
+    who can take a duty carries his part of it, and the broad duties then go first to the others.
+    The count, not the points: one who may take only light duties is not given more of them for
+    their lightness (2.87). Two things from the points stay: where each one starts – his score and
+    availability credit, in duties of his pool's average weight (one behind catches up by count
+    too) – and his relief factor (a duty counts 1/F for him). A duty open to more than one pool is
+    shared between them by how many of each can take it, as the pool's count (_pool_count).
+    Returns soldier -> slot -> fraction of a seat."""
+    if credit is None:
+        credit = availability_credits(problem, prep)
+    soldiers = {s.id: s for s in problem.soldiers}
+    slots = {k.id: k for k in problem.slots}
+    by_soldier = defaultdict(list)
+    for sid, kid in prep.pts:
+        by_soldier[sid].append(kid)
+    pools = defaultdict(list)
+    for s in problem.soldiers:
+        pools[s.pool].append(s.id)
+    level: dict[str, float] = {}
+    for members in pools.values():
+        active = [sid for sid in members if by_soldier[sid]]
+        n = _pool_count(prep, active, by_soldier, slots) if active else 0.0
+        per_duty = (_pool_load(prep, active, by_soldier, slots) / n) if n > 0 else float(SCALE)
+        for sid in members:
+            s = soldiers[sid]
+            base = max(0, round(SCALE * s.baseline_score)) + credit.get(sid, (0, 0))[1]
+            level[sid] = base / max(per_duty, 1.0)
+    alloc: dict[str, dict[str, float]] = defaultdict(dict)
+    order = sorted((k for k in problem.slots if counted(k) and prep.eligible.get(k.id)),
+                   key=lambda k: (len(prep.eligible[k.id]), k.starts_at, k.id))
+    for k in order:
+        elig = prep.eligible[k.id]
+        by_pool = defaultdict(list)
+        for sid in elig:
+            by_pool[soldiers[sid].pool].append(sid)
+        day = k.starts_at.date()
+        for mem in by_pool.values():
+            amount = k.performers_needed * len(mem) / len(elig)
+            costs = {sid: 1.0 / max(0.1, soldiers[sid].factor_on(day)) for sid in mem}
+            for sid, v in _fill_seat(level, costs, amount).items():
+                if v > 1e-9:
+                    alloc[sid][k.id] = alloc[sid].get(k.id, 0.0) + v
+                    level[sid] += v * costs[sid]
+    return alloc
+
+
+def need_shares(problem: Problem, prep: Prepared, credit: Optional[dict[str, tuple[int, int]]] = None,
+                alloc: Optional[dict[str, dict[str, float]]] = None) -> dict[str, float]:
+    """Each soldier's weight in his pool's duty count: since 3.8.0 his fair number of duties
+    (fair_allocation) – the duties he can do, shared by who can do them and how far behind each is.
+    Before, it was the points he needed alone, as though any duty could go to anyone in the pool: one
+    of the few who can take a narrow duty got a target well under what he must carry."""
+    if alloc is None:
+        alloc = fair_allocation(problem, prep, credit)
+    return {s.id: sum(alloc.get(s.id, {}).values()) for s in problem.soldiers if s.id in alloc}
+
+
+def need_shares_by_points(problem: Problem, prep: Prepared, credit: Optional[dict[str, tuple[int, int]]] = None) -> dict[str, float]:
     """Each soldier's weight in his pool's duty count (2.87): the points he needs to reach the pool's
     level (his score already includes the credit for days out), times his load-relief factor (each
     of his duties counts 1/F). So one who is behind still catches up by count too, and one who can
