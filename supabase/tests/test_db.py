@@ -4214,6 +4214,12 @@ def test_exemption_that_only_qualifies_excludes_all_but_those(conn):
         # no mapping at all – still everything
         et2 = conn.execute("insert into exemption_types (name) values ('בלי מיפוי – 3.7.6') returning id").fetchone()[0]
         assert conn.execute("select app.exemption_scope(%s, null)", (et2,)).fetchone()[0] is None
+        # 3.7.7: still blanket for priority – even for one fit for no other duty
+        sid = conn.execute("select id from soldiers where is_active limit 1").fetchone()[0]
+        e = conn.execute("""insert into exemptions (soldier_id, exemption_type_id, kind, start_date, end_date, status, proof_checked_at)
+                            values (%s, %s, 'partial', current_date, current_date + 30, 'approved', now()) returning id""", (sid, et)).fetchone()[0]
+        conn.execute("update task_types set allowed_rank_ids = array[]::uuid[] where not qualifying_duty")
+        assert conn.execute("select app.exemption_relieves(%s)", (e,)).fetchone()[0] is True
         raise psycopg.Rollback()
 
 
