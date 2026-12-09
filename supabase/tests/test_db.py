@@ -4211,6 +4211,9 @@ def test_exemption_that_only_qualifies_excludes_all_but_those(conn):
         conn.execute("insert into exemption_type_duties (exemption_type_id, task_type_id, effect) values (%s, %s, 'qualifies')", (et, q[0]))
         scope = conn.execute("select app.exemption_scope(%s, null)", (et,)).fetchone()[0]
         assert scope is not None and q[0] not in scope and other in scope
+        # 3.7.8: a list of its own with that duty in it – the duty still comes out
+        listed = conn.execute("select app.exemption_scope(%s, array[%s, %s]::uuid[])", (et, q[0], other)).fetchone()[0]
+        assert listed == [other]
         # no mapping at all – still everything
         et2 = conn.execute("insert into exemption_types (name) values ('בלי מיפוי – 3.7.6') returning id").fetchone()[0]
         assert conn.execute("select app.exemption_scope(%s, null)", (et2,)).fetchone()[0] is None
