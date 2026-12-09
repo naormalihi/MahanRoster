@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.7.10",
+    date: "2026-12-09",
+    items: [
+      "קטלוג משימות בטלפון: כרטיס קצר יותר – שעות ומי מבצע בשורה אחת, דרגות כטווח (\"חובה 1-4\"), תגיות קטנות",
+    ],
+  },
+  {
     version: "3.7.9",
     date: "2026-12-09",
     items: [
