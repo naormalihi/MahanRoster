@@ -1426,6 +1426,10 @@ export class DemoApi implements Api {
     for (const [c, l] of this.slotsByCycle) this.slotsByCycle.set(c, l.filter((s) => s.id !== slotId));
   }
 
+  async snapshotRanks() {
+    return [];
+  }
+
   async unassignPublished(assignmentId: string, reason: string) {
     await delay(300);
     if (!reason.trim()) throw new Error("חובה לכתוב סיבה");

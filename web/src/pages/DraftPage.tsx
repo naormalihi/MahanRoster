@@ -1830,6 +1830,8 @@ function DraftBody(props: {
           name={(id) => ctx.soldiers.get(id)?.full_name ?? "?"}
           groupNames={fair.groupName}
           onOpenSoldier={setSoldier}
+          cycleId={ctx.cycle.id}
+          published={ctx.cycle.status === "published"}
         />
       </Box>
 

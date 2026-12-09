@@ -1739,6 +1739,14 @@ export class SupabaseApi implements Api {
     maybe(await this.sb.rpc("delete_pending_slot", { p_slot: slotId }));
   }
 
+  async snapshotRanks(cycleId: string, soldierIds: string[]) {
+    return check(await this.sb.rpc("snapshot_ranks", { p_cycle: cycleId, p_soldiers: soldierIds })) as {
+      soldier_id: string;
+      cycle_rank: string | null;
+      card_rank: string | null;
+    }[];
+  }
+
   async unassignPublished(assignmentId: string, reason: string) {
     maybe(
       await this.sb.rpc("unassign_published", {

@@ -363,6 +363,8 @@ export interface Api {
   /** Undoes a reserve activation while the duty has not started. */
   undoReserveActivation(reserveId: string): Promise<void>;
   /** Takes a performer or an idle reserve off a published duty that has not started (reason required). */
+  /** 3.7.6: the rank a cycle's checks see (its snapshot) and the one on the card */
+  snapshotRanks(cycleId: string, soldierIds: string[]): Promise<{ soldier_id: string; cycle_rank: string | null; card_rank: string | null }[]>;
   unassignPublished(assignmentId: string, reason: string): Promise<void>;
   /** Deletes a duty that waits for staffing and has nothing published on it. */
   deletePendingSlot(slotId: string): Promise<void>;

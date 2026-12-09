@@ -304,9 +304,24 @@ export function DraftChecksBoard(p: {
   name: (soldierId: string) => string;
   groupNames: Map<string, string>;
   onOpenSoldier: (soldierId: string) => void;
+  /** 3.7.6: the cycle (for the rank the check sees), and whether it is on the board – then no "עדכון" */
+  cycleId?: string;
+  published?: boolean;
 }) {
   const c = p.checks;
+  const { api } = useAuth();
   const [open, setOpen] = useState<Open>(null);
+  // a rank reason: the rank in the cycle's snapshot and the one on the card, side by side (3.7.6)
+  const [ranks, setRanks] = useState<Map<string, { cycle: string | null; card: string | null }>>(new Map());
+  useEffect(() => {
+    if (open !== "invalid" || !p.cycleId || !c.invalid) return;
+    const ids = [...new Set(c.invalid.filter((x) => x.reasons.includes("rank")).map((x) => x.soldier_id))];
+    if (!ids.length) return;
+    api!.snapshotRanks(p.cycleId, ids).then(
+      (rows) => setRanks(new Map(rows.map((r) => [r.soldier_id, { cycle: r.cycle_rank, card: r.card_rank }]))),
+      () => undefined,
+    );
+  }, [open, p.cycleId, c.invalid, api]);
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
   const task = (k: { task_type_id: string; special_name?: string | null }) => slotName(k, (id) => p.tasks.get(id)?.name);
   const slotById = useMemo(() => new Map(p.slots.map((k) => [k.id, k])), [p.slots]);
@@ -426,7 +441,9 @@ export function DraftChecksBoard(p: {
             <DialogTitle>שיבוצים שכבר לא חוקיים</DialogTitle>
             <DialogContent dividers>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                שינוי אחרי הריצה (פטור, היעדרות, חסימה, ת"ש…) פגע בשיבוצים האלה. "עדכון" של השיבוץ מחליף אותם בלי לגעת בשאר.
+                {p.published
+                  ? "שינוי אחרי הפרסום (פטור, היעדרות, הגדרות המשימה…) פגע בשיבוצים האלה, או שהם שובצו ידנית מחוץ לתנאי המשימה. מחליפים כל אחד בלוח או בתפעול – הסרה ושיבוץ אחר, או הפעלת העתודה."
+                  : "שינוי אחרי הריצה (פטור, היעדרות, חסימה, ת\"ש…) פגע בשיבוצים האלה. \"עדכון\" של השיבוץ מחליף אותם בלי לגעת בשאר."}
               </Typography>
               {c.invalid.map((x) => {
                 const k = slotById.get(x.slot_id);
@@ -442,6 +459,11 @@ export function DraftChecksBoard(p: {
                     <Typography variant="caption" color="error.main">
                       {reasonText(x.reasons)}
                     </Typography>
+                    {x.reasons.includes("rank") && ranks.get(x.soldier_id) && (
+                      <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                        דרגה במחזור: {ranks.get(x.soldier_id)!.cycle ?? "—"} · בכרטיס: {ranks.get(x.soldier_id)!.card ?? "—"}
+                      </Typography>
+                    )}
                   </Box>
                 );
               })}
