@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.8.5",
+    date: "2026-12-10",
+    items: [
+      "לוח השיבוצים: \"עריכה\" של הצוות שלי – להוציא שם (✕) או להוסיף, ולשמור",
+    ],
+  },
+  {
     version: "3.8.4",
     date: "2026-12-10",
     items: [
