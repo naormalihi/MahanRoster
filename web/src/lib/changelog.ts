@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.8.3",
+    date: "2026-12-10",
+    items: [
+      "טיוטה: הערה למשימה – מהקובץ או חדשה – מוצגת על הכרטיס, עם עריכה ומחיקה, ובחלון השיבוץ",
+    ],
+  },
+  {
     version: "3.8.2",
     date: "2026-12-10",
     items: [
