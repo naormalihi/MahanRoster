@@ -69,11 +69,20 @@ export function defaultTimes(t: Pick<TaskType, "default_start_time" | "default_e
 const SPECIAL = "__special__";
 const SPECIAL_CODE = { any: "special_any", mandatory: "special_mandatory", career: "special_career" } as const;
 
-function AddSlotDialog(props: { tasks: TaskType[]; onClose: () => void; onSaved: () => void }) {
+/** A duty added by hand. From "תפעול" (after publishing) – and, with `planning`, from "טעינת לוח משימות"
+ * (3.8.4): one duty that the file missed – no special call-up, the cycle's first day by default, a
+ * warning on a second duty of the same type that day, and a word on a draft that already exists. */
+export function AddSlotDialog(props: {
+  tasks: TaskType[];
+  onClose: () => void;
+  onSaved: () => void;
+  planning?: { slots: { task_type_id: string; starts_at: string }[]; draftExists: boolean };
+}) {
   const { api } = useAuth();
   const { cycleId, cycle } = useCycle();
   const active = props.tasks.filter((t) => t.is_active && !t.is_special);
-  const specials = props.tasks.filter((t) => t.is_special);
+  const specials = props.planning ? [] : props.tasks.filter((t) => t.is_special);
+  const [dupOk, setDupOk] = useState<string | null>(null);
   const [ranks, setRanks] = useState<RankRef[]>([]);
   useEffect(() => {
     api!.rankRefs().then((r) => setRanks([...r].sort((a, b) => a.sort_order - b.sort_order))).catch(() => setRanks([]));
@@ -84,6 +93,7 @@ function AddSlotDialog(props: { tasks: TaskType[]; onClose: () => void; onSaved:
   const [specialRanks, setSpecialRanks] = useState<string[]>([]);
   // tomorrow, kept inside the cycle: a duty belongs to the cycle its date falls in
   const tomorrow = useMemo(() => {
+    if (props.planning && cycle) return new Date(`${cycle.start_date}T12:00:00`);
     const d = new Date();
     d.setDate(d.getDate() + 1);
     if (cycle && dayKey(d) < cycle.start_date) return new Date(`${cycle.start_date}T12:00:00`);
@@ -120,6 +130,15 @@ function AddSlotDialog(props: { tasks: TaskType[]; onClose: () => void; onSaved:
     if (cycle && (dayKey(start) < cycle.start_date || dayKey(start) > cycle.end_date))
       return setError(`התחלת המשימה חייבת להיות בתוך המחזור (${cycle.start_date.split("-").reverse().join("/")} – ${cycle.end_date.split("-").reverse().join("/")})`);
     if (performers < 1 || reserves < 0) return setError("לפחות מבצע אחד");
+    if (props.planning && !special) {
+      const key = `${taskId}|${dayKey(start)}`;
+      const dup = props.planning.slots.some((k) => k.task_type_id === taskId && dayKey(new Date(k.starts_at)) === dayKey(start));
+      if (dup && dupOk !== key) {
+        setDupOk(key);
+        const name = props.tasks.find((t) => t.id === taskId)?.name ?? "";
+        return setError(`כבר יש ${name} ב-${start.getDate()}.${start.getMonth() + 1}. להוסיף עוד אחת? לחיצה נוספת על "הוספה" – כן.`);
+      }
+    }
     const slot: NewSlot = special
       ? {
           task_type_id: specialType!.id,
@@ -154,7 +173,7 @@ function AddSlotDialog(props: { tasks: TaskType[]; onClose: () => void; onSaved:
 
   return (
     <Dialog open onClose={props.onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>משימה חדשה במחזור</DialogTitle>
+      <DialogTitle>{props.planning ? "הוספת משימה" : "משימה חדשה במחזור"}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           <TextField select label="משימה" value={taskId} onChange={(e) => pickTask(e.target.value)} fullWidth>
@@ -232,7 +251,13 @@ function AddSlotDialog(props: { tasks: TaskType[]; onClose: () => void; onSaved:
             helperText={`מוצגת על המשימה בלוח השיבוצים ובמסך המשימות של העובד · עד ${NOTE_MAX} תווים`}
             fullWidth
           />
-          {taskId === SPECIAL ? (
+          {props.planning ? (
+            props.planning.draftExists && (
+              <Typography variant="body2" color="text.secondary">
+                כבר יש טיוטה: המשימה תיכנס ל"חסרים" עד "עדכון" או שיבוץ ידני.
+              </Typography>
+            )
+          ) : taskId === SPECIAL ? (
             <Typography variant="body2" color="text.secondary">
               אין מקדם הקפצה – הניקוד שהוזן הוא הניקוד.
             </Typography>
@@ -244,7 +269,7 @@ function AddSlotDialog(props: { tasks: TaskType[]; onClose: () => void; onSaved:
         </Stack>
       </DialogContent>
       {error && (
-        <Alert severity="error" sx={{ mx: 2, mt: 1.5 }}>
+        <Alert severity={dupOk && error.startsWith("כבר יש") ? "warning" : "error"} sx={{ mx: 2, mt: 1.5 }}>
           {error}
         </Alert>
       )}
