@@ -3,6 +3,8 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import InfoIcon from "@mui/icons-material/InfoOutlined";
 import PrintIcon from "@mui/icons-material/PrintOutlined";
+import CloseIcon from "@mui/icons-material/Close";
+import EditIcon from "@mui/icons-material/EditOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import TuneIcon from "@mui/icons-material/Tune";
 import GroupsIcon from "@mui/icons-material/GroupsOutlined";
@@ -589,6 +591,69 @@ function CalendarExport({ query }: { query: string }) {
   );
 }
 
+/** "עריכת הצוות" (3.8.5): the saved team one name a line – ✕ takes one out, the field adds; saved
+ * as a whole. (On the board the team is one tag, so one name couldn't be taken out.) */
+function TeamEditor(props: { team: string[]; options: string[]; onClose: () => void; onSave: (names: string[]) => Promise<void> }) {
+  const [names, setNames] = useState(props.team);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changed = names.length !== props.team.length || names.some((n) => !props.team.includes(n));
+  return (
+    <Dialog open onClose={props.onClose} fullWidth maxWidth="xs">
+      <DialogTitle>עריכת הצוות שלי</DialogTitle>
+      <DialogContent dividers>
+        <Autocomplete
+          options={props.options.filter((n) => !names.includes(n))}
+          value={null}
+          blurOnSelect
+          onChange={(_, v) => v && setNames([...names, v].sort((a, b) => a.localeCompare(b, "he")))}
+          renderInput={(p) => <TextField {...p} placeholder="הוספת שם" size="small" />}
+          noOptionsText="אין שם כזה"
+        />
+        <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />} sx={{ mt: 1.5 }}>
+          {names.map((n) => (
+            <Stack key={n} direction="row" sx={{ alignItems: "center", py: 0.25 }}>
+              <Typography sx={{ flex: 1 }}>{n}</Typography>
+              <IconButton size="small" aria-label={`הסרת ${n}`} onClick={() => setNames(names.filter((x) => x !== n))}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Stack>
+          ))}
+          {!names.length && (
+            <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
+              הצוות ריק – שמירה תמחק אותו.
+            </Typography>
+          )}
+        </Stack>
+        {error && (
+          <Alert severity="error" sx={{ mt: 1 }}>
+            {error}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Typography variant="caption" color="text.secondary" sx={{ marginInlineEnd: "auto", px: 1 }}>
+          {names.length} אנשים
+        </Typography>
+        <Button onClick={props.onClose}>ביטול</Button>
+        <Button
+          variant="contained"
+          disabled={busy || !changed}
+          onClick={() => {
+            setBusy(true);
+            props.onSave(names).then(props.onClose, (e) => {
+              setError((e as Error).message);
+              setBusy(false);
+            });
+          }}
+        >
+          שמירה
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 export function BoardPage() {
   const live = useLiveTick();
   const { api, me } = useAuth();
@@ -645,6 +710,7 @@ export function BoardPage() {
     setFocus(null);
     setGafMenu(null);
   };
+  const [editingTeam, setEditingTeam] = useState(false);
   const saveTeam = async () => {
     try {
       await api!.saveMyTeam(names);
@@ -743,7 +809,8 @@ export function BoardPage() {
   );
   const people_ = focus && names.includes(focus) ? [focus] : names;
   const shown = inScope.filter((r) => forPeople(r, people_, q));
-  const summary = names.length >= 2 ? teamSummary(inScope, names) : [];
+  // the summary – for two or more, and for "הצוות שלי" of any size (its "עריכה" lives there, 3.8.5)
+  const summary = names.length >= 2 || (names.length && team?.length === names.length && team.every((n) => names.includes(n))) ? teamSummary(inScope, names) : [];
   const days = groupByDay(shown);
   const unstaffed = shown.filter((r) => !r.performers.length).length;
   const active = (gaf ? 1 : 0) + category.length + tasks.length;
@@ -1016,12 +1083,33 @@ export function BoardPage() {
         </Stack>
       </Paper>
 
+      {editingTeam && team && (
+        <TeamEditor
+          team={team}
+          options={nameOptions}
+          onClose={() => setEditingTeam(false)}
+          onSave={async (next) => {
+            await api!.saveMyTeam(next);
+            setTeam(next);
+            setNames(next);
+            setFocus(null);
+            setTeamMsg(next.length ? `נשמר: ${next.length} אנשים ב"הצוות שלי"` : "הצוות נמחק");
+          }}
+        />
+      )}
       {summary.length > 0 && rows && (
         <Paper variant="outlined" sx={{ p: 1.25, "@media print": { display: "none" } }}>
           <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline", mb: 0.5 }}>
-            <Typography sx={{ fontWeight: 700, fontSize: 14 }}>
-              {sameAsTeam ? "הצוות שלי" : "הנבחרים"} – {summary.length}
-            </Typography>
+            <Stack direction="row" sx={{ alignItems: "center", gap: 0.5 }}>
+              <Typography sx={{ fontWeight: 700, fontSize: 14 }}>
+                {sameAsTeam ? "הצוות שלי" : "הנבחרים"} – {summary.length}
+              </Typography>
+              {sameAsTeam && !viewing && (
+                <Button size="small" startIcon={<EditIcon sx={{ fontSize: 16 }} />} onClick={() => setEditingTeam(true)} sx={{ py: 0, whiteSpace: "nowrap", flexShrink: 0 }}>
+                  עריכה
+                </Button>
+              )}
+            </Stack>
             <Typography variant="caption" color="text.secondary">
               {focus ? "לחיצה נוספת – כולם" : "לחיצה על שם – רק הוא"}
             </Typography>
