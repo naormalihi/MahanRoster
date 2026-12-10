@@ -5,6 +5,8 @@ import WarningIcon from "@mui/icons-material/WarningAmber";
 import PeopleIcon from "@mui/icons-material/GroupsOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import InfoIcon from "@mui/icons-material/InfoOutlined";
+import NoteAddIcon from "@mui/icons-material/AddCommentOutlined";
+import { DutyNote } from "../components/DutyNote";
 import {
   Alert,
   Box,
@@ -178,6 +180,7 @@ export function AssignDialog(props: { ctx: Ctx; slot: SlotRow; role: Role; curre
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={1.5}>
+          {slot.instructions && <DutyNote note={slot.instructions} size={14} />}
           {current && (
             <Alert severity="info" icon={false}>
               <b>{ctx.soldiers.get(current.soldier_id)?.full_name}</b> · {current.explanation}
@@ -302,6 +305,66 @@ type BoardFilter = "" | "missing" | "manual" | "weekend";
  * a soldier, a duty or a date ("6.1"); chips narrow to gaps, manual changes or weekends. A name
  * opens a menu: the soldier's details, or replacing him.
  */
+/** The duty's note from the draft (3.8.3): the same "הערה למשימה" the board shows (2.51) – ≤ 300,
+ * line breaks kept. While in draft nobody is told; after publishing, the holders are (server). */
+const NOTE_MAX = 300;
+function NoteDialog({ slot, title, onClose, onSaved }: { slot: SlotRow; title: string; onClose: () => void; onSaved: () => void }) {
+  const { api } = useAuth();
+  const [text, setText] = useState(slot.instructions ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (v: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api!.setSlotNote(slot.id, v);
+      onSaved();
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>
+        הערה למשימה – {title}
+        <Typography variant="body2" color="text.secondary">
+          {dayFmt.format(new Date(slot.starts_at))}, {span(slot.starts_at, slot.ends_at)}
+        </Typography>
+      </DialogTitle>
+      <DialogContent dividers>
+        <TextField
+          fullWidth
+          multiline
+          minRows={3}
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value.slice(0, NOTE_MAX))}
+          placeholder="להביא ציוד, להתייצב בשער הצפוני…"
+          helperText={`${text.length}/${NOTE_MAX} · אחרי הפרסום גלויה לכל מי שרואה את הלוח – בלי טלפונים או פרטים אישיים`}
+        />
+        {error && (
+          <Alert severity="error" sx={{ mt: 1 }}>
+            {error}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions>
+        {slot.instructions && (
+          <Button color="error" disabled={busy} onClick={() => void save(null)} sx={{ marginInlineEnd: "auto" }}>
+            מחיקה
+          </Button>
+        )}
+        <Button onClick={onClose}>ביטול</Button>
+        <Button variant="contained" disabled={busy} onClick={() => void save(text.trim() || null)}>
+          שמירה
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 function BoardView({
   ctx,
   q,
@@ -321,6 +384,7 @@ function BoardView({
 }) {
   const [editing, setEditing] = useState<{ slot: SlotRow; role: Role; current: DraftAssignment | null } | null>(null);
   const [acting, setActing] = useState<string | null>(null);
+  const [noting, setNoting] = useState<SlotRow | null>(null);
   // where the chip was when clicked: the chips re-render when the menu opens, so the element itself
   // would be gone and the menu would jump to the corner of the screen
   const [menu, setMenu] = useState<{ at: { top: number; left: number }; a: DraftAssignment; slot: SlotRow } | null>(null);
@@ -460,7 +524,45 @@ function BoardView({
                     <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
                       {span(k.starts_at, k.ends_at)}
                     </Typography>
+                    {/* the duty's note from the draft (3.8.3) */}
+                    {!ctx.locked && !k.instructions && (
+                      <IconButton
+                        size="small"
+                        aria-label="הוספת הערה"
+                        title="הוספת הערה"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setNoting(k);
+                        }}
+                        sx={{ p: 0.25, alignSelf: "center" }}
+                      >
+                        <NoteAddIcon sx={{ fontSize: 17 }} />
+                      </IconButton>
+                    )}
                   </Stack>
+                  {k.instructions && (
+                    <Box
+                      onClick={
+                        ctx.locked
+                          ? undefined
+                          : (e) => {
+                              e.stopPropagation();
+                              setNoting(k);
+                            }
+                      }
+                      title={ctx.locked ? undefined : "עריכת ההערה"}
+                      sx={{
+                        mb: 0.75,
+                        cursor: ctx.locked ? undefined : "pointer",
+                        display: "-webkit-box",
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <DutyNote note={k.instructions} />
+                    </Box>
+                  )}
                   <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75 }}>
                     {v.performers.map((a) => (
                       <Name key={a.id} a={a} slot={k} />
@@ -505,6 +607,7 @@ function BoardView({
       </Menu>
       {editing && <AssignDialog ctx={ctx} {...editing} onClose={() => setEditing(null)} />}
       {acting && <SlotActionsDialog slotId={acting} onClose={() => setActing(null)} onChanged={ctx.reload} />}
+      {noting && <NoteDialog slot={noting} title={ctx.tasks.get(noting.task_type_id)?.name ?? ""} onClose={() => setNoting(null)} onSaved={ctx.reload} />}
     </Stack>
   );
 }
