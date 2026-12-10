@@ -501,6 +501,23 @@ def test_holidays_are_preloaded(conn):
 STATIC_REASONS = {"service", "population", "rank", "gender", "qualifying_only", "not_qualifying", "shachar", "shachar_only", "home_nightly", "tash_closed"}
 
 
+def _free_soldiers(conn, n=1):
+    """Active soldiers no test should trip over: no exemption or absence, no account of the staff, no
+    duty that something points at. Picking "order by id desc" took whoever the random ids put last –
+    sometimes one with a long exemption, or the coordinator's own soldier: flaky (3.8.6)."""
+    rows = conn.execute("""
+        select s.id from soldiers s
+        where s.is_active
+          and not exists (select 1 from exemptions e where e.soldier_id = s.id and e.status in ('approved', 'pending'))
+          and not exists (select 1 from absences a where a.soldier_id = s.id and a.status in ('active', 'pending'))
+          and not exists (select 1 from app_users u join user_roles r on r.user_id = u.id
+                          where u.soldier_id = s.id and r.role <> 'soldier')
+          and not exists (select 1 from app_users u join schedule_jobs j on j.requested_by = u.id where u.soldier_id = s.id)
+        order by s.full_name limit %s""", (n,)).fetchall()
+    assert len(rows) == n, "not enough free soldiers"
+    return [r[0] for r in rows]
+
+
 def _as_coord(conn, sql, *args):
     conn.execute("begin")
     conn.execute("set local role authenticated")
@@ -997,10 +1014,10 @@ def test_reset_dynamic_data_keeps_system_settings(conn):
             "weight_history")
     count = lambda t: conn.execute(f"select count(*) from {t}").fetchone()[0]
     with conn.transaction():
-        conn.execute("update app_users set soldier_id = (select id from soldiers limit 1) where id = %s", (COORD,))
+        sid = _free_soldiers(conn, 2)[1]
+        conn.execute("update app_users set soldier_id = %s where id = %s", (_free_soldiers(conn, 2)[0], COORD))
         conn.execute("insert into weight_history (multiplier_key, value, effective_from) values ('weekend_multiplier', 2, current_date)")
         # a soldier's account (goes) next to the staff accounts (stay); the unit key check is a setting (stays)
-        sid = conn.execute("select id from soldiers order by id desc limit 1").fetchone()[0]
         su = conn.execute("select app.create_auth_user('reset.soldier@users.invalid', 'x-long-password')").fetchone()[0]
         conn.execute("delete from app_users where soldier_id = %s", (sid,))
         conn.execute("insert into app_users (id, username, soldier_id) values (%s, 'reset.soldier', %s)", (su, sid))
@@ -1470,7 +1487,7 @@ def test_exemption_after_publish_activates_the_reserve(conn):
     with conn.transaction():
         conn.execute("update cycles set status = 'published', published_at = now() where id = %s", (cycle,))
         tid = conn.execute("select task_type_id from slots where cycle_id = %s limit 1", (cycle,)).fetchone()[0]
-        a, b, c = [r[0] for r in conn.execute("select id from soldiers where is_active order by id desc limit 3").fetchall()]
+        a, b, c = _free_soldiers(conn, 3)
         k = conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
                          "(%s, %s, now() + interval '10 days', now() + interval '11 days') returning id", (cycle, tid)).fetchone()[0]
         p = conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status) select %s, id, gaf_id, 'performer', 'assigned' from soldiers where id = %s returning id", (k, a)).fetchone()[0]
@@ -2225,7 +2242,7 @@ def test_soldiers_hear_about_changes_to_a_published_board(conn):
         conn.execute("update cycles set start_date = current_date + 10 where id = %s and start_date <= current_date", (cycle,))
         conn.execute("update slots set starts_at = starts_at + interval '400 days', ends_at = ends_at + interval '400 days' where cycle_id = %s and starts_at <= now()", (cycle,))
         tid = conn.execute("select task_type_id from slots where cycle_id = %s limit 1", (cycle,)).fetchone()[0]
-        a, b = [r[0] for r in conn.execute("select id from soldiers where is_active order by id desc limit 2").fetchall()]
+        a, b = _free_soldiers(conn, 2)
         users = {}
         for sid, name in ((a, "notify_a"), (b, "notify_b")):
             uid = conn.execute("select app.create_auth_user(%s, 'x-long-password')", (name + "@users.invalid",)).fetchone()[0]
@@ -2389,7 +2406,7 @@ def test_notify_tick_queues_reminders_and_counts_waiting(conn):
     with conn.transaction():
         conn.execute("update cycles set status = 'published', published_at = now() - interval '5 days' where id = %s", (cycle,))
         tid = conn.execute("select task_type_id from slots where cycle_id = %s limit 1", (cycle,)).fetchone()[0]
-        sid = conn.execute("select id from soldiers where is_active order by id desc limit 1").fetchone()[0]
+        sid = _free_soldiers(conn)[0]
         uid = conn.execute("select app.create_auth_user('tick.soldier@users.invalid', 'x-long-password')").fetchone()[0]
         conn.execute("delete from app_users where soldier_id = %s", (sid,))
         conn.execute("insert into app_users (id, username, soldier_id) values (%s, 'tick.soldier', %s)", (uid, sid))
@@ -2640,7 +2657,7 @@ def test_briefing_reminder_before_an_early_briefing_and_in_the_day_before_remind
         conn.execute("update task_types set briefing = %s where id = %s", (Jsonb({
             "kind": "briefing", "rule": "same_day", "time": "11:00", "place": "טלפוני",
             "contact_name": "אופיר", "contact_phone": "052-0000000", "note": "לא מאושרות החלפות"}), tid))
-        sid = conn.execute("select id from soldiers where is_active order by id desc limit 1").fetchone()[0]
+        sid = _free_soldiers(conn)[0]
         uid = conn.execute("select app.create_auth_user('brief.soldier@users.invalid', 'x-long-password')").fetchone()[0]
         conn.execute("delete from app_users where soldier_id = %s", (sid,))
         conn.execute("insert into app_users (id, username, soldier_id) values (%s, 'brief.soldier', %s)", (uid, sid))
@@ -4905,8 +4922,12 @@ def test_annual_tasks(conn):
         conn.execute("update task_types set is_annual = true where id = %s", (t,))
         sid = conn.execute("select id from soldiers where is_active order by full_name limit 1").fetchone()[0]
         conn.execute("update soldiers set last_annual_task = %s where id = %s", (start - timedelta(days=100), sid))
+        conn.execute("update assignments set replaced_assignment_id = null where replaced_assignment_id in (select id from assignments where slot_id = %s)", (k,))
         conn.execute("delete from assignments where slot_id = %s", (k,))
         # his other duties of that type (an earlier test's draft) would be his previous annual one – flaky
+        # (a swap or an activation may point at one of them – let go first)
+        conn.execute("""update assignments set replaced_assignment_id = null where replaced_assignment_id in
+                        (select a.id from assignments a join slots x on x.id = a.slot_id where x.task_type_id = %s and a.soldier_id = %s)""", (t, sid))
         conn.execute("delete from assignments a using slots x where x.id = a.slot_id and x.task_type_id = %s and a.soldier_id = %s", (t, sid))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, points, normalized_points) "
                      "select %s, id, gaf_id, 'performer', 'draft', 4, 4 from soldiers where id = %s", (k, sid))
