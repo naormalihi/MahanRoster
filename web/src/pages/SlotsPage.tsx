@@ -1,4 +1,6 @@
 import { EvenBar } from "../components/EvenBar";
+import { AddSlotDialog } from "./OperatePage";
+import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import UploadIcon from "@mui/icons-material/UploadFile";
 import {
@@ -647,6 +649,7 @@ export function SlotsPage() {
   const { api } = useAuth();
   const [cycles, setCycles] = useState<Cycle[] | null>(null);
   const { cycleId, locked } = useCycle();
+  const [adding, setAdding] = useState(false);
   const [refs, setRefs] = useState<Refs | null>(null);
   const [slots, setSlots] = useState<SlotRow[] | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -720,8 +723,30 @@ export function SlotsPage() {
             }}
           />
           )}
-          <Typography variant="h2">משבצות במחזור</Typography>
+          <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+            <Typography variant="h2" sx={{ flex: 1 }}>
+              משבצות במחזור
+            </Typography>
+            {/* one duty the file missed (3.8.4) */}
+            {!locked && slots && (
+              <Button variant="outlined" size="small" startIcon={<AddIcon />} onClick={() => setAdding(true)}>
+                הוספת משימה
+              </Button>
+            )}
+          </Stack>
           {slots ? <SlotList slots={slots} refs={refs} onDeleted={loadSlots} locked={locked} /> : <Loading />}
+          {adding && slots && (
+            <AddSlotDialog
+              tasks={refs.tasks}
+              planning={{ slots, draftExists: slots.some((s) => s.assigned > 0) }}
+              onClose={() => setAdding(false)}
+              onSaved={() => {
+                setAdding(false);
+                setDone("המשימה נוספה");
+                void loadSlots();
+              }}
+            />
+          )}
         </>
       )}
     </Stack>
