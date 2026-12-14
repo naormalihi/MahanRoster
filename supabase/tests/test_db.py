@@ -510,9 +510,8 @@ def _free_soldiers(conn, n=1):
         where s.is_active
           and not exists (select 1 from exemptions e where e.soldier_id = s.id and e.status in ('approved', 'pending'))
           and not exists (select 1 from absences a where a.soldier_id = s.id and a.status in ('active', 'pending'))
-          and not exists (select 1 from app_users u join user_roles r on r.user_id = u.id
-                          where u.soldier_id = s.id and r.role <> 'soldier')
-          and not exists (select 1 from app_users u join schedule_jobs j on j.requested_by = u.id where u.soldier_id = s.id)
+          -- no account at all: a staff role, a run it asked for or a join code it used all hold on to it (3.9.0)
+          and not exists (select 1 from app_users u where u.soldier_id = s.id)
         order by s.full_name limit %s""", (n,)).fetchall()
     assert len(rows) == n, "not enough free soldiers"
     return [r[0] for r in rows]
