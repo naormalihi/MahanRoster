@@ -23,7 +23,7 @@ import type { MyDuty, UnackedDuty } from "../lib/me";
 import type { MySwap, SwapLogRow, SwapOptions } from "../lib/swaps";
 import type { NaatBoard, NaatInput, NaatRow } from "../lib/naat";
 import { addMonths, monthStart, rotaDays, rotaGaf, type FrameRota, type FrameRotaInput, type FrameRotaMonth, type MyFrameRota } from "../lib/frameRota";
-import type { AnnualLast, AnnualRepeat, Api, ApplyResult, BoardRow, HealthRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson, SpecDocument } from "../lib/api";
+import type { AnnualLast, AnnualRepeat, Api, ApplyResult, BoardRow, HealthRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson } from "../lib/api";
 import { DAY_TYPE_LABEL, HOLIDAY_KIND_NAME, HOLIDAY_NAME, israeliHolidays, type HolidayKey, type HolidayKind, type CalendarDay, type DayTypeRef, type Population, type ScoreMultiplier, type ScoreMultiplierInput, type ScoringSettings, type TaskType, type TaskTypeInput } from "../lib/catalog";
 import {
   absenceSpan,
@@ -443,10 +443,6 @@ export class DemoApi implements Api {
   async feedbackList(): Promise<FeedbackItem[]> {
     await delay();
     return this.feedback.map((f) => ({ ...f }));
-  }
-
-  async specDocument(): Promise<SpecDocument | null> {
-    return null; // the spec is not part of the public demo
   }
 
   async feedbackNewCount(): Promise<number> {

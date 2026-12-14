@@ -82,9 +82,6 @@ const HealthPage = lazy(() => import("./pages/HealthPage"));
 const AdminPage = lazy(() =>
   import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })),
 );
-const SpecPage = lazy(() =>
-  import("./pages/SpecPage").then((m) => ({ default: m.SpecPage })),
-);
 const NaatPage = lazy(() => import("./pages/NaatPage"));
 const ScoringPage = lazy(() =>
   import("./pages/ScoringPage").then((m) => ({ default: m.ScoringPage })),
@@ -160,7 +157,6 @@ function Gate() {
             )}
             {/* "מצב המערכת" (3.6.0): the coordinator, his deputy and the unit commander */}
             {(isStaff(me) || isUnitCommander(me)) && <Route path="/health" element={lazyEl(<HealthPage />)} />}
-            {reader && <Route path="/spec" element={lazyEl(<SpecPage />)} />}
             <Route path="/board" element={<BoardPage />} />
             <Route path="/scoring" element={lazyEl(<ScoringPage />)} />
             <Route path="/naat" element={lazyEl(<NaatPage />)} />

@@ -3137,7 +3137,7 @@ def test_soldier_contacts_show_only_the_chosen(conn):
         rows = conn.execute("select display_name, role_label, phone, kind from public.my_contacts()").fetchall()
         assert rows == [("אחראי השיבוצים לדוגמה", "אחראי השיבוצים", "972500000001", "staff"),
                         ("מ\"מ לדוגמה", "ממלא מקום אחראי השיבוצים", None, "staff"),
-                        ("מפקד גף א", "מפקד המסגרת", "972500000003", "gaf")]
+                        ("מפקד גף א", "מנהל המסגרת", "972500000003", "gaf")]
         # the list itself is staff only
         assert conn.execute("select count(*) from public.soldier_contacts_list()").fetchone()[0] == 0
         raise psycopg.Rollback()
@@ -3200,28 +3200,13 @@ def test_feedback_named_and_anonymous_reach_the_inbox(conn):
         raise psycopg.Rollback()
 
 
-def test_spec_document_for_staff_and_commanders_only(conn):
-    sol, _ = _soldier_account(conn, "spec.reader")
-    (doc,), = _as_coord(conn, "select public.spec_document()")
-    assert doc["version"] and doc["body"].startswith("# ") and "/spec/" in doc["body"]
-    # the copy in the database is docs/spec.md – a change to the spec needs a migration with it
-    spec = (pathlib.Path(__file__).resolve().parents[2] / "docs" / "spec.md").read_text(encoding="utf-8")
-    assert doc["body"] == spec, "docs/spec.md changed without a migration that updates app.spec_document"
-    gaf_cmd = _as_coord(conn, "select public.create_user('spec.gafcmd', 'temp-pass-123', 'gaf_commander', null)")[0][0]
-    with conn.transaction():
-        conn.execute("set local role authenticated")
-        _claims(conn, gaf_cmd)
-        assert conn.execute("select public.spec_document()").fetchone()[0]["body"].startswith("# ")
-    with conn.transaction():
-        conn.execute("set local role authenticated")
-        _claims(conn, sol, aal="aal1")
-        with pytest.raises(psycopg.Error, match="אין הרשאה"):
-            with conn.transaction():
-                conn.execute("select public.spec_document()")
-        # the table itself is closed
-        with pytest.raises(psycopg.Error):
-            with conn.transaction():
-                conn.execute("select body from app.spec_document")
+def test_spec_is_not_served_and_the_version_matches_the_site(conn):
+    # 3.9.0: the spec is read in the repository only; the row keeps the version the health check compares
+    assert conn.execute("select count(*) from pg_proc where proname = 'spec_document'").fetchone()[0] == 0
+    (ver, body), = conn.execute("select version, body from app.spec_document where id = 1").fetchall()
+    pkg = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))
+    assert ver == pkg["version"], "web/package.json changed without a migration that sets app.spec_document.version"
+    assert body == ""
 
 
 def test_frameworks_stored_without_the_gaf_prefix(conn):
@@ -3264,7 +3249,7 @@ def test_potential_cell_why_lists_the_missing_days(conn):
         why = lambda t: _as_coord(conn, "select cause, detail, from_day, to_day, days from public.potential_cell_why(%s, %s, %s)", cycle, sid, t)
         a = why(task_a)
         assert [(r[0], r[4]) for r in a] == [("absence", 5), ("exemption", 7), ("released", 10)]
-        assert a[0][1] == vac[1] and a[1][1] == "פטור לבדיקה" and a[2][1].startswith("שחרור ")
+        assert a[0][1] == vac[1] and a[1][1] == "פטור לבדיקה" and a[2][1].startswith("סיום העסקה ")
         # the exemption maps to task a only
         assert [r[0] for r in why(task_b)] == ["absence", "released"]
         raise psycopg.Rollback()
@@ -3296,7 +3281,7 @@ def test_delete_coordinator_while_another_stays(conn):
     assert _as_coord(conn, "select public.delete_user(%s)", other)[0][0] in ("deleted", "closed")
     # an account with another role (unit commander) is not deleted here
     uc = _as_coord(conn, "select public.create_user('unit.cmd2', 'temp-pass-123', 'unit_commander', null)")[0][0]
-    with pytest.raises(psycopg.Error, match='רק חשבונות של אחראי השיבוצים ושל מפקדי מסגרות'):
+    with pytest.raises(psycopg.Error, match='רק חשבונות של אחראי השיבוצים ושל מנהלי מסגרות'):
         _as_coord(conn, "select public.delete_user(%s)", uc)
 def test_commander_framework_follows_his_employee_or_is_chosen(conn):
     # an active employee with no account, in some framework (not "the first one": ids are random)
@@ -3427,7 +3412,7 @@ def test_order_inversions_only_beyond_one_duty(conn):
             return [e for (e,) in q]
 
         conn.execute("update slots set prefer_home_nightly = true where id = %s", (slot,))
-        assert explained() and all('ת"ש 7' in (e or "") for e in explained())
+        assert explained() and all('לינה בבית' in (e or "") for e in explained())
         conn.execute("update slots set prefer_home_nightly = false where id = %s", (slot,))
         # 3.3.2: in the engine's order – b past his duty target: explained, not a problem
         conn.execute("delete from cycle_credits where cycle_id = %s and soldier_id in (%s, %s)", (cycle, a, b))
@@ -5104,3 +5089,32 @@ def test_system_health_and_its_alert(conn):
         assert conn.execute("select state from app.health_rows(null) where key = 'engine'").fetchone()[0] in ("ok",) or \
             "בוטל" not in conn.execute("select detail from app.health_rows(null) where key = 'engine'").fetchone()[0]
         raise psycopg.Rollback()
+
+
+# ---------------------------------------------------------------------------
+# 3.9.0: civilian wording – what the server says to users carries none of the military words
+# ---------------------------------------------------------------------------
+FORBIDDEN = re.compile(
+    r'(^|[^א-ת])[והבלמשכ]{0,3}(גף|גפים|גפי|חייל|חיילים|חיילי|חיילת|נע["״]ת|נעתים|מ["״]מ|קצין|קצינים|קציני|קצינה'
+    r'|ת["״]ש|גיוס|מפקד|מפקדי|מפקדת|מפקדים|רס["״]ן|בסיס(?! הנתונים)|כונן מבצעי|שחרור(?! נעילה| הנעילה))(?=[^א-ת]|$)'
+)
+FORBIDDEN_OK = [re.compile(r"~ '\^גף\\s'")]  # reading the framework out of the HR file's path
+
+
+def test_function_messages_are_civilian(conn):
+    rows = conn.execute(
+        "select n.nspname || '.' || p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
+        "where n.nspname in ('app', 'public')"
+    ).fetchall()
+    bad = []
+    for name, src in rows:
+        for line in src.split("\n"):
+            code = re.sub(r"--.*$", "", line)
+            if FORBIDDEN.search(code) and not any(ok.search(code) for ok in FORBIDDEN_OK):
+                bad.append(f"{name}: {line.strip()}")
+    assert bad == []
+
+
+def test_default_relief_role_is_civilian(conn):
+    names = {r[0] for r in conn.execute("select name from load_roles")}
+    assert "כונן מבצעי" not in names

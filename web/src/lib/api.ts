@@ -268,12 +268,6 @@ export interface HolidayDuty {
   task_name: string;
 }
 
-export interface SpecDocument {
-  version: string;
-  body: string;
-  updated_at: string;
-}
-
 export interface Api {
   readonly demo: boolean;
   signIn(username: string, password: string): Promise<void>;
@@ -307,8 +301,6 @@ export interface Api {
   /** "הצעות ומשוב" – אחראי השיבוצים, מ"מ and the unit commander */
   feedbackList(): Promise<FeedbackItem[]>;
   feedbackNewCount(): Promise<number>;
-  /** "מסמך האפיון" – staff and commanders (gaf and unit); null in the demo */
-  specDocument(): Promise<SpecDocument | null>;
   updateFeedback(
     id: string,
     status: FeedbackStatus,

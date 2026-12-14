@@ -45,7 +45,6 @@ import type {
   Role,
   ScoreCorrection,
   SlotPeople,
-  SpecDocument,
   HealthRow,
 } from "./api";
 import { usernameToEmail } from "./api";
@@ -497,12 +496,6 @@ export class SupabaseApi implements Api {
 
   async feedbackNewCount(): Promise<number> {
     return Number(check(await this.sb.rpc("feedback_new_count")) ?? 0);
-  }
-
-  async specDocument(): Promise<SpecDocument | null> {
-    return (
-      (check(await this.sb.rpc("spec_document")) as SpecDocument | null) ?? null
-    );
   }
 
   async updateFeedback(

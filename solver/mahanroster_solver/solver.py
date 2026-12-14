@@ -1202,7 +1202,7 @@ def build_assignments(
         avg = mean(running[p] for p in pool)
         norm = prep.pts[sid, kid] / SCALE if role == ROLE_PERFORMER else 0.0
         if k.is_penalty:
-            why = "משבצת קנס שהבסיס הקצה – ללא ניקוד"
+            why = "משבצת קנס שהארגון הקצה – ללא ניקוד"
         elif (sid, kid) in (prep.non_priority or ()):
             why = "משימה מזכה – אין בעל זכאות פנוי" if role == ROLE_PERFORMER else "עתודה למשימה מזכה – אין בעל זכאות פנוי"
         elif role == ROLE_PERFORMER:
