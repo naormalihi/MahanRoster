@@ -623,7 +623,7 @@ export class SupabaseApi implements Api {
       is_active: true,
     });
     // A bulk insert sends one column list for all rows, so a value missing in one row would be sent
-    // as null (not the column default): a new soldier with no ת"ש 7 column in the file is "no".
+    // as null (not the column default): a new soldier with no לינה בבית column in the file is "no".
     if (plan.added.length)
       maybe(
         await this.sb
@@ -642,7 +642,7 @@ export class SupabaseApi implements Api {
       const patch: Record<string, unknown> = Object.fromEntries(
         Object.entries(row).filter(([, v]) => v !== null && v !== undefined),
       );
-      if (u.after.tash_level === 0) patch.tash_level = null; // the file says: no הת"ש
+      if (u.after.tash_level === 0) patch.tash_level = null; // the file says: no זכאות הלינה
       maybe(await this.sb.from("soldiers").update(patch).eq("id", u.id));
     }
     if (plan.removed.length)

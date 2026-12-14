@@ -65,7 +65,7 @@ export function LoginPage() {
         <Stack spacing={2}>
           {api?.demo && (
             <Alert severity="info">
-              מצב הדגמה. משתמשים: <b>naat</b> (אחראי השיבוצים), <b>board</b> (צפייה), <b>cmd</b> (מפקד מסגרת), <b>chayal</b> (עובד), <b>new.user</b>. כל סיסמה מתקבלת.
+              מצב הדגמה. משתמשים: <b>naat</b> (אחראי השיבוצים), <b>board</b> (צפייה), <b>cmd</b> (מנהל מסגרת), <b>chayal</b> (עובד), <b>new.user</b>. כל סיסמה מתקבלת.
             </Alert>
           )}
           <TextField

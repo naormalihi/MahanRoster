@@ -63,7 +63,7 @@ export function FrameRotasTab() {
   return (
     <Stack spacing={3} sx={{ mt: 2, maxWidth: 820 }}>
       <Typography variant="body2" color="text.secondary">
-        תורנות חודשית שעוברת בין המסגרות. היא לא נכנסת למנוע השיבוץ, לניקוד או לדוחות. מפקד המסגרת ונציג המסגרת רואים אותה ב"משימות" בחודש
+        תורנות חודשית שעוברת בין המסגרות. היא לא נכנסת למנוע השיבוץ, לניקוד או לדוחות. מנהל המסגרת ונציג המסגרת רואים אותה ב"משימות" בחודש
         שלהם ובחודש שלפניו ומקבלים התראות; כל העובדים רואים מי אחראי החודש.
       </Typography>
       {msg && (
@@ -206,7 +206,7 @@ function RotaEditor({ rota, gafs, onSaved, onError }: { rota: FrameRota; gafs: F
                       {m.overridden && <Chip size="small" color="warning" variant="outlined" label="הוחלף ידנית" />}
                     </Stack>
                     <Typography variant="caption" color="text.secondary" component="div" noWrap>
-                      {m.commander ?? "אין מפקד מסגרת"}
+                      {m.commander ?? "אין מנהל מסגרת"}
                     </Typography>
                   </>
                 )}
@@ -333,7 +333,7 @@ function RotaForm({
           fullWidth
           value={v.details ?? ""}
           onChange={(e) => set({ details: e.target.value || null })}
-          helperText={`${(v.details ?? "").length}/300 · רק מפקד המסגרת ונציג המסגרת רואים אותם`}
+          helperText={`${(v.details ?? "").length}/300 · רק מנהל המסגרת ונציג המסגרת רואים אותם`}
           error={(v.details ?? "").length > 300}
         />
         <Typography variant="body2" color="text.secondary">

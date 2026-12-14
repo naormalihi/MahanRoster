@@ -73,7 +73,7 @@ import { formatPhone } from "../lib/phone";
 
 const SERVICE_LABEL = { mandatory: "חובה", career: "קבע" } as const;
 
-const showTash = (v: number | null) => (v ? `הת"ש ${v}` : "ללא");
+const showTash = (v: number | null) => (v ? `מגבלת לינה ${v}` : "ללא");
 
 function show(v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
@@ -468,7 +468,7 @@ export function RosterImportPage() {
                       key={f.key}
                       select
                       label={f.label + (f.required ? " *" : "")}
-                      // one "מסגרת" field: a column of names, or of paths ("…/גף X/צוות Y") – told by its cells
+                      // one "מסגרת" field: a column of names, or of paths ("…/מסגרת X/צוות Y") – told by its cells
                       value={(f.key === "gaf" ? (mapping.gaf ?? mapping.framework) : mapping[f.key]) ?? ""}
                       onChange={(e) => {
                         const h = e.target.value || undefined;
@@ -561,7 +561,7 @@ export function RosterImportPage() {
               </Alert>
             )}
             {!mapping.gaf && mapping.framework && (
-              <Alert severity="info">המסגרת נלקחת מנתיב המסגרת (החלק שמתחיל ב"גף").</Alert>
+              <Alert severity="info">המסגרת נלקחת מנתיב המסגרת (החלק שמתחיל ב"מסגרת").</Alert>
             )}
             {plan.unknownRanks.length > 0 && (
               <Alert severity="error">
@@ -615,7 +615,7 @@ export function RosterImportPage() {
                   <>
                     <TableHead>
                       <TableRow>
-                        {["שם", "סוג שירות", "מסגרת", "דרגה", "קליטה", "שחרור"].map((h) => <TableCell key={h}>{h}</TableCell>)}
+                        {["שם", "סוג שירות", "מסגרת", "דרגה", "קליטה", "סיום העסקה"].map((h) => <TableCell key={h}>{h}</TableCell>)}
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -812,7 +812,7 @@ function RekeyPanel(props: {
           <Chip label={`קיימים שלא הותאמו: ${left.length}`} />
         </Stack>
         <Alert severity="info">
-          ודאי = שם יחיד בשני הצדדים, ורוב הפרטים (מסגרת, דרגה, מין, גיוס) זהים. בשורות לבדיקה בחר את העובד הקיים, או "עובד חדש" אם אין לו התאמה. שורה בלי
+          ודאי = שם יחיד בשני הצדדים, ורוב הפרטים (מסגרת, דרגה, מין, תחילת העסקה) זהים. בשורות לבדיקה בחר את העובד הקיים, או "עובד חדש" אם אין לו התאמה. שורה בלי
           התאמה תיטען כעובד חדש, ועובד קיים שלא הותאם יופיע בטעינה כ"לא בקובץ".
         </Alert>
         <Tabs value={only} onChange={(_, v) => setOnly(v)}>
@@ -823,7 +823,7 @@ function RekeyPanel(props: {
           <Table size="small" stickyHeader>
             <TableHead>
               <TableRow>
-                {["בקובץ", "מסגרת · דרגה · גיוס", "עובד קיים במערכת"].map((h) => (
+                {["בקובץ", "מסגרת · דרגה · תחילת העסקה", "עובד קיים במערכת"].map((h) => (
                   <TableCell key={h}>{h}</TableCell>
                 ))}
               </TableRow>

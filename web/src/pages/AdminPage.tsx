@@ -231,7 +231,7 @@ function BriefingBox(props: { value: Briefing | null | undefined; onChange: (v: 
   );
 }
 
-/** Optional hours per start weekday, e.g. מפקד תורן: Sunday 06:00 → 08:00 next day, Thursday 08:00 → 18:00. */
+/** Optional hours per start weekday, e.g. a duty that Sunday 06:00 → 08:00 next day, Thursday 08:00 → 18:00. */
 function WeekdayHours(props: { value: Record<string, string> | null; onChange: (v: Record<string, string> | null) => void }) {
   const on = !!props.value;
   const setDay = (k: string, w: string) => {
@@ -422,7 +422,7 @@ export function TaskDialog(props: {
               value={t.service_restriction}
               onChange={(e) => set("service_restriction", e.target.value as ServiceRestriction)}
               fullWidth
-              helperText="קצין בחובה נחשב קבע במשימות"
+              helperText="מוביל בחובה נחשב קבע במשימות"
             >
               {(Object.keys(SERVICE_LABEL) as ServiceRestriction[]).map((k) => (
                 <MenuItem key={k} value={k}>
@@ -460,14 +460,14 @@ export function TaskDialog(props: {
             </TextField>
             <TextField
               select
-              label='ת"ש'
+              label='זכאות לינה'
               value={t.tash_rule}
               onChange={(e) => set("tash_rule", e.target.value as TaskType["tash_rule"])}
               fullWidth
             >
               <MenuItem value="auto">לפי שעות לילה</MenuItem>
-              <MenuItem value="home">מתאימה לת"ש</MenuItem>
-              <MenuItem value="closed">לא מתאימה לת"ש</MenuItem>
+              <MenuItem value="home">מתאימה ללינה בבית</MenuItem>
+              <MenuItem value="closed">לא מתאימה ללינה בבית</MenuItem>
             </TextField>
           </Stack>
           {/* the task's yes/no settings (3.1.1): a short name each, the explanation behind ⓘ */}
@@ -601,8 +601,8 @@ function CatalogTab() {
       {t.requires_weapon && <Chip size="small" variant="outlined" label="נשק" />}
       {t.second_role_allowed && <Chip size="small" variant="outlined" label="גם תפקיד שני" />}
       {t.shachar_only ? <Chip size="small" color="primary" label='רק שח"ר' /> : t.shachar_compatible && <Chip size="small" variant="outlined" label='שח"ר' />}
-      {t.tash_rule === "home" && <Chip size="small" color="success" variant="outlined" label='מתאימה לת"ש' />}
-      {t.tash_rule === "closed" && <Chip size="small" variant="outlined" label='לא לת"ש' />}
+      {t.tash_rule === "home" && <Chip size="small" color="success" variant="outlined" label='מתאימה ללינה בבית' />}
+      {t.tash_rule === "closed" && <Chip size="small" variant="outlined" label='לא לבעלי זכאות לינה' />}
       {!t.is_active && <Chip size="small" label="לא פעילה" />}
     </>
   );
@@ -610,8 +610,8 @@ function CatalogTab() {
   const whoShort = (t: TaskType) => {
     const parts: string[] = [];
     if (t.allowed_rank_ids) parts.push(rankRangeLabel(t.allowed_rank_ids, ranks));
-    if (t.service_restriction === "mandatory") parts.push(t.allowed_rank_ids ? "בלי קצינים" : "חובה, בלי קצינים");
-    if (t.service_restriction === "career") parts.push("קבע וקצינים");
+    if (t.service_restriction === "mandatory") parts.push(t.allowed_rank_ids ? "בלי מובילים" : "חובה, בלי מובילים");
+    if (t.service_restriction === "career") parts.push("קבע ומובילים");
     if (t.gender) parts.push(t.gender === "male" ? "גברים" : "נשים");
     return parts.join(" · ") || "כולם";
   };
@@ -1324,7 +1324,7 @@ function HolidayMatrix({ list, calendar, onChanged }: { list: ScoreMultiplier[];
   );
 }
 
-/** Relief roles (ראש צוות, כונן מבצעי…): a soldier's points are divided by the factor. */
+/** Relief roles (ראש צוות, כונן…): a soldier's points are divided by the factor. */
 function LoadRolesCard() {
   const live = useLiveTick();
   const { api } = useAuth();
@@ -1900,7 +1900,7 @@ function AliasesTab() {
   return (
     <Stack spacing={2}>
       <Typography variant="body2" color="text.secondary">
-        השמות שהבסיס משתמש בהם בקובץ המשבצות, ולאיזה סוג משימה כל שם מותאם. שם שלא מופיע כאן ולא זהה לשם של סוג משימה יופיע בקליטה לבחירה. משבצת שמתחילה
+        השמות שהארגון משתמש בהם בקובץ המשבצות, ולאיזה סוג משימה כל שם מותאם. שם שלא מופיע כאן ולא זהה לשם של סוג משימה יופיע בקליטה לבחירה. משבצת שמתחילה
         בסוף שבוע עוברת לבד לסוג השבת של אותה משימה.
       </Typography>
       {aliases.length === 0 ? (
@@ -1947,7 +1947,7 @@ function AliasesTab() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>שם בקובץ הבסיס</TableCell>
+                <TableCell>שם בקובץ הארגון</TableCell>
                 <TableCell>סוג משימה</TableCell>
                 <TableCell />
               </TableRow>
@@ -2000,14 +2000,14 @@ function AliasesTab() {
 const TABS = [
   { key: "catalog", label: "קטלוג משימות", about: "סוגי המשימות, משקלים ושעות" },
   { key: "rules", label: "כללי שיבוץ", about: "הוגנות, תקרת עומס, מרווחים והמנוע" },
-  { key: "aliases", label: "שמות מהבסיס", about: "שמות המשימות בקובץ לוח המשימות" },
+  { key: "aliases", label: "שמות מהארגון", about: "שמות המשימות בקובץ לוח המשימות" },
   { key: "scoring", label: "מקדמי ניקוד", about: "מקדמים, ימי חג והקלות" },
   { key: "reminders", label: "תזכורות ומועדים", about: "תדריך, \"ראיתי\" וסגירת אילוצים" },
   { key: "calendar", label: "לוח חגים", about: "חגים וימים מיוחדים בכל שנה" },
   { key: "users", label: "משתמשים", about: "חשבונות והרשאות" },
   { key: "ranges", label: "מטווחים", about: "מטווחים מתוכננים, תוקף ותזכורות" },
   { key: "frame_rotas", label: "תורנויות מסגרת", about: "תורנות חודשית שעוברת בין המסגרות" },
-  { key: "naat", label: "נעתים", about: "בעלי התפקידים נוסף על התפקיד ביחידה" },
+  { key: "naat", label: "אחראי התחומים", about: "בעלי התפקידים נוסף על התפקיד ביחידה" },
   { key: "contacts", label: "אנשי קשר לעובדים", about: "למי עובדים פונים" },
   { key: "feedback", label: "הצעות ומשוב", about: "מה משתמשים הציעו" },
 ] as const;

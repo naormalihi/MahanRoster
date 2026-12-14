@@ -59,9 +59,9 @@ const ROLE_LABEL: Record<string, string> = {
   coordinator: "אחראי שיבוצים",
   deputy: "ממלא מקום",
   viewer: "צפייה",
-  gaf_commander: "מפקד מסגרת",
+  gaf_commander: "מנהל מסגרת",
   soldier: "עובד",
-  unit_commander: "מפקד יחידה",
+  unit_commander: "מנהל יחידה",
 };
 
 /** Four areas instead of a link per screen; the cycle steps live inside "מחזור". */
@@ -73,7 +73,7 @@ const STAFF_LINKS = [
   { to: "/soldiers", label: "כוח אדם", match: (p: string) => p.startsWith("/soldiers") },
   { to: "/board", label: "לוח השיבוצים", match: (p: string) => p === "/board" },
   // right after the board – the same place as in the employee's menu
-  { to: "/naat", label: "נעתים", match: (p: string) => p === "/naat" },
+  { to: "/naat", label: "אחראי התחומים", match: (p: string) => p === "/naat" },
   { to: "/admin", label: "הגדרות", match: (p: string) => p === "/admin" },
   // what runs unseen and the free plan's limits (3.6.0) – a red dot when something needs a look
   { to: "/health", label: "מצב המערכת", match: (p: string) => p === "/health" },
@@ -87,7 +87,7 @@ const SOLDIER_LINKS = [
   { to: "/requests", label: "בקשות ואילוצים", match: (p: string) => p === "/requests" },
   { to: "/my/profile", label: "כרטיס אישי", match: (p: string) => p === "/my/profile" },
   { to: "/board", label: "לוח השיבוצים", match: (p: string) => p === "/board" },
-  { to: "/naat", label: "נעתים", match: (p: string) => p === "/naat" },
+  { to: "/naat", label: "אחראי התחומים", match: (p: string) => p === "/naat" },
 ];
 
 /** Staff and commanders who do duties too: their own corner, next to the unit's screens. */
@@ -355,7 +355,7 @@ export function Layout({ children }: { children: ReactNode }) {
     ) : null;
   const [contacts, setContacts] = useState(false);
   const [feedback, setFeedback] = useState(false);
-  // אחראי השיבוצים, מ"מ and the unit commander: how many new messages wait in "הצעות ומשוב"
+  // אחראי השיבוצים, סגן and the unit commander: how many new messages wait in "הצעות ומשוב"
   const [newFeedback, setNewFeedback] = useState(0);
   const seesFeedback = staff || isUnitCommander(me);
   useEffect(() => {

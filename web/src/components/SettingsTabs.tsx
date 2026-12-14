@@ -167,7 +167,7 @@ export function RulesTab() {
         >
           <Num value={s.min_gap_days} set={(v) => set("min_gap_days")(Math.round(v))} min={0} max={60} />
         </SettingRow>
-        <SettingRow label="שעות לילה (מי שלן בבית)" info="מי שלן בבית (ת״ש) לא משובץ למשימה שעוברת על השעות האלה." below last>
+        <SettingRow label="שעות לילה (מי שלן בבית)" info="מי שלן בבית (לינה בבית) לא משובץ למשימה שעוברת על השעות האלה." below last>
           <Stack direction="row" spacing={1} sx={{ pb: 0.5 }}>
             <TextField size="small" type="time" label="מ" value={nightFrom} onChange={(e) => setS({ ...s, night_window: `${e.target.value}-${nightTo}` })} slotProps={{ inputLabel: { shrink: true } }} />
             <TextField size="small" type="time" label="עד" value={nightTo} onChange={(e) => setS({ ...s, night_window: `${nightFrom}-${e.target.value}` })} slotProps={{ inputLabel: { shrink: true } }} />
@@ -228,7 +228,7 @@ export function RemindersTab() {
         <SettingRow label={'"עוד לא אישרת" – שעות לפני'} info={'תזכורת לעובד שלא לחץ "ראיתי". 0 – בלי תזכורת.'}>
           <Num value={s.ack_reminder_hours} set={(v) => set("ack_reminder_hours")(Math.round(v))} min={0} max={168} />
         </SettingRow>
-        <SettingRow label="עדכון למפקד המסגרת – שעות לפני" info="מפקד המסגרת מקבל התראה על עובד שלו שעוד לא אישר. 0 – בלי עדכון.">
+        <SettingRow label="עדכון למנהל המסגרת – שעות לפני" info="מנהל המסגרת מקבל התראה על עובד שלו שעוד לא אישר. 0 – בלי עדכון.">
           <Num value={s.ack_escalation_hours} set={(v) => set("ack_escalation_hours")(Math.round(v))} min={0} max={168} />
         </SettingRow>
         <SettingRow

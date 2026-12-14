@@ -174,14 +174,14 @@ export function AddSoldierDialog({ onClose, onAdded }: { onClose: () => void; on
                 <MenuItem key="f" value="female">נקבה</MenuItem>,
               ],
             })}
-            {f.serviceType === "mandatory" && field("releaseDate", "תאריך שחרור", { type: "date", slotProps: { inputLabel: { shrink: true } } })}
+            {f.serviceType === "mandatory" && field("releaseDate", "תאריך סיום העסקה", { type: "date", slotProps: { inputLabel: { shrink: true } } })}
             {f.serviceType === "career" && field("careerStartDate", "כניסה לקבע", { type: "date", slotProps: { inputLabel: { shrink: true } } })}
             {field("rangeValidUntil", "תוקף מטווח", { type: "date", slotProps: { inputLabel: { shrink: true } }, disabled: !keyOk })}
             {field("secondRoleSignedAt", "חתימה על תפקיד שני (המשך קבע)", { type: "date", slotProps: { inputLabel: { shrink: true } }, disabled: !keyOk })}
             {field("phone", "טלפון נייד", { slotProps: { htmlInput: { inputMode: "tel", dir: "ltr" } }, disabled: !keyOk })}
             <TextField
               select
-              label='זכאות הת"ש'
+              label='זכאות הלינה'
               value={f.tashLevel}
               onChange={(e) => set("tashLevel")(e.target.value === "" ? "" : Number(e.target.value))}
               helperText={tashHelp(f.tashLevel || null)}

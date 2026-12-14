@@ -84,7 +84,7 @@ export interface TaskType {
   shachar_only: boolean;
   /** open also to an employee in a second role – the military duties (2.82) */
   second_role_allowed?: boolean;
-  /** auto = by night hours; home = fit for הת"ש (never a night on base); closed = not for הת"ש */
+  /** auto = by night hours; home = fit for זכאות הלינה (never a night on base); closed = not for זכאות הלינה */
   tash_rule: "auto" | "home" | "closed";
   qualifying_duty: boolean;
   /** "רק לבעלי פטור" (3.7.0): performer and reserve only from those with priority */
@@ -149,7 +149,7 @@ export function rankListLabel(ids: string[] | null, ranks: { id: string; name: s
 }
 
 /** a mandatory-service officer (a rank marked מובילים) counts as קבע in duties (2.80/2.83) – the labels say so */
-export const SERVICE_LABEL: Record<ServiceRestriction, string> = { any: "כולם", mandatory: "חובה (בלי קצינים)", career: "קבע וקצינים" };
+export const SERVICE_LABEL: Record<ServiceRestriction, string> = { any: "כולם", mandatory: "חובה (בלי מובילים)", career: "קבע ומובילים" };
 
 export function taskTypeProblems(t: TaskTypeInput, others: Pick<TaskType, "id" | "code" | "name">[], selfId?: string): string[] {
   const p: string[] = [];
@@ -207,7 +207,7 @@ export function scoringProblems(s: ScoringSettings): string[] {
   if (!Number.isInteger(s.surprise_notice_hours) || s.surprise_notice_hours < 1 || s.surprise_notice_hours > 336)
     p.push("סף הקפצה – בין 1 ל-336 שעות");
   if (!(s.fairness_tolerance_pct >= 1) || s.fairness_tolerance_pct > 100) p.push("טווח הוגנות – בין 1% ל-100%");
-  for (const [k, label] of [["ack_reminder_hours", "תזכורת לאישור"], ["ack_escalation_hours", "עדכון למפקד המסגרת"]] as const)
+  for (const [k, label] of [["ack_reminder_hours", "תזכורת לאישור"], ["ack_escalation_hours", "עדכון למנהל המסגרת"]] as const)
     if (!Number.isInteger(s[k]) || s[k] < 0 || s[k] > 168) p.push(`${label} – בין 0 ל-168 שעות`);
   if (!Number.isInteger(s.briefing_reminder_hours) || s.briefing_reminder_hours < 2 || s.briefing_reminder_hours > 72)
     p.push("תזכורת תדריך – בין 2 ל-72 שעות לפני");

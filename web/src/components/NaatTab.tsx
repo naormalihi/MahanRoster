@@ -10,7 +10,7 @@ import { naatProblems, type NaatBoard, type NaatInput } from "../lib/naat";
 
 const toInput = (b: NaatBoard): NaatInput[] => b.rows.map(({ id, title, soldier_id }) => ({ id, title, soldier_id }));
 
-/** הגדרות › נעתים: the domains, who holds each (from כוח האדם) and their order. */
+/** הגדרות › אחראי התחומים: the domains, who holds each (from כוח האדם) and their order. */
 export function NaatTab() {
   const { api } = useAuth();
   const live = useLiveTick();
@@ -41,7 +41,7 @@ export function NaatTab() {
   return (
     <Stack spacing={2} sx={{ mt: 2, maxWidth: 720 }}>
       <Typography variant="body2" color="text.secondary">
-        בעלי התפקידים נוסף על התפקיד (נע״ת) ביחידה. העובדים רואים אותם במסך "נעתים", עם וואטסאפ וחיוג. הטלפון נלקח מכרטיס העובד בכוח אדם. תחום בלי
+        בעלי התפקידים נוסף על התפקיד (אחראי תחום) ביחידה. העובדים רואים אותם במסך "אחראי התחומים", עם וואטסאפ וחיוג. הטלפון נלקח מכרטיס העובד בכוח אדם. תחום בלי
         אחראי לא מוצג לעובדים.
       </Typography>
       {msg && (

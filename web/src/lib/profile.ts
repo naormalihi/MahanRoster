@@ -100,11 +100,11 @@ export interface MyProfile {
 
 export const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—");
 
-/** ת"ש in words */
+/** זכאות לינה in words */
 export function tashText(level: number, homeNightly: boolean): { value: string; means: string } {
-  if (homeNightly || level >= 7) return { value: "ת״ש 7", means: "לא משובץ למשימות עם שעות לילה" };
+  if (homeNightly || level >= 7) return { value: "לינה בבית", means: "לא משובץ למשימות עם שעות לילה" };
   if (!level) return { value: "אין", means: "בלי הגבלת לילות" };
-  return { value: `סוג ${level}`, means: `עד ${7 - level} לילות בשבוע בבסיס` };
+  return { value: `סוג ${level}`, means: `עד ${7 - level} לילות בשבוע בארגון` };
 }
 
 /** the score's parts, for the breakdown (the earlier score = switch/opening + corrections + duties before + credits before) */
@@ -124,9 +124,9 @@ export const FIX_FIELDS = [
   "דרגה",
   "טלפון",
   "סוג שירות · כניסה לקבע",
-  "גיוס · תום שירות",
+  "תחילת העסקה · סיום העסקה",
   "תאריך קליטה",
-  "ת״ש",
+  "זכאות לינה",
   "הורה",
   "הקלה בעומס",
   "תפקיד שני",

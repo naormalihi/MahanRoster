@@ -138,7 +138,7 @@ export function SpecPage() {
 
   if (error) return <ErrorState text="לא הצלחנו לטעון את מסמך האפיון." onRetry={load} />;
   if (doc === undefined) return <CircularProgress />;
-  if (doc === null) return <EmptyState title="מסמך האפיון" text="המסמך זמין במערכת עצמה, לסגל ולמפקדים – לא בהדגמה." />;
+  if (doc === null) return <EmptyState title="מסמך האפיון" text="המסמך זמין במערכת עצמה, לסגל ולמנהלים – לא בהדגמה." />;
 
   return (
     <Box sx={{ maxWidth: 920, mx: "auto" }}>

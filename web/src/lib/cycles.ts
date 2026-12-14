@@ -42,12 +42,12 @@ export const STAGES: { status: CycleStatus; label: string; hint: string }[] = [
   {
     status: "potential",
     label: "פוטנציאל",
-    hint: "מפיקים את מטריצת הפוטנציאל ושולחים לבסיס.",
+    hint: "מפיקים את מטריצת הפוטנציאל ושולחים לארגון.",
   },
   {
     status: "slots",
     label: "טעינת לוח משימות",
-    hint: "טוענים את קובץ המשימות שהגיע מהבסיס.",
+    hint: "טוענים את קובץ המשימות שהגיע מהארגון.",
   },
   {
     status: "scheduling",
@@ -285,7 +285,7 @@ export interface ExemptionType {
   name: string;
   qualifies_day_only: boolean;
   allows_partial_restriction: boolean;
-  /** ת"ש 7: no duty that covers night hours, for the exemption's dates */
+  /** לינה בבית: no duty that covers night hours, for the exemption's dates */
   home_nightly?: boolean;
   /** פטור חלקי: saved only with the duties the employee can't do */
   requires_duty_list?: boolean;

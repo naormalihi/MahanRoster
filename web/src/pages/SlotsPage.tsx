@@ -462,7 +462,7 @@ function ImportCard(props: {
                         {taskName.get(s.task_type_id)}
                         {s.weekendSwitched && <Chip size="small" label="שבת" sx={{ mr: 0.5 }} />}
                         {s.gender && <Chip size="small" label={s.gender === "male" ? "בנים" : "בנות"} sx={{ mr: 0.5 }} />}
-                        {s.prefer_home_nightly && <Chip size="small" color="info" label="ת״ש 7" sx={{ mr: 0.5 }} />}
+                        {s.prefer_home_nightly && <Chip size="small" color="info" label="לינה בבית" sx={{ mr: 0.5 }} />}
                   {s.daily_hours && <Chip size="small" variant="outlined" label={`כל יום ${s.daily_hours.replace("-", "–")}`} sx={{ mr: 0.5 }} />}
                   {s.briefing_at && <Chip size="small" variant="outlined" label={`תדריך ${dowFmt.format(new Date(s.briefing_at))} ${tsFmt.format(new Date(s.briefing_at))}`} sx={{ mr: 0.5 }} />}
                         {narrow && s.instructions && <DutyNote note={s.instructions} />}
@@ -610,7 +610,7 @@ function SlotList(props: { slots: SlotRow[]; refs: Refs; onDeleted: () => void; 
                     <Chip size="small" color="warning" variant="outlined" label={`הקפצה מיוחדת · ${Number(s.fixed_points)} נק׳`} sx={{ mr: 0.5 }} />
                   )}
                   {s.gender && <Chip size="small" label={s.gender === "male" ? "בנים" : "בנות"} sx={{ mr: 0.5 }} />}
-                  {s.prefer_home_nightly && <Chip size="small" color="info" label="ת״ש 7" sx={{ mr: 0.5 }} />}
+                  {s.prefer_home_nightly && <Chip size="small" color="info" label="לינה בבית" sx={{ mr: 0.5 }} />}
                   {s.allowed_rank_ids && <Chip size="small" variant="outlined" label={`רק ${s.allowed_rank_ids.map((id) => rankName.get(id)).join(", ")}`} sx={{ mr: 0.5 }} />}
                   {s.daily_hours && <Chip size="small" variant="outlined" label={`כל יום ${s.daily_hours.replace("-", "–")}`} sx={{ mr: 0.5 }} />}
                   {s.briefing_at && <Chip size="small" variant="outlined" label={`תדריך ${dowFmt.format(new Date(s.briefing_at))} ${tsFmt.format(new Date(s.briefing_at))}`} sx={{ mr: 0.5 }} />}
@@ -636,7 +636,7 @@ function SlotList(props: { slots: SlotRow[]; refs: Refs; onDeleted: () => void; 
         </DialogActions>
       </Dialog>
       <Typography variant="caption" color="text.secondary">
-        ת״ש 7 = משבצת שהבסיס ייעד קודם לעובדים שלנים בבית; אם אין מהם זמין, ישובץ כל עובד זכאי. משבצת שכבר שובצה בה משימה אי אפשר למחוק מכאן.
+        לינה בבית = משבצת שהארגון ייעד קודם לעובדים שלנים בבית; אם אין מהם זמין, ישובץ כל עובד זכאי. משבצת שכבר שובצה בה משימה אי אפשר למחוק מכאן.
       </Typography>
     </Stack>
   );
@@ -702,7 +702,7 @@ export function SlotsPage() {
           )}
           {locked ? (
             <Alert severity="info">
-              המחזור פורסם, ולכן אי אפשר לקלוט מחדש את לוח המשימות או למחוק משבצות. שינוי מהבסיס אחרי הפרסום ייקלט בתפעול השוטף, בשיבוץ במצב
+              המחזור פורסם, ולכן אי אפשר לקלוט מחדש את לוח המשימות או למחוק משבצות. שינוי מהארגון אחרי הפרסום ייקלט בתפעול השוטף, בשיבוץ במצב
               יציבות שמשנה רק את המשבצות שהשתנו.
             </Alert>
           ) : (

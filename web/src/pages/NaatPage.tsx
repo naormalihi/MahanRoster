@@ -9,7 +9,7 @@ import { telHref, waHref } from "../lib/contacts";
 import { useLiveTick } from "../lib/live";
 import { naatMatches, type NaatBoard } from "../lib/naat";
 
-/** "נעתים": who holds each נע"ת in the unit, with WhatsApp and call – as employees see it; managed in הגדרות › נעתים. */
+/** "אחראי התחומים": who holds each domain in the unit, with WhatsApp and call – as employees see it; managed in הגדרות › אחראי התחומים. */
 export default function NaatPage() {
   const { api } = useAuth();
   const live = useLiveTick();
@@ -36,7 +36,7 @@ export default function NaatPage() {
       <Box>
         <Stack direction="row" sx={{ alignItems: "center" }}>
           <Typography variant="h1" sx={{ flex: 1 }}>
-            נעתים
+            אחראי התחומים
           </Typography>
         </Stack>
       </Box>
@@ -66,7 +66,7 @@ export default function NaatPage() {
           <Paper variant="outlined" sx={{ px: 2, py: 0.5 }}>
             {rows.length === 0 ? (
               <Typography color="text.secondary" sx={{ py: 2 }}>
-                {shown.length ? "אין תחום שמתאים לחיפוש." : board.can_manage ? "עוד אין תחומים – מוסיפים בהגדרות › נעתים." : "עוד לא הוגדרו אחראים."}
+                {shown.length ? "אין תחום שמתאים לחיפוש." : board.can_manage ? "עוד אין תחומים – מוסיפים בהגדרות › אחראי התחומים." : "עוד לא הוגדרו אחראים."}
               </Typography>
             ) : (
               <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>

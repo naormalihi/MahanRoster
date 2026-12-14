@@ -19,7 +19,7 @@ export interface ContactEntry {
   role?: string | null;
 }
 
-export const ROLE_LABEL: Record<string, string> = { coordinator: 'אחראי השיבוצים', deputy: 'מ"מ', gaf_commander: "מפקד מסגרת" };
+export const ROLE_LABEL: Record<string, string> = { coordinator: 'אחראי השיבוצים', deputy: 'סגן', gaf_commander: "מנהל מסגרת" };
 
 /** What is wrong with the list before saving (empty = fine). */
 export function contactProblems(list: ContactEntry[]): string[] {

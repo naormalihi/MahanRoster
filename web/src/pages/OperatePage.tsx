@@ -576,7 +576,7 @@ export function OperatePage() {
           <TextField
             size="small"
             label="חיפוש"
-            placeholder="למשל: כהן, קצין תורן, 6.1"
+            placeholder="למשל: כהן, שמירה, 6.1"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             slotProps={{ input: { startAdornment: <SearchIcon fontSize="small" sx={{ ml: 1, color: "text.secondary" }} /> } }}

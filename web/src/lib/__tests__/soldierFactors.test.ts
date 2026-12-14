@@ -50,10 +50,10 @@ describe("soldier factors", () => {
   });
 
   it("tells ת״ש 7 by its source and a הת״ש level by its nights", () => {
-    expect(titles({ soldier: soldier({ tash_level: 3 }) })).toEqual(['הת"ש 3']);
-    expect(soldierFactors(base({ soldier: soldier({ tash_level: 3 }) }))[0].effect).toContain("עד 4 לילות בבסיס");
-    expect(titles({ soldier: soldier({ home_nightly: true }) })).toEqual(['ת"ש 7 – מקובץ כוח האדם']);
-    expect(titles({ exemptions: [ex({ exemption_type_id: "t7", kind: "partial" })] })).toEqual(['ת"ש 7 – לפי פטור 1.3–15.4']);
+    expect(titles({ soldier: soldier({ tash_level: 3 }) })).toEqual(['מגבלת לינה 3']);
+    expect(soldierFactors(base({ soldier: soldier({ tash_level: 3 }) }))[0].effect).toContain("עד 4 לילות בארגון");
+    expect(titles({ soldier: soldier({ home_nightly: true }) })).toEqual(['לינה בבית – מקובץ כוח האדם']);
+    expect(titles({ exemptions: [ex({ exemption_type_id: "t7", kind: "partial" })] })).toEqual(['לינה בבית – לפי פטור 1.3–15.4']);
   });
 
   it("shows relief, parent, שח״ר, range, holiday duty and service dates", () => {

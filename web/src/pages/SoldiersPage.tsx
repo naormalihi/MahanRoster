@@ -374,7 +374,7 @@ function EditDialog(props: {
             <Alert severity="info" icon={false}>
               {ro
                 ? "צפייה בלבד."
-                : "כאן מעדכנים טלפון, מטווח ותפקידי הקלה. פטורים, ת\"ש, הקלות ושאר הפרטים – אצל אחראי השיבוצים."}
+                : "כאן מעדכנים טלפון, מטווח ותפקידי הקלה. פטורים, זכאות לינה, הקלות ושאר הפרטים – אצל אחראי השיבוצים."}
             </Alert>
           )}
           <TextField
@@ -565,7 +565,7 @@ function EditDialog(props: {
                 <TextField
                   select
                   size="small"
-                  label='זכאות הת"ש'
+                  label='זכאות הלינה'
                   value={p.tash_level ?? ""}
                   onChange={(e) =>
                     set(
@@ -1050,7 +1050,7 @@ export function SoldiersPage() {
     () => new Map(ranks.map((r) => [r.id, r.name])),
     [ranks],
   );
-  // a rank appointment in force counts as the soldier's rank too (סרן במינוי רס"ן appears under both)
+  // a rank appointment in force counts as the soldier's rank too (סרן במינוי בכיר 1 appears under both)
   const today = todayIso();
   const exTypeName = useMemo(
     () => new Map(exTypes.map((t) => [t.id, t.name])),
@@ -1143,11 +1143,11 @@ export function SoldiersPage() {
     },
     { label: "מסגרת", key: "gaf", by: (s) => s.gaf_name },
     { label: "שירות", key: "service", by: (s) => effectiveService(s) },
-    { label: "תום שירות", key: "release", by: (s) => s.release_date ?? "9999" },
+    { label: "סיום העסקה", key: "release", by: (s) => s.release_date ?? "9999" },
     { label: "תאריך קליטה", key: "join", by: (s) => s.unit_join_date ?? "" },
     { label: "כניסה לקבע", key: "career", by: (s) => s.career_start_date ?? "" },
     {
-      label: "ת״ש",
+      label: "זכאות לינה",
       key: "tash",
       by: (s) => (tashBy(s) ? 7 : (s.tash_level ?? 0)),
       first: "desc",
@@ -1702,7 +1702,7 @@ export function SoldiersPage() {
                   chips={
                     <>
                       <ServiceChip v={effectiveService(s)} />
-                      {tashBy(s) ? <Chip size="small" variant="outlined" label="ת״ש 7" /> : s.tash_level ? <Chip size="small" variant="outlined" label={`הת״ש ${s.tash_level}`} /> : null}
+                      {tashBy(s) ? <Chip size="small" variant="outlined" label="לינה בבית" /> : s.tash_level ? <Chip size="small" variant="outlined" label={`מגבלת לינה ${s.tash_level}`} /> : null}
                       {a && a.tone !== "default" && <Chip size="small" variant="outlined" color={a.tone} label={a.text} />}
                       {newUntil(s) && <Chip size="small" variant="outlined" color="info" label={`חדש עד ${fmt(newUntil(s))}`} />}
                       {fixCount.get(s.id) ? (
@@ -1720,7 +1720,7 @@ export function SoldiersPage() {
                     <>
                       {s.rank_name}
                       {appointed ? ` (מינוי ${rankName.get(s.appointment_rank_id!)})` : ""} · {s.gaf_name}
-                      {s.release_date ? ` · תום שירות ${fmt(s.release_date)}` : ""}
+                      {s.release_date ? ` · סיום העסקה ${fmt(s.release_date)}` : ""}
                       {s.unit_join_date ? ` · נקלט ${fmt(s.unit_join_date)}` : ""}
                       {s.career_start_date ? ` · קבע מ-${fmt(s.career_start_date)}` : ""}
                     </>
@@ -1939,12 +1939,12 @@ export function SoldiersPage() {
                       <TableCell sx={{ whiteSpace: "nowrap" }}>{fmt(s.career_start_date ?? null)}</TableCell>
                       <TableCell sx={{ whiteSpace: "nowrap" }}>
                         {tashBy(s) ? (
-                          <Chip size="small" variant="outlined" label="ת״ש 7" />
+                          <Chip size="small" variant="outlined" label="לינה בבית" />
                         ) : s.tash_level ? (
                           <Chip
                             size="small"
                             variant="outlined"
-                            label={`הת״ש ${s.tash_level}`}
+                            label={`מגבלת לינה ${s.tash_level}`}
                           />
                         ) : (
                           "—"

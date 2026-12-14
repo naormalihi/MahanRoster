@@ -2,23 +2,29 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/** The words the user reads: "מסגרת" and "עובד" – never "גף" or "חייל". The few lines that must
- *  keep the old word read the source system (the HR file, its framework path) or old messages. */
-const WORD = /(^|[^א-ת])[והבלמשכ]{0,3}(גף|גפים|גפי|חייל|חיילים|חיילי|חיילת)(?=[^א-ת]|$)/;
+/** The words the user reads – one civilian language (3.9.0, the glossary): עובד, מסגרת, אחראי השיבוצים,
+ *  סגן, מוביל, מנהל יחידה / מסגרת, ארגון, זכאות לינה, תחילת / סיום העסקה, כונן. Never the military
+ *  word. The few lines that must keep the old word read the source system (the HR file, its framework
+ *  path, its rank names) or old messages. */
+const WORD =
+  /(^|[^א-ת])[והבלמשכ]{0,3}(גף|גפים|גפי|חייל|חיילים|חיילי|חיילת|נע["״]ת|נעתים|מ["״]מ|קצין|קצינים|קציני|קצינה|ת["״]ש|גיוס|מפקד|מפקדי|מפקדת|מפקדים|רס["״]ן|בסיס(?! הנתונים)|כונן מבצעי|שחרור(?! נעילה| הנעילה))(?=[^א-ת]|$)/;
 const ALLOWED = [
   /synonyms:/, // the HR file's column names
   /\/\^גף/, // reading the framework path
   /replace\(\/\^גף/,
   /\(\?:לעובד\|לחייל\)/, // warnings saved by earlier runs
   /החלק שמתחיל ב"גף"/, // tells where the name is taken from in the file
+  /norm\("קצינים ונגדים"\)/, // a population name in the unit's duties file
+  /\/\/ not a rank: /, // a comment on reading the duties file
 ];
 const root = new URL("../..", import.meta.url).pathname;
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     const p = join(dir, n);
-    if (statSync(p).isDirectory()) return n === "__tests__" ? [] : files(p);
-    return /\.(ts|tsx)$/.test(n) && !/\.test\./.test(n) && n !== "changelog.ts" ? [p] : [];
+    // the demo's duties and frameworks are a unit's own names (as the unit's data – not changed)
+    if (statSync(p).isDirectory()) return n === "__tests__" || n === "demo" ? [] : files(p);
+    return /\.(ts|tsx)$/.test(n) && !/\.test\./.test(n) ? [p] : [];
   });
 }
 

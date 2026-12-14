@@ -102,14 +102,14 @@ export function MyProfilePage() {
           }
         />
         <Row
-          label="גיוס · תום שירות · קליטה ביחידה"
+          label="תחילת העסקה · סיום העסקה · קליטה ביחידה"
           value={`${dmy(p.enlistment_date)} · ${dmy(p.release_date)} · ${dmy(p.unit_join_date)}`}
           sub={p.grace_until ? `בהכשרה עד ${dmy(p.grace_until)} – בלי שיבוץ אוטומטי` : undefined}
         />
       </IconSection>
 
       <IconSection title="מה משפיע על השיבוץ שלך" icon={<AffectsIcon />} tone="primary">
-        <Row label="ת״ש" value={t.value} sub={t.means} />
+        <Row label="זכאות לינה" value={t.value} sub={t.means} />
         <Row
           label="הורה · מקדם הקלה"
           value={`${p.parent ? "כן" : "לא"} · ${p.relief ? `${p.relief.name} ×${p.relief.factor}` : "אין הקלה"}`}
