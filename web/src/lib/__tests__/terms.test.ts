@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  *  word. The few lines that must keep the old word read the source system (the HR file, its framework
  *  path, its rank names) or old messages. */
 const WORD =
-  /(^|[^א-ת])[והבלמשכ]{0,3}(גף|גפים|גפי|חייל|חיילים|חיילי|חיילת|נע["״]ת|נעתים|מ["״]מ|קצין|קצינים|קציני|קצינה|ת["״]ש|גיוס|מפקד|מפקדי|מפקדת|מפקדים|רס["״]ן|בסיס(?! הנתונים)|כונן מבצעי|שחרור(?! נעילה| הנעילה))(?=[^א-ת]|$)/;
+  /(^|[^א-ת])[והבלמשכ]{0,3}(גף|גפים|גפי|חייל|חיילים|חיילי|חיילת|נע["״]ת|נעתים|מ["״]מ|קצין|קצינים|קציני|קצינה|ת["״]ש|גיוס|מפקד|מפקדי|מפקדת|מפקדים|רס["״]ן|בסיס(?! הנתונים)|כונן מבצעי|ממלא מקום|שחרור(?! נעילה| הנעילה))(?=[^א-ת]|$)/;
 const ALLOWED = [
   /synonyms:/, // the HR file's column names
   /\/\^גף/, // reading the framework path

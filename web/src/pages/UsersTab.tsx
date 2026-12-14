@@ -279,7 +279,7 @@ export function UsersTab() {
       <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
         <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 260 }}>
           חשבונות אישיים. כל משתמש משויך לרשומת העובד שלו מכוח האדם (בלי מספר עובד). כאן נוצרים חשבונות של מנהלי מסגרות ומנהל היחידה (צפייה);
-          עובדים מצטרפים בקוד הצטרפות ממסך העובדים; אחראי השיבוצים וממלא מקום מוגדרים בהקמה.
+          עובדים מצטרפים בקוד הצטרפות ממסך העובדים; אחראי השיבוצים והסגן מוגדרים בהקמה.
         </Typography>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>
           משתמש חדש

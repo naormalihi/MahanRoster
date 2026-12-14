@@ -47,7 +47,7 @@ export const GRANTABLE: CreatableRole[] = ["coordinator", "gaf_commander", "unit
 
 export const ROLE_NAME: Record<Role, string> = {
   coordinator: "אחראי שיבוצים",
-  deputy: "ממלא מקום",
+  deputy: "סגן",
   viewer: "צפייה משותפת",
   gaf_commander: "מנהל מסגרת – צפייה",
   gaf_rep: "נציג מסגרת",

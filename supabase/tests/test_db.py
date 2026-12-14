@@ -3136,7 +3136,7 @@ def test_soldier_contacts_show_only_the_chosen(conn):
         _claims(conn, uid, aal="aal1")
         rows = conn.execute("select display_name, role_label, phone, kind from public.my_contacts()").fetchall()
         assert rows == [("אחראי השיבוצים לדוגמה", "אחראי השיבוצים", "972500000001", "staff"),
-                        ("מ\"מ לדוגמה", "ממלא מקום אחראי השיבוצים", None, "staff"),
+                        ("מ\"מ לדוגמה", "סגן אחראי השיבוצים", None, "staff"),
                         ("מפקד גף א", "מנהל המסגרת", "972500000003", "gaf")]
         # the list itself is staff only
         assert conn.execute("select count(*) from public.soldier_contacts_list()").fetchone()[0] == 0
@@ -5096,7 +5096,7 @@ def test_system_health_and_its_alert(conn):
 # ---------------------------------------------------------------------------
 FORBIDDEN = re.compile(
     r'(^|[^א-ת])[והבלמשכ]{0,3}(גף|גפים|גפי|חייל|חיילים|חיילי|חיילת|נע["״]ת|נעתים|מ["״]מ|קצין|קצינים|קציני|קצינה'
-    r'|ת["״]ש|גיוס|מפקד|מפקדי|מפקדת|מפקדים|רס["״]ן|בסיס(?! הנתונים)|כונן מבצעי|שחרור(?! נעילה| הנעילה))(?=[^א-ת]|$)'
+    r'|ת["״]ש|גיוס|מפקד|מפקדי|מפקדת|מפקדים|רס["״]ן|בסיס(?! הנתונים)|כונן מבצעי|ממלא מקום|שחרור(?! נעילה| הנעילה))(?=[^א-ת]|$)'
 )
 FORBIDDEN_OK = [re.compile(r"~ '\^גף\\s'")]  # reading the framework out of the HR file's path
 

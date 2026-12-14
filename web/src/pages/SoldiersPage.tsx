@@ -565,7 +565,7 @@ function EditDialog(props: {
                 <TextField
                   select
                   size="small"
-                  label='זכאות הלינה'
+                  label='זכאות לינה'
                   value={p.tash_level ?? ""}
                   onChange={(e) =>
                     set(

@@ -181,7 +181,7 @@ export function AddSoldierDialog({ onClose, onAdded }: { onClose: () => void; on
             {field("phone", "טלפון נייד", { slotProps: { htmlInput: { inputMode: "tel", dir: "ltr" } }, disabled: !keyOk })}
             <TextField
               select
-              label='זכאות הלינה'
+              label='זכאות לינה'
               value={f.tashLevel}
               onChange={(e) => set("tashLevel")(e.target.value === "" ? "" : Number(e.target.value))}
               helperText={tashHelp(f.tashLevel || null)}

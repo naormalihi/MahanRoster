@@ -56,7 +56,7 @@ import { ThemeSync, ThemeToggle } from "./ThemePicker";
 
 const ROLE_LABEL: Record<string, string> = {
   coordinator: "אחראי שיבוצים",
-  deputy: "ממלא מקום",
+  deputy: "סגן",
   viewer: "צפייה",
   gaf_commander: "מנהל מסגרת",
   soldier: "עובד",
