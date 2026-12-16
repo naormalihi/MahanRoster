@@ -23,11 +23,19 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { dayLabel, spanLabel } from "../lib/dates";
 import type { MyDuty } from "../lib/me";
-import { swapStatusLabel, type MySwap, type SwapLogRow, type SwapOptions } from "../lib/swaps";
+import {
+  swapAttemptText,
+  swapStatusLabel,
+  type MySwap,
+  type SwapAttemptKind,
+  type SwapAttemptRow,
+  type SwapLogRow,
+  type SwapOptions,
+} from "../lib/swaps";
 
 /**
  * Ask to swap one of my duties: give it to someone (handover) or trade it for one of his (mutual).
@@ -43,9 +51,33 @@ export function SwapDialog({ duty, onClose, onSent }: { duty: MyDuty; onClose: (
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // 3.9.0: a try that does not end in a request is kept for אחראי השיבוצים – once each
+  const logged = useRef(new Set<string>());
+  const tried = useRef(false);
+  const log = (kind: SwapAttemptKind, t: typeof tab | null, target: string | null = null, reason: string | null = null) => {
+    const key = `${kind}|${t}|${reason}`;
+    if (logged.current.has(key)) return;
+    logged.current.add(key);
+    tried.current = true;
+    void api!.logSwapAttempt(duty.assignment_id, kind, t, target, reason);
+  };
+
   useEffect(() => {
-    api!.swapOptions(duty.assignment_id).then(setOpts, (e) => setError((e as Error).message));
+    api!.swapOptions(duty.assignment_id).then(setOpts, (e) => {
+      setError((e as Error).message);
+      log("error", null, null, (e as Error).message);
+    });
   }, [api, duty.assignment_id]);
+
+  useEffect(() => {
+    if (opts && (tab === "handover" ? opts.handover : opts.mutual).length === 0) log("no_options", tab);
+  }, [opts, tab]);
+
+  /** closed with options in hand and no request sent – kept as "פתח ולא שלח" */
+  function close() {
+    if (opts && !tried.current && (opts.handover.length > 0 || opts.mutual.length > 0)) log("abandoned", tab);
+    onClose();
+  }
 
   async function send() {
     setBusy(true);
@@ -53,9 +85,11 @@ export function SwapDialog({ duty, onClose, onSent }: { duty: MyDuty; onClose: (
     try {
       if (tab === "handover" && person) await api!.requestSwap(duty.assignment_id, person.soldier_id);
       if (tab === "mutual" && trade) await api!.requestSwap(duty.assignment_id, trade.soldier_id, trade.assignment_id);
+      tried.current = true;
       onSent();
     } catch (e) {
       setError((e as Error).message);
+      log("error", tab, tab === "handover" ? (person?.soldier_id ?? null) : (trade?.soldier_id ?? null), (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -63,7 +97,7 @@ export function SwapDialog({ duty, onClose, onSent }: { duty: MyDuty; onClose: (
 
   const ready = tab === "handover" ? !!person : !!trade;
   return (
-    <Dialog open onClose={onClose} fullScreen={fullScreen} maxWidth="sm" fullWidth>
+    <Dialog open onClose={close} fullScreen={fullScreen} maxWidth="sm" fullWidth>
       <DialogTitle>
         בקשת החלפה
         <Typography variant="body2" color="text.secondary">
@@ -131,7 +165,7 @@ export function SwapDialog({ duty, onClose, onSent }: { duty: MyDuty; onClose: (
         </Typography>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>ביטול</Button>
+        <Button onClick={close}>ביטול</Button>
         <Button variant="contained" onClick={send} disabled={!ready || busy}>
           שליחת בקשה
         </Button>
@@ -268,12 +302,74 @@ export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
                   {r.give_task} · {dayLabel(r.give_starts_at)}
                   {r.take_task && r.take_starts_at ? ` ⇄ ${r.take_task} · ${dayLabel(r.take_starts_at)}` : ""}
                 </Typography>
+                {r.status === "cancelled" && r.reason && (
+                  <Typography variant="caption" color="warning.main" component="div">
+                    {r.reason}
+                  </Typography>
+                )}
               </Box>
               <Chip size="small" color={label.tone} variant={label.tone === "default" ? "outlined" : "filled"} label={r.status === "pending_peer" ? "ממתין" : label.text} />
             </Stack>
           );
         })}
       </Box>
+    </Paper>
+  );
+}
+
+/**
+ * ניסיונות החלפה שלא הצליחו (3.9.0): an employee tried to swap a duty of his and no request came of it –
+ * the window found no one, the request was refused, or he closed it. Those who asked later after all
+ * are shown faded, at the end.
+ */
+export function SwapAttemptsCard({ cycleId }: { cycleId: string }) {
+  const { api } = useAuth();
+  const [rows, setRows] = useState<SwapAttemptRow[] | null>(null);
+  useEffect(() => {
+    api!.swapAttempts(cycleId).then(setRows, () => setRows([]));
+  }, [api, cycleId]);
+  if (!rows) return null;
+  const list = [...rows.filter((r) => !r.managed), ...rows.filter((r) => r.managed)];
+  const open = rows.filter((r) => !r.managed).length;
+  return (
+    <Paper variant="outlined" sx={{ p: 2, pb: 1, borderRadius: 3, border: 0 }}>
+      <Stack direction="row" sx={{ alignItems: "center", gap: 1.25, mb: 0.75, flexWrap: "wrap", rowGap: 0.5 }}>
+        <IconBadge icon={<SwapIcon />} tone="warning" size={30} />
+        <Typography variant="h3" sx={{ flex: 1, whiteSpace: "nowrap" }}>
+          ניסיונות שלא הצליחו
+        </Typography>
+        <Typography variant="caption" color="text.secondary">
+          במחזור · {open ? `${open} עדיין בלי בקשה` : "כולם ביקשו בסוף"}
+        </Typography>
+      </Stack>
+      {!list.length ? (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
+          אין ניסיונות שלא הצליחו במחזור.
+        </Typography>
+      ) : (
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, columnGap: 3 }}>
+          {list.map((r, i) => (
+            <Stack key={i} direction="row" spacing={1} sx={{ py: 0.75, alignItems: "center", borderTop: 1, borderColor: "divider", opacity: r.managed ? 0.55 : 1 }}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {r.name}
+                  {r.task && (
+                    <Typography component="span" variant="caption" color="text.secondary">
+                      {" "}
+                      · {r.task}
+                      {r.starts_at ? ` · ${dayLabel(r.starts_at)}` : ""}
+                    </Typography>
+                  )}
+                </Typography>
+                <Typography variant="caption" color={r.kind === "error" ? "warning.main" : "text.secondary"} component="div">
+                  {swapAttemptText(r)}
+                </Typography>
+              </Box>
+              <Chip size="small" variant="outlined" label={r.managed ? "ביקש אחר כך" : dayLabel(r.at)} />
+            </Stack>
+          ))}
+        </Box>
+      )}
     </Paper>
   );
 }

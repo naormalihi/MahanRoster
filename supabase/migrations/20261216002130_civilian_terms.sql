@@ -1,4 +1,4 @@
--- 3.9.0 – civilian wording: the messages and texts the server sends say עובד, מנהל מסגרת,
+-- 3.10.0 – civilian wording: the messages and texts the server sends say עובד, מנהל מסגרת,
 -- מנהל יחידה, זכאות לינה, תחילת/סיום העסקה. Function bodies are taken as they stand and only
 -- the user-visible strings are replaced, so the logic is the same as before.
 do $mig$
@@ -40,7 +40,7 @@ $mig$;
 update public.load_roles set name = 'כונן' where name = 'כונן מבצעי'
   and not exists (select 1 from public.load_roles where name = 'כונן');
 
--- 3.9.0 – the spec document is no longer read from the app. The row stays only for its version
+-- 3.10.0 – the spec document is no longer read from the app. The row stays only for its version
 -- (the health check compares the site and the database by it); its text is not kept here.
 drop function if exists public.spec_document();
-update app.spec_document set version = '3.9.0', body = '', updated_at = now() where id = 1;
+update app.spec_document set version = '3.10.0', body = '', updated_at = now() where id = 1;

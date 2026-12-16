@@ -3200,7 +3200,7 @@ def test_feedback_named_and_anonymous_reach_the_inbox(conn):
 
 
 def test_spec_is_not_served_and_the_version_matches_the_site(conn):
-    # 3.9.0: the spec is read in the repository only; the row keeps the version the health check compares
+    # 3.10.0: the spec is read in the repository only; the row keeps the version the health check compares
     assert conn.execute("select count(*) from pg_proc where proname = 'spec_document'").fetchone()[0] == 0
     (ver, body), = conn.execute("select version, body from app.spec_document where id = 1").fetchall()
     pkg = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))
@@ -5094,7 +5094,7 @@ def test_system_health_and_its_alert(conn):
 
 
 # ---------------------------------------------------------------------------
-# 3.9.0: civilian wording – what the server says to users carries none of the military words
+# 3.10.0: civilian wording – what the server says to users carries none of the military words
 # ---------------------------------------------------------------------------
 FORBIDDEN = re.compile(
     r'(^|[^א-ת])[והבלמשכ]{0,3}(גף|גפים|גפי|חייל|חיילים|חיילי|חיילת|קצין|קצינים|קציני|קצינה'
@@ -5120,3 +5120,53 @@ def test_function_messages_are_civilian(conn):
 def test_default_relief_role_is_civilian(conn):
     names = {r[0] for r in conn.execute("select name from load_roles")}
     assert "כונן מבצעי" not in names
+
+
+def test_swap_attempts_kept_and_counted(conn):
+    """3.9.0: a try to swap that did not end in a request is kept – only on his own duty, once in 10
+    minutes – listed for the cycle and counted on the dashboard until he asks after all."""
+    uid, sid = _soldier_account(conn, "swap.tries")
+    with conn.transaction():
+        cyc = conn.execute("select id, start_date from cycles where end_date >= current_date order by start_date limit 1").fetchone()
+        tt = conn.execute("select id from task_types where not is_special limit 1").fetchone()[0]
+        day = max(cyc[1], date.today()) + timedelta(days=2)
+        slot = conn.execute(
+            """insert into slots (cycle_id, task_type_id, starts_at, ends_at)
+               values (%s, %s, (%s::timestamp at time zone 'Asia/Jerusalem') + interval '10 hours',
+                       (%s::timestamp at time zone 'Asia/Jerusalem') + interval '14 hours') returning id""",
+            (cyc[0], tt, day, day)).fetchone()[0]
+        gaf = conn.execute("select gaf_id from soldiers where id = %s", (sid,)).fetchone()[0]
+        aid = conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
+                           "values (%s, %s, %s, 'performer', 'assigned', 'manual', 'בדיקה', 1, 1) returning id", (slot, sid, gaf)).fetchone()[0]
+        o = conn.execute("select id, gaf_id from soldiers where is_active and id <> %s limit 1", (sid,)).fetchone()
+        other = conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
+                             "values (%s, %s, %s, 'reserve', 'reserve_idle', 'manual', 'בדיקה', 0, 0) returning id", (slot, o[0], o[1])).fetchone()[0]
+        with session_as(conn, COORD) as c:
+            before = c.execute("select public.unit_kpis()").fetchone()[0].get("swap_tries", 0)
+        conn.execute("reset role")
+        conn.execute("set local role authenticated")
+        _claims(conn, uid)
+        conn.execute("select public.log_swap_attempt(%s, 'no_options', 'handover')", (aid,))
+        conn.execute("select public.log_swap_attempt(%s, 'no_options', 'handover')", (aid,))  # the same again – one try
+        conn.execute("select public.log_swap_attempt(%s, 'error', 'mutual', null, 'ההחלפה הזו לא אפשרית')", (aid,))
+        conn.execute("select public.log_swap_attempt(%s, 'no_options', 'handover')", (other,))  # not his – not kept
+        conn.execute("select public.log_swap_attempt(%s, 'whatever')", (aid,))  # not a kind – not kept
+        conn.execute("reset role")
+        assert conn.execute("select kind, tab, reason from swap_attempts where soldier_id = %s order by id", (sid,)).fetchall() == [
+            ("no_options", "handover", None), ("error", "mutual", "ההחלפה הזו לא אפשרית")]
+        with session_as(conn, COORD) as c:
+            rows = c.execute("select kind, managed from public.swap_attempts_log(%s) where soldier_id = %s", (cyc[0], sid)).fetchall()
+            assert sorted(rows) == [("error", False), ("no_options", False)]
+            assert c.execute("select public.unit_kpis()").fetchone()[0]["swap_tries"] == before + 1  # one duty
+        conn.execute("reset role")
+        # he asked after all: managed, and no longer counted
+        conn.execute("insert into swap_requests (kind, assignment_id, requested_by, status) values ('handover', %s, %s, 'pending_peer')", (aid, sid))
+        with session_as(conn, COORD) as c:
+            assert {r[0] for r in c.execute("select managed from public.swap_attempts_log(%s) where soldier_id = %s", (cyc[0], sid))} == {True}
+            assert c.execute("select public.unit_kpis()").fetchone()[0]["swap_tries"] == before
+        conn.execute("reset role")
+        # an employee does not read the tries
+        with session_as(conn, uid) as c:
+            with pytest.raises(psycopg.Error):
+                c.execute("select * from public.swap_attempts_log(%s)", (cyc[0],))
+        raise psycopg.Rollback()

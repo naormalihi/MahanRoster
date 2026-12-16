@@ -20,7 +20,7 @@ import type { ContactEntry, MyContact } from "../lib/contacts";
 import type { AddSoldierResult, AddSoldierRow } from "../lib/addSoldier";
 import type { DutyMessage } from "../lib/dutyMessage";
 import type { MyDuty, UnackedDuty } from "../lib/me";
-import type { MySwap, SwapLogRow, SwapOptions } from "../lib/swaps";
+import type { MySwap, SwapAttemptRow, SwapLogRow, SwapOptions } from "../lib/swaps";
 import type { NaatBoard, NaatInput, NaatRow } from "../lib/naat";
 import { addMonths, monthStart, rotaDays, rotaGaf, type FrameRota, type FrameRotaInput, type FrameRotaMonth, type MyFrameRota } from "../lib/frameRota";
 import type { AnnualLast, AnnualRepeat, Api, ApplyResult, BoardRow, HealthRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson } from "../lib/api";
@@ -1934,6 +1934,23 @@ export class DemoApi implements Api {
     return this.swaps.map((w) => ({ ...w }));
   }
 
+  async logSwapAttempt(): Promise<void> {}
+
+  async swapAttempts(): Promise<SwapAttemptRow[]> {
+    await delay();
+    const at = (days: number) => new Date(Date.now() + days * 86400_000).toISOString();
+    const s = (i: number) => this.soldierList[i];
+    const row = (i: number, kind: SwapAttemptRow["kind"], extra: Partial<SwapAttemptRow>): SwapAttemptRow => ({
+      at: at(-i / 3), soldier_id: s(i)?.id ?? `d${i}`, name: s(i)?.full_name ?? "עובד", task: "מטבח", starts_at: at(4 + i),
+      kind, tab: "handover", target: null, reason: null, managed: false, ...extra });
+    return [
+      row(4, "no_options", { task: "קצין הגנ\"ק" }),
+      row(9, "error", { target: s(11)?.full_name ?? "עובד", reason: "ההחלפה הזו לא אפשרית (זכאות, מנוחה או חפיפה)" }),
+      row(15, "abandoned", { tab: "mutual", task: "שמירות חובה" }),
+      row(22, "error", { reason: "פחות מ-24 שעות לפני המשימה – רק אחראי השיבוצים יכול להחליף", managed: true }),
+    ];
+  }
+
   async swapLog(): Promise<SwapLogRow[]> {
     await delay();
     const at = (days: number) => new Date(Date.now() + days * 86400_000).toISOString();
@@ -2048,7 +2065,7 @@ export class DemoApi implements Api {
       absences_pending: this.absenceList.filter((a) => a.status === "pending").length,
       exemptions_urgent: inK.filter((e) => e.status === "pending" && e.is_urgent).length,
       exemptions_by_soldiers: inK.filter((e) => e.status === "pending" && e.source === "soldier").length,
-      callups_reserve: 0, callups_special: 0, manual_changes: 0, swaps: 0, swaps_open: 0, swaps_closed: 0, added: 0, added_surprise: 0, added_special: 0, unacked: 0, unacked_soldiers: 0, unacked_72h: 0, unacked_reserves: 0,
+      callups_reserve: 0, callups_special: 0, manual_changes: 0, swaps: 0, swaps_open: 0, swaps_closed: 0, swap_tries: 3, added: 0, added_surprise: 0, added_special: 0, unacked: 0, unacked_soldiers: 0, unacked_72h: 0, unacked_reserves: 0,
     };
   }
 

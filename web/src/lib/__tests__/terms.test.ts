@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/** The words the user reads – one civilian language (3.9.0, the glossary): עובד, מסגרת, מוביל,
+/** The words the user reads – one civilian language (3.10.0, the glossary): עובד, מסגרת, מוביל,
  *  מנהל יחידה / מסגרת, ארגון, זכאות לינה, תחילת / סיום העסקה, כונן. Never the military word
  *  (נע"ת, נעתים, מ"מ and a duty that fits ת"ש stay, by choice). The few lines that must keep the old word read the source system (the HR file, its framework
  *  path, its rank names) or old messages. */
@@ -16,7 +16,7 @@ const ALLOWED = [
   /החלק שמתחיל ב"גף"/, // tells where the name is taken from in the file
   /norm\("קצינים ונגדים"\)/, // a population name in the unit's duties file
   /\/\/ not a rank: /, // a comment on reading the duties file
-  /מתאימה לת\\?"ש|לא לת"ש|לבעלי הת\\?"ש|label='ת"ש'|שדה ת\\"ש|הקלת ת\\"ש/, // a duty that fits ת"ש (kept, 3.9.0)
+  /מתאימה לת\\?"ש|לא לת"ש|לבעלי הת\\?"ש|label='ת"ש'|שדה ת\\"ש|הקלת ת\\"ש/, // a duty that fits ת"ש (kept, 3.10.0)
 ];
 const root = new URL("../..", import.meta.url).pathname;
 
