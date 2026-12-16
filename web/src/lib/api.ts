@@ -16,7 +16,7 @@ import type { FrameworkSelection } from "./frameworks";
 import type { AddSoldierResult, AddSoldierRow } from "./addSoldier";
 import type { DutyMessage } from "./dutyMessage";
 import type { ContactEntry, MyContact } from "./contacts";
-import type { MySwap, SwapLogRow, SwapOptions } from "./swaps";
+import type { MySwap, SwapAttemptKind, SwapAttemptRow, SwapLogRow, SwapOptions } from "./swaps";
 import type { ScoringRules } from "./scoringRules";
 /**
  * The app's only door to data. Two implementations: Supabase (real) and Demo
@@ -663,6 +663,16 @@ export interface Api {
     accept: boolean,
   ): Promise<{ status: string; reason?: string }>;
   cancelSwap(requestId: string): Promise<void>;
+  /** 3.9.0: keep a try to swap that did not end in a request – never throws */
+  logSwapAttempt(
+    assignmentId: string,
+    kind: SwapAttemptKind,
+    tab?: "handover" | "mutual" | null,
+    targetSoldierId?: string | null,
+    reason?: string | null,
+  ): Promise<void>;
+  /** 3.9.0: the cycle's tries for the dashboard */
+  swapAttempts(cycleId: string): Promise<SwapAttemptRow[]>;
   mySwaps(): Promise<MySwap[]>;
   /** for אחראי השיבוצים and commanders: the swaps of the last weeks */
   swapLog(): Promise<SwapLogRow[]>;
