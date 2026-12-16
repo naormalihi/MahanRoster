@@ -86,7 +86,7 @@ interface Data {
 
 // ---------------------------------------------------------------------------
 
-/** "שחרור 07.02.2027 · 01.06–30.06 · 30 ימים" – the days a fraction leaves out, cause by cause */
+/** "סיום העסקה 07.02.2027 · 01.06–30.06 · 30 ימים" – the days a fraction leaves out, cause by cause */
 function WhyDays({ cycleId, cell }: { cycleId: string; cell: PotentialCell }) {
   const live = useLiveTick();
   const { api } = useAuth();
@@ -611,7 +611,7 @@ function HeatTab({ daily, categories }: { daily: DailyAvailability[] | null; cat
   return (
     <Stack spacing={2}>
       <Typography variant="body2" color="text.secondary">
-        בכל תא: כמה עובדים זמינים לקטגוריה ביום הכי חלש של השבוע (אחרי היעדרויות, פטורים, גיוס ושחרור). אדום = השבועות החלשים של אותה קטגוריה.
+        בכל תא: כמה עובדים זמינים לקטגוריה ביום הכי חלש של השבוע (אחרי היעדרויות, פטורים, תחילת וסיום העסקה). אדום = השבועות החלשים של אותה קטגוריה.
         התיקונים הידניים במטריצה לא נכללים כאן.
       </Typography>
       <TableContainer component={Paper} variant="outlined">
@@ -795,10 +795,10 @@ export function PotentialPage() {
                   </Button>
                 ),
                 locked
-                  ? { node: <Button data-read variant="contained" startIcon={<DownloadIcon />} onClick={exportToBase} disabled={!data}>ייצוא לבסיס</Button>, wide: true }
+                  ? { node: <Button data-read variant="contained" startIcon={<DownloadIcon />} onClick={exportToBase} disabled={!data}>ייצוא לארגון</Button>, wide: true }
                   : (
                     <Button key="x" data-read variant="contained" startIcon={<DownloadIcon />} onClick={exportToBase} disabled={!data}>
-                      ייצוא לבסיס
+                      ייצוא לארגון
                     </Button>
                   ),
               ]}
@@ -821,7 +821,7 @@ export function PotentialPage() {
         <DialogTitle>חישוב מחדש</DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2">
-            הדרגות, האוכלוסיות ומשרתי ההורה יינעלו מחדש לפי הנתונים של היום. התיקונים הידניים במטריצה נשמרים. אם הפוטנציאל כבר נשלח לבסיס, ייתכן
+            הדרגות, האוכלוסיות ומשרתי ההורה יינעלו מחדש לפי הנתונים של היום. התיקונים הידניים במטריצה נשמרים. אם הפוטנציאל כבר נשלח לארגון, ייתכן
             שיהיה צריך לשלוח אותו שוב.
           </Typography>
         </DialogContent>

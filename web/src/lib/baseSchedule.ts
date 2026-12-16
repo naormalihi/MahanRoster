@@ -90,7 +90,7 @@ export function findHeader(rows: unknown[][]): { headerRow: number; columns: Par
 }
 
 // ---------------------------------------------------------------------------
-// Ranks: "כלל הדרגות" / "רס"ן" / "סמל - רס"ל, סג"מ - סגן, קמ"א" / "רס"ן, סרן במינוי רס"ן"
+// Ranks: "כלל הדרגות" / "בכיר 1" / "סמל - רס"ל, סג"מ - סגן, קמ"א" / "בכיר 1, סרן במינוי בכיר 1"
 // ---------------------------------------------------------------------------
 
 export interface RankRef {
@@ -105,7 +105,7 @@ export interface ParsedRanks {
   /** null = no restriction from the file (the duty's own range applies) */
   rankIds: string[] | null;
   unknown: string[];
-  /** "ת"ש 7": the slot is meant first for soldiers who must be home nightly */
+  /** "לינה בבית": the slot is meant first for soldiers who must be home nightly */
   homeNightly: boolean;
 }
 
@@ -120,7 +120,7 @@ export function parseRanks(text: unknown, ranks: RankRef[]): ParsedRanks {
   const ids = new Set<string>();
   const unknown: string[] = [];
   for (const part of raw.split(/[,،;\n]+/).map((p) => p.trim()).filter(Boolean)) {
-    // "סרן במינוי רס"ן" – the appointment rank is what counts, and the snapshot already uses it
+    // "סרן במינוי בכיר 1" – the appointment rank is what counts, and the snapshot already uses it
     if (tash.test(norm(part))) continue; // not a rank: ת"ש 7 (home every night)
     const appointed = part.match(/^(.+?)\s+במינוי\s+(.+)$/);
     const token = appointed ? appointed[2] : part;

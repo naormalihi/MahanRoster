@@ -54,12 +54,12 @@ export const REASON_LABEL: Record<string, string> = {
   shachar_only: "המשימה רק לשח\"ר",
   second_role: "תפקיד שני – רק משימות חיליות",
   tash_closed: "המשימה לא מתאימה לבעלי הת\"ש",
-  tash_nights: "הת\"ש – יותר לילות בבסיס בשבוע ממה שמותר לו",
-  home_nightly: "ת\"ש 7 – לן בבית, והמשימה כוללת לילה",
-  unavailable: "לא זמין בכל המחזור (היעדרות, פטור, גיוס/שחרור, מעבר לקבע או תקופת הכשרה)",
+  tash_nights: "מגבלת לינה – יותר לילות בארגון בשבוע ממה שמותר לו",
+  home_nightly: "לינה בבית – והמשימה כוללת לילה",
+  unavailable: "לא זמין בכל המחזור (היעדרות, פטור, תחילת/סיום העסקה, מעבר לקבע או תקופת הכשרה)",
   weapon_range: "מטווח לא בתוקף ביום המשימה",
-  not_enlisted: "לפני תאריך הגיוס",
-  released: "אחרי תאריך השחרור",
+  not_enlisted: "לפני תאריך תחילת ההעסקה",
+  released: "אחרי תאריך סיום ההעסקה",
   before_career: "לפני הכניסה לקבע (במחזור הזה נחשב קבע)",
   after_career: "אחרי המעבר לקבע (במחזור הזה נחשב חובה)",
   grace: "חדש ביחידה (תקופת חסד)",
@@ -196,8 +196,8 @@ export interface PotentialWhy {
 }
 
 export const WHY_LABEL: Record<string, string> = {
-  not_enlisted: "לפני הגיוס",
-  released: "אחרי השחרור",
+  not_enlisted: "לפני תחילת ההעסקה",
+  released: "אחרי סיום ההעסקה",
   before_career: "לפני הכניסה לקבע",
   after_career: "אחרי המעבר לקבע",
   grace: "חדש ביחידה",

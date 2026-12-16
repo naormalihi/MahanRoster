@@ -39,7 +39,7 @@ export interface SoldierDetail {
   home_nightly_override: boolean | null;
   home_nightly_override_reason: string | null;
   home_nightly_override_until: string | null;
-  /** הת"ש 1–7: nights a week he must sleep at home */
+  /** מגבלת לינה 1–7: nights a week he must sleep at home */
   tash_level: number | null;
   /** mobile number, 9725XXXXXXXX */
   phone?: string | null;
@@ -140,7 +140,7 @@ export function effectiveParent(s: Pick<SoldierDetail, "parent_status" | "parent
   return s.parent_status;
 }
 
-/** ת"ש 7 (home every night): a manual override (while in force) wins over the file. */
+/** לינה בבית (home every night): a manual override (while in force) wins over the file. */
 export function effectiveHomeNightly(
   s: Pick<SoldierDetail, "home_nightly" | "home_nightly_override" | "home_nightly_override_until">,
   today = todayIso(),
@@ -159,12 +159,12 @@ export function activeLoadRole(s: Pick<SoldierDetail, "load_roles">, today = tod
   return activeLoadRoles(s, today)[0] ?? null;
 }
 
-/** The line under the הת"ש level, on the soldier card and in "הוספת עובד". */
+/** The line under the זכאות הלינה level, on the soldier card and in "הוספת עובד". */
 export const tashHelp = (level: number | null | undefined) =>
   level
     ? level === 7
       ? "בבית כל לילה – בלי משימות לילה"
-      : `${level} לילות בבית בשבוע – עד ${7 - level} לילות בבסיס`
+      : `${level} לילות בבית בשבוע – עד ${7 - level} לילות בארגון`
     : "כמה לילות בשבוע חייב לישון בבית";
 
 export const TASH_LEVELS = [1, 2, 3, 4, 5, 6, 7] as const;

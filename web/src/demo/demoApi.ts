@@ -23,7 +23,7 @@ import type { MyDuty, UnackedDuty } from "../lib/me";
 import type { MySwap, SwapAttemptRow, SwapLogRow, SwapOptions } from "../lib/swaps";
 import type { NaatBoard, NaatInput, NaatRow } from "../lib/naat";
 import { addMonths, monthStart, rotaDays, rotaGaf, type FrameRota, type FrameRotaInput, type FrameRotaMonth, type MyFrameRota } from "../lib/frameRota";
-import type { AnnualLast, AnnualRepeat, Api, ApplyResult, BoardRow, HealthRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson, SpecDocument } from "../lib/api";
+import type { AnnualLast, AnnualRepeat, Api, ApplyResult, BoardRow, HealthRow, Me, MfaState, NamedRef, NoAccountRow, RankItem, Role, ScoreCorrection, SlotPeople, SlotPerson } from "../lib/api";
 import { DAY_TYPE_LABEL, HOLIDAY_KIND_NAME, HOLIDAY_NAME, israeliHolidays, type HolidayKey, type HolidayKind, type CalendarDay, type DayTypeRef, type Population, type ScoreMultiplier, type ScoreMultiplierInput, type ScoringSettings, type TaskType, type TaskTypeInput } from "../lib/catalog";
 import {
   absenceSpan,
@@ -59,7 +59,7 @@ import type { LoadRoleRef, SoldierDetail, SoldierLoadRole, SoldierPatch } from "
 type Extra = Omit<SoldierDetail, keyof ExistingSoldier | "gaf_id" | "load_roles"> & { load_roles: SoldierLoadRole[] };
 const LOAD_ROLES: LoadRoleRef[] = [
   { id: "lr1", name: "ראש צוות", factor: 0.5 },
-  { id: "lr2", name: "כונן מבצעי", factor: 0.7 },
+  { id: "lr2", name: "כונן", factor: 0.7 },
 ];
 
 const GAFIM = ["מבצעים", "טכני", "מודיעין", "לוגיסטיקה"];
@@ -129,7 +129,7 @@ const EXEMPTION_TYPES: ExemptionType[] = [
   { id: "e_kaps", name: "קפ\"ס", qualifies_day_only: false, allows_partial_restriction: true },
   { id: "e_shachar", name: "שח\"ר", qualifies_day_only: false, allows_partial_restriction: true },
   { id: "e_bereaved", name: "משפחה שכולה", qualifies_day_only: false, allows_partial_restriction: true },
-  { id: "e_tash7", name: "ת\"ש 7 – לינה בבית", qualifies_day_only: false, allows_partial_restriction: false, home_nightly: true },
+  { id: "e_tash7", name: "לינה בבית", qualifies_day_only: false, allows_partial_restriction: false, home_nightly: true },
   // the unit uses only these two (2.62.1)
 ].map((t) => ({ ...t, is_active: t.id === "e_full" || t.id === "e_part" }));
 const ABSENCE_TYPES = ["חופשה", "קורס", "יציאה לחו\"ל", "מחלה", "אחר", "מבחן"].map((name, i) => ({
@@ -445,10 +445,6 @@ export class DemoApi implements Api {
     return this.feedback.map((f) => ({ ...f }));
   }
 
-  async specDocument(): Promise<SpecDocument | null> {
-    return null; // the spec is not part of the public demo
-  }
-
   async feedbackNewCount(): Promise<number> {
     return this.feedback.filter((f) => f.status === "new").length;
   }
@@ -647,7 +643,7 @@ export class DemoApi implements Api {
   private rotaMonth(r: Omit<FrameRota, "months"> & { overrides: Record<string, string> }, month: string): FrameRotaMonth {
     const g = rotaGaf(r.gaf_order, r.start_month, month, r.overrides);
     const name = this.gafList.find((x) => x.id === g)?.name ?? null;
-    const cmd = name && name === this.soldierList.find((s) => s.id === "s1")?.gaf_name ? "מפקד לדוגמה" : null;
+    const cmd = name && name === this.soldierList.find((s) => s.id === "s1")?.gaf_name ? "מנהל לדוגמה" : null;
     return { month: monthStart(month), gaf_id: g, gaf_name: name, commander: cmd, overridden: !!r.overrides[monthStart(month)] };
   }
 
@@ -1119,7 +1115,7 @@ export class DemoApi implements Api {
     const vac = Math.min(missing, 6);
     const rows: PotentialWhy[] = [{ cause: "absence", detail: "חופשה", from_day: day(0), to_day: day(vac - 1), days: vac }];
     if (missing > vac)
-      rows.push({ cause: "released", detail: `שחרור ${day(cell.cycle_days - (missing - vac) - 1).split("-").reverse().join(".")}`, from_day: day(cell.cycle_days - (missing - vac)), to_day: c.end_date, days: missing - vac });
+      rows.push({ cause: "released", detail: `סיום העסקה ${day(cell.cycle_days - (missing - vac) - 1).split("-").reverse().join(".")}`, from_day: day(cell.cycle_days - (missing - vac)), to_day: c.end_date, days: missing - vac });
     return rows;
   }
 
@@ -1616,7 +1612,7 @@ export class DemoApi implements Api {
     { user_id: "naat", username: "naat", soldier_id: null, soldier_name: null, is_locked: false, must_change_password: false, last_login_at: new Date().toISOString(), roles: [{ id: "r1", role: "coordinator", gaf_id: null, valid_from: null, valid_to: null }], has_mfa: true },
     { user_id: "u-mm", username: "mm.demo", soldier_id: null, soldier_name: null, is_locked: false, must_change_password: false, last_login_at: null, roles: [{ id: "r3", role: "deputy", gaf_id: null, valid_from: null, valid_to: null }], has_mfa: true },
     // a framework commander linked to his employee record (fictitious)
-    { user_id: "u-cmd", username: "cmd", soldier_id: "s1", soldier_name: "מפקד לדוגמה", is_locked: false, must_change_password: false, last_login_at: null, roles: [{ id: "r4", role: "gaf_commander", gaf_id: null, valid_from: null, valid_to: null }, { id: "r5", role: "soldier", gaf_id: null, valid_from: null, valid_to: null }], has_mfa: true },
+    { user_id: "u-cmd", username: "cmd", soldier_id: "s1", soldier_name: "מנהל לדוגמה", is_locked: false, must_change_password: false, last_login_at: null, roles: [{ id: "r4", role: "gaf_commander", gaf_id: null, valid_from: null, valid_to: null }, { id: "r5", role: "soldier", gaf_id: null, valid_from: null, valid_to: null }], has_mfa: true },
     { user_id: "u-board", username: "board", soldier_id: null, soldier_name: null, is_locked: false, must_change_password: false, last_login_at: null, roles: [{ id: "r2", role: "viewer", gaf_id: null, valid_from: null, valid_to: null }] },
   ];
 

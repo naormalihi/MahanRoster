@@ -15,7 +15,7 @@ export interface AddSoldierForm {
   careerStartDate: string;
   rangeValidUntil: string;
   parent: boolean;
-  /** הת"ש 1–7: nights a week he must sleep at home ("" = none) */
+  /** מגבלת לינה 1–7: nights a week he must sleep at home ("" = none) */
   tashLevel: number | "";
   /** שח"ר – mandatory service only */
   shachar: boolean;
@@ -42,7 +42,7 @@ export function formProblems(f: AddSoldierForm): Partial<Record<keyof AddSoldier
   if (!f.serviceType) p.serviceType = "חובה";
   if (!f.gafId) p.gafId = "חובה";
   if (normalizePhone(f.phone) === "invalid") p.phone = "נייד ישראלי, למשל 050-1234567";
-  if (f.enlistmentDate && f.releaseDate && f.releaseDate < f.enlistmentDate) p.releaseDate = "לפני תאריך הגיוס";
+  if (f.enlistmentDate && f.releaseDate && f.releaseDate < f.enlistmentDate) p.releaseDate = "לפני תאריך תחילת ההעסקה";
   if (!f.joinDate) p.joinDate = "חובה";
   return p;
 }

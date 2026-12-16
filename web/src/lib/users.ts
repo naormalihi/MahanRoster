@@ -49,9 +49,9 @@ export const ROLE_NAME: Record<Role, string> = {
   coordinator: "אחראי שיבוצים",
   deputy: "ממלא מקום",
   viewer: "צפייה משותפת",
-  gaf_commander: "מפקד מסגרת – צפייה",
+  gaf_commander: "מנהל מסגרת – צפייה",
   gaf_rep: "נציג מסגרת",
-  unit_commander: "מפקד יחידה",
+  unit_commander: "מנהל יחידה",
   soldier: "עובד",
 };
 
@@ -77,8 +77,8 @@ export function usernameProblem(u: string, taken: string[]): string | null {
 export type UserKind = "staff" | "commander" | "unit" | "viewer" | "soldier";
 export const USER_KINDS: { kind: UserKind; label: string }[] = [
   { kind: "staff", label: "אחראי שיבוצים / מ\"מ" },
-  { kind: "commander", label: "מפקדי מסגרות" },
-  { kind: "unit", label: "מפקד יחידה" },
+  { kind: "commander", label: "מנהלי מסגרות" },
+  { kind: "unit", label: "מנהל יחידה" },
   { kind: "viewer", label: "צפייה משותפת" },
   { kind: "soldier", label: "עובדים בלבד" },
 ];
@@ -119,7 +119,7 @@ export function filterUsers(users: AppUser[], f: { kind: UserKind | null; state:
 export type UserSortKey = "username" | "role" | "soldier" | "gaf" | "login" | "state";
 export type SortDir = "asc" | "desc";
 
-/** The higher the role, the earlier on "תפקיד" ascending: אחראי השיבוצים, מ"מ, מפקד מסגרת, …, עובד. */
+/** The higher the role, the earlier on "תפקיד" ascending: אחראי השיבוצים, מ"מ, מנהל מסגרת, …, עובד. */
 const ROLE_ORDER: Role[] = ["coordinator", "deputy", "unit_commander", "gaf_commander", "gaf_rep", "viewer", "soldier"];
 const roleRank = (u: AppUser) => Math.min(...u.roles.map((r) => (ROLE_ORDER.includes(r.role) ? ROLE_ORDER.indexOf(r.role) : ROLE_ORDER.length)), 99);
 const STATE_ORDER: UserState[] = ["pending", "locked", "active"];

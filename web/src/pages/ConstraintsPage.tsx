@@ -640,8 +640,8 @@ function ExemptionDialog(props: {
       </Stack>
       {props.types.find((t) => t.id === e.exemption_type_id)?.home_nightly && (
         <Alert severity="info" icon={false}>
-          ת״ש 7: העובד לן בבית ולא ישובץ בתאריכים האלה למשימה שכוללת שעות לילה.
-          במשבצות שהבסיס סימן "ת״ש 7" הוא מקבל עדיפות.
+          לינה בבית: העובד לן בבית ולא ישובץ בתאריכים האלה למשימה שכוללת שעות לילה.
+          במשבצות שהארגון סימן "לינה בבית" הוא מקבל עדיפות.
         </Alert>
       )}
       {!props.types.find((t) => t.id === e.exemption_type_id)?.home_nightly &&

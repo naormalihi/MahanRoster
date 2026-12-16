@@ -85,7 +85,7 @@ export function soldierFactors(x: FactorInput): Factor[] {
       icon: "service",
       title: "זיכוי על ימים שלא מבחירה",
       tag: { text: `${x.creditDays} ימים`, tone: "default" },
-      effect: `קיבל זיכוי של ${x.credit.toFixed(1)} נקודות (העומס היומי הממוצע בקבוצה) על ${x.creditDays} ימים שלא היה זמין שלא מבחירה: מחלה, קורס, פטור מלא, לפני הגיוס או אחרי השחרור, או החלק של המחזור שלפני המעבר לקבע / אחריו. היעדרויות אחרות – מבחן, חופשה, יציאה לחו"ל – לא מזכות.`,
+      effect: `קיבל זיכוי של ${x.credit.toFixed(1)} נקודות (העומס היומי הממוצע בקבוצה) על ${x.creditDays} ימים שלא היה זמין שלא מבחירה: מחלה, קורס, פטור מלא, לפני תחילת ההעסקה או אחרי סיום ההעסקה, או החלק של המחזור שלפני המעבר לקבע / אחריו. היעדרויות אחרות – מבחן, חופשה, יציאה לחו"ל – לא מזכות.`,
     });
   for (const e of otherEx.filter((e) => e.kind === "partial")) {
     const what = [
@@ -101,20 +101,20 @@ export function soldierFactors(x: FactorInput): Factor[] {
   }
 
   // nights at home
-  const t7From = s.tash_level === 7 ? "זכאות הת\"ש 7" : effectiveHomeNightly(s, x.cycle.start) ? (s.home_nightly_override != null ? "סימון ידני" : "מקובץ כוח האדם") : null;
+  const t7From = s.tash_level === 7 ? "לינה בבית" : effectiveHomeNightly(s, x.cycle.start) ? (s.home_nightly_override != null ? "סימון ידני" : "מקובץ כוח האדם") : null;
   if (t7From || tash7Ex.length) {
     const src = t7From ?? `לפי פטור ${tash7Ex.map((e) => span(e.start_date, e.end_date)).join(", ")}`;
     out.push({
       icon: "night",
-      title: `ת"ש 7 – ${src}`,
+      title: `לינה בבית – ${src}`,
       tag: tash7Ex.length && !t7From ? { text: "חלק מהמחזור", tone: "warning" } : undefined,
       effect: "בבית כל לילה – לא משובץ למשימות שכוללות שעות לילה, חוץ ממשימות שמסומנות \"מתאימה לת\"ש\".",
     });
   } else if (s.tash_level) {
     out.push({
       icon: "night",
-      title: `הת"ש ${s.tash_level}`,
-      effect: `${s.tash_level} לילות בבית בשבוע – עד ${7 - s.tash_level} לילות בבסיס בשבוע (ראשון–שבת). משימות "מתאימה לת"ש" לא נספרות.`,
+      title: `מגבלת לינה ${s.tash_level}`,
+      effect: `${s.tash_level} לילות בבית בשבוע – עד ${7 - s.tash_level} לילות בארגון בשבוע (ראשון–שבת). משימות "מתאימה לת\"ש" לא נספרות.`,
     });
   }
 

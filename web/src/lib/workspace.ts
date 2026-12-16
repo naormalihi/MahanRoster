@@ -131,7 +131,7 @@ function nextActionStep(cycle: Cycle, f: CycleFacts): { text: string; step: Step
         : { text: "להזין את האילוצים שהגיעו מהמסגרות ולסגור את האיסוף", step: "constraints" };
     case "potential":
       return cycle.potential_computed_at
-        ? { text: "לבדוק את המטריצה ולייצא לבסיס", step: "potential" }
+        ? { text: "לבדוק את המטריצה ולייצא לארגון", step: "potential" }
         : { text: "לחשב את הפוטנציאל", step: "potential" };
     case "slots":
       return f.slots ? { text: "המשימות נקלטו – אפשר להריץ שיבוץ", step: "schedule" } : { text: "לקלוט את קובץ לוח המשימות", step: "slots" };

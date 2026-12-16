@@ -96,7 +96,7 @@ describe("הת\"ש column holds its type", () => {
   });
 
   it("an unknown type stops the row", () => {
-    expect(one("8").errors[0].message).toContain("סוג הת\"ש לא מוכר");
+    expect(one("8").errors[0].message).toContain("סוג זכאות הלינה לא מוכר");
     expect(one("9").rows).toHaveLength(0);
   });
 

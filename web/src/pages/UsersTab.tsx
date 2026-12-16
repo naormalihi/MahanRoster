@@ -141,7 +141,7 @@ function CreateDialog(props: { soldiers: ExistingSoldier[]; taken: string[]; onC
 
   return (
     <Dialog open onClose={props.onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>משתמש חדש – {role === "gaf_commander" ? "מפקד מסגרת" : ROLE_NAME[role]}</DialogTitle>
+      <DialogTitle>משתמש חדש – {role === "gaf_commander" ? "מנהל מסגרת" : ROLE_NAME[role]}</DialogTitle>
       <DialogContent dividers>
         {done ? (
           <Handover
@@ -153,8 +153,8 @@ function CreateDialog(props: { soldiers: ExistingSoldier[]; taken: string[]; onC
         ) : (
           <Stack spacing={2}>
             <TextField select label="תפקיד" value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
-              <MenuItem value="gaf_commander">מפקד מסגרת</MenuItem>
-              <MenuItem value="unit_commander">מפקד יחידה</MenuItem>
+              <MenuItem value="gaf_commander">מנהל מסגרת</MenuItem>
+              <MenuItem value="unit_commander">מנהל יחידה</MenuItem>
               <MenuItem value="coordinator">אחראי שיבוצים</MenuItem>
             </TextField>
             {role === "coordinator" ? (
@@ -165,8 +165,8 @@ function CreateDialog(props: { soldiers: ExistingSoldier[]; taken: string[]; onC
             ) : (
             <Typography variant="body2" color="text.secondary">
               {role === "unit_commander"
-                ? "מפקד היחידה רואה את כל נתוני היחידה לקריאה בלבד, ומסך הבית שלו הוא \"נתוני היחידה\" – כולל כל שינוי הגדרות שאחראי השיבוצים עשה בחודש האחרון."
-                : "מפקד מסגרת רואה לקריאה בלבד את פרטי העובדים של המסגרת שלו – כולל ת\"ש, פטורים והיעדרויות – ואת הלוח, הטיוטה והפוטנציאל של כל היחידה בלי פרטים אישיים. המסגרת נקבע לפי העובד שמשויך אליו, ולכן כדאי לבחור אותו כאן."}
+                ? "מנהל היחידה רואה את כל נתוני היחידה לקריאה בלבד, ומסך הבית שלו הוא \"נתוני היחידה\" – כולל כל שינוי הגדרות שאחראי השיבוצים עשה בחודש האחרון."
+                : "מנהל מסגרת רואה לקריאה בלבד את פרטי העובדים של המסגרת שלו – כולל זכאות לינה, פטורים והיעדרויות – ואת הלוח, הטיוטה והפוטנציאל של כל היחידה בלי פרטים אישיים. המסגרת נקבע לפי העובד שמשויך אליו, ולכן כדאי לבחור אותו כאן."}
             </Typography>
             )}
             <SoldierPicker soldiers={props.soldiers} value={soldier} onChange={setSoldier} autoFocus />
@@ -278,7 +278,7 @@ export function UsersTab() {
     <Stack spacing={2}>
       <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
         <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 260 }}>
-          חשבונות אישיים. כל משתמש משויך לרשומת העובד שלו מכוח האדם (בלי מספר עובד). כאן נוצרים חשבונות של מפקדי מסגרות ומפקד היחידה (צפייה);
+          חשבונות אישיים. כל משתמש משויך לרשומת העובד שלו מכוח האדם (בלי מספר עובד). כאן נוצרים חשבונות של מנהלי מסגרות ומנהל היחידה (צפייה);
           עובדים מצטרפים בקוד הצטרפות ממסך העובדים; אחראי השיבוצים וממלא מקום מוגדרים בהקמה.
         </Typography>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>

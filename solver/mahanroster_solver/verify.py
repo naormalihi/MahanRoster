@@ -94,5 +94,5 @@ def violations(problem: Problem, solution: Solution) -> list[str]:
                         new_wk[wk] += n
             for wk, n in weeks.items():
                 if n > limit and new_wk[wk]:
-                    out.append(f"{sid}: {n} לילות בבסיס בשבוע של {wk:%d/%m}, מעל {limit} שמותרים לפי הת\"ש")
+                    out.append(f"{sid}: {n} לילות בארגון בשבוע של {wk:%d/%m}, מעל {limit} שמותרים לפי מגבלת הלינה")
     return out
