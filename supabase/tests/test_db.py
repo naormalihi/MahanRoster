@@ -4907,10 +4907,13 @@ def test_annual_tasks(conn):
         sid = conn.execute("select id from soldiers where is_active order by full_name limit 1").fetchone()[0]
         conn.execute("update soldiers set last_annual_task = %s where id = %s", (start - timedelta(days=100), sid))
         conn.execute("update assignments set replaced_assignment_id = null where replaced_assignment_id in (select id from assignments where slot_id = %s)", (k,))
+        conn.execute("update assignments set paired_assignment_id = null where paired_assignment_id in (select id from assignments where slot_id = %s)", (k,))
         conn.execute("delete from assignments where slot_id = %s", (k,))
         # his other duties of that type (an earlier test's draft) would be his previous annual one – flaky
         # (a swap or an activation may point at one of them – let go first)
         conn.execute("""update assignments set replaced_assignment_id = null where replaced_assignment_id in
+                        (select a.id from assignments a join slots x on x.id = a.slot_id where x.task_type_id = %s and a.soldier_id = %s)""", (t, sid))
+        conn.execute("""update assignments set paired_assignment_id = null where paired_assignment_id in
                         (select a.id from assignments a join slots x on x.id = a.slot_id where x.task_type_id = %s and a.soldier_id = %s)""", (t, sid))
         conn.execute("delete from assignments a using slots x where x.id = a.slot_id and x.task_type_id = %s and a.soldier_id = %s", (t, sid))
         conn.execute("insert into assignments (slot_id, soldier_id, gaf_id, role, status, points, normalized_points) "
