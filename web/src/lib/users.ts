@@ -27,7 +27,7 @@ export interface AppUser {
   has_mfa?: boolean;
 }
 
-/** Users who can reset another user's two-step login: אחראי השיבוצים and סגן, active, not locked. */
+/** Users who can reset another user's two-step login: אחראי השיבוצים and מ"מ, active, not locked. */
 export function mfaResetters(users: AppUser[], now = new Date()): AppUser[] {
   const t = now.getTime();
   return users.filter(
@@ -47,7 +47,7 @@ export const GRANTABLE: CreatableRole[] = ["coordinator", "gaf_commander", "unit
 
 export const ROLE_NAME: Record<Role, string> = {
   coordinator: "אחראי שיבוצים",
-  deputy: "סגן",
+  deputy: "ממלא מקום",
   viewer: "צפייה משותפת",
   gaf_commander: "מנהל מסגרת – צפייה",
   gaf_rep: "נציג מסגרת",
@@ -76,7 +76,7 @@ export function usernameProblem(u: string, taken: string[]): string | null {
 /** Filtering the users list: by kind (a user with several roles is in each of his kinds) and by state. */
 export type UserKind = "staff" | "commander" | "unit" | "viewer" | "soldier";
 export const USER_KINDS: { kind: UserKind; label: string }[] = [
-  { kind: "staff", label: "אחראי שיבוצים / סגן" },
+  { kind: "staff", label: "אחראי שיבוצים / מ\"מ" },
   { kind: "commander", label: "מנהלי מסגרות" },
   { kind: "unit", label: "מנהל יחידה" },
   { kind: "viewer", label: "צפייה משותפת" },
@@ -119,7 +119,7 @@ export function filterUsers(users: AppUser[], f: { kind: UserKind | null; state:
 export type UserSortKey = "username" | "role" | "soldier" | "gaf" | "login" | "state";
 export type SortDir = "asc" | "desc";
 
-/** The higher the role, the earlier on "תפקיד" ascending: אחראי השיבוצים, סגן, מנהל מסגרת, …, עובד. */
+/** The higher the role, the earlier on "תפקיד" ascending: אחראי השיבוצים, מ"מ, מנהל מסגרת, …, עובד. */
 const ROLE_ORDER: Role[] = ["coordinator", "deputy", "unit_commander", "gaf_commander", "gaf_rep", "viewer", "soldier"];
 const roleRank = (u: AppUser) => Math.min(...u.roles.map((r) => (ROLE_ORDER.includes(r.role) ? ROLE_ORDER.indexOf(r.role) : ROLE_ORDER.length)), 99);
 const STATE_ORDER: UserState[] = ["pending", "locked", "active"];

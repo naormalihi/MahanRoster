@@ -279,7 +279,7 @@ export function UsersTab() {
       <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
         <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 260 }}>
           חשבונות אישיים. כל משתמש משויך לרשומת העובד שלו מכוח האדם (בלי מספר עובד). כאן נוצרים חשבונות של מנהלי מסגרות ומנהל היחידה (צפייה);
-          עובדים מצטרפים בקוד הצטרפות ממסך העובדים; אחראי השיבוצים והסגן מוגדרים בהקמה.
+          עובדים מצטרפים בקוד הצטרפות ממסך העובדים; אחראי השיבוצים וממלא מקום מוגדרים בהקמה.
         </Typography>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>
           משתמש חדש
@@ -437,7 +437,7 @@ export function UsersTab() {
                     </IconButton>
                   </Tooltip>
                 )}
-                {/* a new phone: another אחראי השיבוצים or סגן removes the two-step login; he sets it up again when he signs in */}
+                {/* a new phone: another אחראי השיבוצים or מ"מ removes the two-step login; he sets it up again when he signs in */}
                 {!self && u.has_mfa && (
                   <Tooltip title="איפוס אימות דו-שלבי (טלפון חדש)">
                     <IconButton size="small" aria-label="איפוס אימות דו-שלבי" onClick={() => setMfaReset(u)}>

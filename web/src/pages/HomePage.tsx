@@ -359,7 +359,7 @@ export function HomePage() {
             </Button>
           }
         >
-          כדאי למנות אחראי שיבוצים או סגן נוסף: אם תחליף טלפון, הוא יוכל לאפס לך את האימות הדו-שלבי.
+          כדאי למנות אחראי שיבוצים או מ״מ נוסף: אם תחליף טלפון, הוא יוכל לאפס לך את האימות הדו-שלבי.
         </Alert>
       )}
       {cycle && next && <NextStepBanner text={next.text} path={next.path} step={next.step} />}

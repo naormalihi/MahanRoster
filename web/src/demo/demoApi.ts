@@ -467,7 +467,7 @@ export class DemoApi implements Api {
     return this.contacts
       .filter((c) => c.role === "coordinator" || c.role === "deputy")
       .slice(0, 2)
-      .map((c) => ({ display_name: c.display_name, role_label: c.role === "coordinator" ? 'אחראי השיבוצים' : 'סגן אחראי השיבוצים', phone: c.phone ?? c.card_phone ?? null, kind: "staff" as const }));
+      .map((c) => ({ display_name: c.display_name, role_label: c.role === "coordinator" ? 'אחראי השיבוצים' : 'ממלא מקום אחראי השיבוצים', phone: c.phone ?? c.card_phone ?? null, kind: "staff" as const }));
   }
 
   async soldierContactsList(): Promise<ContactEntry[]> {

@@ -18,8 +18,8 @@
 
 | תפקיד | גישה |
 | --- | --- |
-| `coordinator` (אחראי השיבוצים) | הכול, כולל ניהול משתמשים ותפקידים |
-| `deputy` (סגן) | הכול, רק בתוך חלון ההאצלה, ובלי הרשאה לנהל תפקידים |
+| `coordinator` (נע"ת) | הכול, כולל ניהול משתמשים ותפקידים |
+| `deputy` (ממלא מקום) | הכול, רק בתוך חלון ההאצלה, ובלי הרשאה לנהל תפקידים |
 | `viewer` (חשבון הצפייה המשותף) | רק התצוגה `published_board`: משבצות שפורסמו, שמות ומסגרות. אין לו גישה לאף טבלה |
 | אנונימי | כלום |
 
@@ -27,10 +27,10 @@
 
 ## זרימת השיבוץ
 
-1. אחראי השיבוצים קורא ל-`request_schedule(cycle)`. אם אין למחזור צילום מצב, הפונקציה יוצרת אותו: דרגה במועד החישוב, אוכלוסיות, ניקוד בסיס בחלון של חצי שנה, סופ"שים ועתודות. אחר כך היא בונה את קלט המנוע ומוסיפה ריצה ל-`schedule_jobs` בסטטוס queued.
+1. נע"ת קורא ל-`request_schedule(cycle)`. אם אין למחזור צילום מצב, הפונקציה יוצרת אותו: דרגה במועד החישוב, אוכלוסיות, ניקוד בסיס בחלון של חצי שנה, סופ"שים ועתודות. אחר כך היא בונה את קלט המנוע ומוסיפה ריצה ל-`schedule_jobs` בסטטוס queued.
 2. ה-worker (`python -m mahanroster_solver.worker`, ב-Cloud Run Job) מושך ריצה, פותר חודש אחרי חודש, ומעביר את התוצאה לבודק הכללים העצמאי.
 3. אם הבודק מצא הפרה, התוצאה לא נשמרת בכלל. אחרת היא נשמרת כטיוטה דרך `apply_solver_result`, והעתודות מוצמדות למבצעים.
-4. אחראי השיבוצים עובר על הטיוטה ומפרסם עם `publish_cycle`, ומאותו רגע המחזור מופיע בלוח המפורסם.
+4. נע"ת עובר על הטיוטה ומפרסם עם `publish_cycle`, ומאותו רגע המחזור מופיע בלוח המפורסם.
 
 ריצה במצב `stability` שומרת את כל השיבוצים שכבר פורסמו, וממלאת רק את מה שחסר.
 
@@ -57,7 +57,7 @@ Irreversible. Run `reset_dynamic_data.sql` in Supabase › SQL Editor before a r
 It deletes cycles, soldiers, duty types and gafim with everything that hangs off them, after
 copying those tables to schema `reset_backup`. System settings stay: settings and multipliers,
 populations, day types, ranks, load roles, duty categories, exemption and absence types, holidays,
-the unit, the accounts of אחראי השיבוצים, commanders and viewers (their soldier/gaf link is cleared) and the
+the unit, the accounts of נע"ת, commanders and viewers (their soldier/gaf link is cleared) and the
 audit log. Soldiers' accounts are deleted (each soldier gets a new invite code), and so is the unit
 key check (the first roster load sets the key again). The reset leaves one record in the audit log
 with the rows removed per table. The header of the script lists every table. When sure:

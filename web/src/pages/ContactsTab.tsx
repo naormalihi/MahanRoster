@@ -32,7 +32,7 @@ const activeRole = (u: AppUser, now = Date.now()) =>
   )?.role ?? null;
 
 /**
- * "אנשי קשר לעובדים": whom soldiers see under "למי לפנות". Up to two of אחראי השיבוצים / סגן are shown,
+ * "אנשי קשר לעובדים": whom soldiers see under "למי לפנות". Up to two of אחראי השיבוצים / מ"מ are shown,
  * in this order, and each soldier sees his own gaf's commander if he is on the list.
  * The list reads as rows; adding or editing one opens a small window, and every change is saved.
  */

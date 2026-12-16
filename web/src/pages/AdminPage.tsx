@@ -460,14 +460,14 @@ export function TaskDialog(props: {
             </TextField>
             <TextField
               select
-              label='זכאות לינה'
+              label='ת"ש'
               value={t.tash_rule}
               onChange={(e) => set("tash_rule", e.target.value as TaskType["tash_rule"])}
               fullWidth
             >
               <MenuItem value="auto">לפי שעות לילה</MenuItem>
-              <MenuItem value="home">מתאימה ללינה בבית</MenuItem>
-              <MenuItem value="closed">לא מתאימה ללינה בבית</MenuItem>
+              <MenuItem value="home">מתאימה לת"ש</MenuItem>
+              <MenuItem value="closed">לא מתאימה לת"ש</MenuItem>
             </TextField>
           </Stack>
           {/* the task's yes/no settings (3.1.1): a short name each, the explanation behind ⓘ */}
@@ -601,8 +601,8 @@ function CatalogTab() {
       {t.requires_weapon && <Chip size="small" variant="outlined" label="נשק" />}
       {t.second_role_allowed && <Chip size="small" variant="outlined" label="גם תפקיד שני" />}
       {t.shachar_only ? <Chip size="small" color="primary" label='רק שח"ר' /> : t.shachar_compatible && <Chip size="small" variant="outlined" label='שח"ר' />}
-      {t.tash_rule === "home" && <Chip size="small" color="success" variant="outlined" label='מתאימה ללינה בבית' />}
-      {t.tash_rule === "closed" && <Chip size="small" variant="outlined" label='לא לבעלי זכאות לינה' />}
+      {t.tash_rule === "home" && <Chip size="small" color="success" variant="outlined" label='מתאימה לת"ש' />}
+      {t.tash_rule === "closed" && <Chip size="small" variant="outlined" label='לא לת"ש' />}
       {!t.is_active && <Chip size="small" label="לא פעילה" />}
     </>
   );
@@ -2007,7 +2007,7 @@ const TABS = [
   { key: "users", label: "משתמשים", about: "חשבונות והרשאות" },
   { key: "ranges", label: "מטווחים", about: "מטווחים מתוכננים, תוקף ותזכורות" },
   { key: "frame_rotas", label: "תורנויות מסגרת", about: "תורנות חודשית שעוברת בין המסגרות" },
-  { key: "naat", label: "אחראי התחומים", about: "בעלי התפקידים נוסף על התפקיד ביחידה" },
+  { key: "naat", label: "נעתים", about: "בעלי התפקידים נוסף על התפקיד ביחידה" },
   { key: "contacts", label: "אנשי קשר לעובדים", about: "למי עובדים פונים" },
   { key: "feedback", label: "הצעות ומשוב", about: "מה משתמשים הציעו" },
 ] as const;

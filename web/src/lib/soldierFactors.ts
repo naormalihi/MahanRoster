@@ -108,13 +108,13 @@ export function soldierFactors(x: FactorInput): Factor[] {
       icon: "night",
       title: `לינה בבית – ${src}`,
       tag: tash7Ex.length && !t7From ? { text: "חלק מהמחזור", tone: "warning" } : undefined,
-      effect: "בבית כל לילה – לא משובץ למשימות שכוללות שעות לילה, חוץ ממשימות שמסומנות \"מתאימה ללינה בבית\".",
+      effect: "בבית כל לילה – לא משובץ למשימות שכוללות שעות לילה, חוץ ממשימות שמסומנות \"מתאימה לת\"ש\".",
     });
   } else if (s.tash_level) {
     out.push({
       icon: "night",
       title: `מגבלת לינה ${s.tash_level}`,
-      effect: `${s.tash_level} לילות בבית בשבוע – עד ${7 - s.tash_level} לילות בארגון בשבוע (ראשון–שבת). משימות "מתאימה ללינה בבית" לא נספרות.`,
+      effect: `${s.tash_level} לילות בבית בשבוע – עד ${7 - s.tash_level} לילות בארגון בשבוע (ראשון–שבת). משימות "מתאימה לת\"ש" לא נספרות.`,
     });
   }
 
