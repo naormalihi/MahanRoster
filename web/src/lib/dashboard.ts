@@ -72,6 +72,8 @@ export interface UnitKpis {
   /** 3.5.3: swap requests of the cycle still waiting for the other employee, and turned down or cancelled */
   swaps_open?: number;
   swaps_closed?: number;
+  /** 3.9.0: duties employees tried to swap and did not manage */
+  swap_tries?: number;
   /** 3.5.3: duties added after the cycle was published – of them, surprise and special call-ups */
   added?: number;
   added_surprise?: number;

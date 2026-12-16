@@ -9,7 +9,7 @@ import SwapIcon from "@mui/icons-material/SwapHoriz";
 import AddedIcon from "@mui/icons-material/PlaylistAddOutlined";
 import UnackedIcon from "@mui/icons-material/VisibilityOffOutlined";
 import { UnackedByPerson } from "../components/UnackedByPerson";
-import { SwapLogCard } from "../components/SwapDialog";
+import { SwapAttemptsCard, SwapLogCard } from "../components/SwapDialog";
 import { alpha, useTheme } from "@mui/material/styles";
 import {
   Alert,
@@ -659,7 +659,13 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
             <Kpi
               title="החלפות במחזור"
               value={k.swaps ?? 0}
-              note={`${k.swaps_open ?? 0} פתוחות · ${k.swaps_closed ?? 0} נדחו או בוטלו`}
+              note={
+                // 3.9.0: tries that did not end in a request come first – the rest is in the window
+                k.swap_tries
+                  ? `${k.swap_tries} לא הצליחו · ${k.swaps_open ?? 0} פתוחות`
+                  : `${k.swaps_open ?? 0} פתוחות · ${k.swaps_closed ?? 0} נדחו או בוטלו`
+              }
+              noteTone={k.swap_tries ? "warning" : undefined}
               icon={<SwapIcon />}
               tone="info"
               open={() => setSwapsOpen(true)}
@@ -716,7 +722,10 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
       </Dialog>
       <Dialog open={swapsOpen} onClose={() => setSwapsOpen(false)} fullWidth maxWidth="md">
         <DialogTitle>החלפות ב-60 הימים האחרונים</DialogTitle>
-        <DialogContent sx={{ px: 1 }}>{swapsOpen && <SwapLogCard all />}</DialogContent>
+        <DialogContent sx={{ px: 1 }}>
+          {swapsOpen && k?.cycle && <SwapAttemptsCard cycleId={k.cycle.id} />}
+          {swapsOpen && <SwapLogCard all />}
+        </DialogContent>
       </Dialog>
 
       {/* two by two, each pair the same height */}

@@ -44,6 +44,29 @@ export interface SwapLogRow {
   decided_at: string | null;
 }
 
+/** A try to swap that did not end in a request (3.9.0) */
+export type SwapAttemptKind = "error" | "no_options" | "abandoned";
+export interface SwapAttemptRow {
+  at: string;
+  soldier_id: string;
+  name: string;
+  task: string | null;
+  starts_at: string | null;
+  kind: SwapAttemptKind;
+  tab: "handover" | "mutual" | null;
+  target: string | null;
+  reason: string | null;
+  /** he asked after all, later */
+  managed: boolean;
+}
+
+/** What happened, in a line: "לא נמצא מי שיכול לקחת", "נדחה: <reason>"… */
+export function swapAttemptText(r: Pick<SwapAttemptRow, "kind" | "tab" | "reason" | "target">): string {
+  if (r.kind === "no_options") return r.tab === "mutual" ? "לא נמצאה החלפה מתאימה" : "לא נמצא מי שיכול לקחת";
+  if (r.kind === "abandoned") return "פתח ולא שלח בקשה";
+  return `נחסם${r.target ? ` (מול ${r.target})` : ""}: ${r.reason ?? "שגיאה"}`;
+}
+
 /** Hours before a duty after which only אחראי השיבוצים changes it (the server's setting has the last word). */
 export const SWAP_CUTOFF_HOURS = 24;
 

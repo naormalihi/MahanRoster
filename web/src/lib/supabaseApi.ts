@@ -17,7 +17,7 @@ import type { AddSoldierResult, AddSoldierRow } from "./addSoldier";
 import type { DutyMessage } from "./dutyMessage";
 import type { ContactEntry, MyContact } from "./contacts";
 import { clearOffline, isOfflineError, OfflineError } from "./offline";
-import type { MySwap, SwapLogRow, SwapOptions } from "./swaps";
+import type { MySwap, SwapAttemptKind, SwapAttemptRow, SwapLogRow, SwapOptions } from "./swaps";
 import type { ScoringRules } from "./scoringRules";
 import type { AppNotification } from "./notifications";
 import type { UnitDashboard } from "./dashboard";
@@ -2130,6 +2130,30 @@ export class SupabaseApi implements Api {
 
   async mySwaps(): Promise<MySwap[]> {
     return check(await this.sb.rpc("my_swaps")) as MySwap[];
+  }
+
+  async logSwapAttempt(
+    assignmentId: string,
+    kind: SwapAttemptKind,
+    tab: "handover" | "mutual" | null = null,
+    targetSoldierId: string | null = null,
+    reason: string | null = null,
+  ): Promise<void> {
+    try {
+      await this.sb.rpc("log_swap_attempt", {
+        p_assignment: assignmentId,
+        p_kind: kind,
+        p_tab: tab,
+        p_target: targetSoldierId,
+        p_reason: reason,
+      });
+    } catch {
+      /* keeping a try is never in the employee's way */
+    }
+  }
+
+  async swapAttempts(cycleId: string): Promise<SwapAttemptRow[]> {
+    return check(await this.sb.rpc("swap_attempts_log", { p_cycle: cycleId })) as SwapAttemptRow[];
   }
 
   async swapLog(): Promise<SwapLogRow[]> {

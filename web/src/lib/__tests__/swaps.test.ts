@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAskSwap, swapStatusLabel } from "../swaps";
+import { canAskSwap, swapAttemptText, swapStatusLabel } from "../swaps";
 
 describe("swaps", () => {
   const now = Date.parse("2027-01-10T08:00:00Z");
@@ -14,5 +14,14 @@ describe("swaps", () => {
     expect(swapStatusLabel({ status: "pending_peer", expired: false, mine: false }).text).toBe("מחכה לך");
     expect(swapStatusLabel({ status: "pending_peer", expired: true, mine: false }).text).toBe("פג תוקף");
     expect(swapStatusLabel({ status: "approved", expired: false, mine: true }).tone).toBe("success");
+  });
+});
+
+describe("swapAttemptText", () => {
+  it("says what happened to a try", () => {
+    expect(swapAttemptText({ kind: "no_options", tab: "handover", reason: null, target: null })).toBe("לא נמצא מי שיכול לקחת");
+    expect(swapAttemptText({ kind: "no_options", tab: "mutual", reason: null, target: null })).toBe("לא נמצאה החלפה מתאימה");
+    expect(swapAttemptText({ kind: "abandoned", tab: "mutual", reason: null, target: null })).toBe("פתח ולא שלח בקשה");
+    expect(swapAttemptText({ kind: "error", tab: "handover", reason: "פחות מ-24 שעות", target: "דנה" })).toBe("נחסם (מול דנה): פחות מ-24 שעות");
   });
 });
