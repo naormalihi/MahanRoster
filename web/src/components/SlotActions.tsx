@@ -23,6 +23,7 @@ import { isStaff, type SlotPeople, type SlotPerson } from "../lib/api";
 import { DutyWhatsAppButton } from "./DutyWhatsApp";
 import EditNoteIcon from "@mui/icons-material/EditNoteOutlined";
 import { DutyNote } from "./DutyNote";
+import { SlotCandidatesDialog } from "./SlotCandidates";
 import { NOTE_MAX } from "../lib/baseSchedule";
 import { useAuth } from "../lib/auth";
 import { dayLabel, timeLabel } from "../lib/dates";
@@ -193,6 +194,8 @@ export function SlotActionsDialog({ slotId, onClose, onChanged }: { slotId: stri
   const [version, setVersion] = useState(0);
   const [editSpecial, setEditSpecial] = useState<{ name: string; points: string } | null>(null);
   const [deleting, setDeleting] = useState<{ reason: string } | null>(null);
+  // 3.10.1: who could take it and why not – read only, for a filled duty too
+  const [candidates, setCandidates] = useState(false);
   // taking one person off a published duty that has not started, to put someone else on it
   const [removing, setRemoving] = useState<{ p: SlotPerson; reason: string } | null>(null);
 
@@ -380,9 +383,21 @@ export function SlotActionsDialog({ slotId, onClose, onChanged }: { slotId: stri
           ) : (
             <span />
           )}
-          <Button onClick={onClose}>סגירה</Button>
+          <Stack direction="row" spacing={1}>
+            {staff && data && <Button onClick={() => setCandidates(true)}>מי יכול לקחת</Button>}
+            <Button onClick={onClose}>סגירה</Button>
+          </Stack>
         </DialogActions>
       </Dialog>
+      {candidates && data && (
+        <SlotCandidatesDialog
+          slotId={data.slot.id}
+          title={data.slot.special_name ?? data.slot.task_name}
+          starts_at={data.slot.starts_at}
+          ends_at={data.slot.ends_at}
+          onClose={() => setCandidates(false)}
+        />
+      )}
       {removing && data && (
         <Dialog open onClose={() => setRemoving(null)} maxWidth="xs" fullWidth>
           <DialogTitle>הסרה מהמשימה</DialogTitle>
