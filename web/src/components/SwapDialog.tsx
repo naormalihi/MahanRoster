@@ -24,6 +24,7 @@ import {
   useTheme,
 } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
+import { isStaff } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { dayLabel, spanLabel } from "../lib/dates";
 import type { MyDuty } from "../lib/me";
@@ -39,7 +40,7 @@ import {
 
 /**
  * Ask to swap one of my duties: give it to someone (handover) or trade it for one of his (mutual).
- * Only soldiers who can really take it are offered; once he accepts, the swap is done.
+ * Only soldiers who can really take it are offered; once he accepts – and אחראי השיבוצים approves (3.11.0) – it is done.
  */
 export function SwapDialog({ duty, onClose, onSent }: { duty: MyDuty; onClose: () => void; onSent: () => void }) {
   const { api } = useAuth();
@@ -161,7 +162,9 @@ export function SwapDialog({ duty, onClose, onSent }: { duty: MyDuty; onClose: (
           </Alert>
         )}
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 2 }}>
-          העובד השני יקבל התראה. ברגע שהוא מאשר – ההחלפה מתבצעת והנקודות עוברות למי שעושה את המשימה. אחראי השיבוצים מקבל עדכון.
+          {opts?.needs_approval === false
+            ? "העובד השני יקבל התראה. ברגע שהוא מאשר – ההחלפה מתבצעת והנקודות עוברות למי שעושה את המשימה. אחראי השיבוצים מקבל עדכון."
+            : "העובד השני יקבל התראה. אחרי שהוא מסכים – אחראי השיבוצים מאשר, ואז המשימות עוברות והנקודות הולכות למי שעושה. מה שלא אושר עד 24 שעות לפני – לא מתבצע."}
         </Typography>
       </DialogContent>
       <DialogActions>
@@ -203,6 +206,8 @@ function SwapRow({ w, onDone }: { w: MySwap; onDone: () => void }) {
     }
   };
   const open = w.status === "pending_peer" && !w.expired;
+  // 3.11.0: both agreed – waiting for אחראי השיבוצים; either of the two can still call it off
+  const waiting = w.status === "pending_approval";
   return (
     <Box sx={{ py: 1 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
@@ -216,6 +221,16 @@ function SwapRow({ w, onDone }: { w: MySwap; onDone: () => void }) {
         </Typography>
         <Chip size="small" color={label.tone} variant={label.tone === "default" ? "outlined" : "filled"} label={label.text} />
       </Stack>
+      {waiting && (
+        <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: "center" }}>
+          <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+            שניכם הסכמתם – המשימות יעברו כשאחראי השיבוצים יאשר
+          </Typography>
+          <Button size="small" color="inherit" disabled={busy} onClick={act(() => api!.cancelSwap(w.id))}>
+            ביטול ההחלפה
+          </Button>
+        </Stack>
+      )}
       {open && (
         <Stack direction="row" spacing={1} sx={{ mt: 1, justifyContent: "flex-end" }}>
           {w.mine ? (
@@ -246,7 +261,8 @@ function SwapRow({ w, onDone }: { w: MySwap; onDone: () => void }) {
 /** My swap requests: waiting for me first, then mine, then the last ones decided. */
 export function SwapsCard({ swaps, onChange }: { swaps: MySwap[]; onChange: () => void }) {
   if (!swaps.length) return null;
-  const order = (w: MySwap) => (w.status === "pending_peer" && !w.expired ? (w.mine ? 1 : 0) : 2);
+  const order = (w: MySwap) =>
+    w.status === "pending_peer" && !w.expired ? (w.mine ? 1 : 0) : w.status === "pending_approval" ? 1 : 2;
   const list = swaps.slice().sort((a, b) => order(a) - order(b) || b.created_at.localeCompare(a.created_at)).slice(0, 6);
   const waiting = swaps.filter((w) => !w.mine && w.status === "pending_peer" && !w.expired).length;
   return (
@@ -263,13 +279,82 @@ export function SwapsCard({ swaps, onChange }: { swaps: MySwap[]; onChange: () =
   );
 }
 
-/** For אחראי השיבוצים: the swaps soldiers made between themselves lately (no approval needed – this is the update). */
-export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
+/**
+ * 3.11.0: אחראי השיבוצים / מ"מ decides a swap both employees agreed on – "אישור", or "דחייה" with a reason
+ * (both employees see it). Approving checks the swap again; if it no longer fits, the answer says why.
+ */
+export function SwapDecision({ id, onDone }: { id: string; onDone: (status: string) => void }) {
   const { api } = useAuth();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const decide = async (approve: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api!.decideSwap(id, approve, approve ? null : reason.trim());
+      if (r.status === "cancelled" && r.reason) setError(`ההחלפה בוטלה: ${r.reason}`);
+      onDone(r.status);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 1 }}>
+      {rejecting ? (
+        <Stack spacing={1}>
+          <TextField
+            size="small"
+            autoFocus
+            fullWidth
+            label="סיבת הדחייה"
+            helperText="שני העובדים יראו אותה"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+            <Button size="small" color="inherit" disabled={busy} onClick={() => setRejecting(false)}>
+              חזרה
+            </Button>
+            <Button size="small" variant="contained" color="error" disabled={busy || !reason.trim()} onClick={() => decide(false)}>
+              דחיית ההחלפה
+            </Button>
+          </Stack>
+        </Stack>
+      ) : (
+        <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+          <Button size="small" color="inherit" disabled={busy} onClick={() => setRejecting(true)}>
+            דחייה
+          </Button>
+          <Button size="small" variant="contained" disabled={busy} onClick={() => decide(true)}>
+            אישור
+          </Button>
+        </Stack>
+      )}
+      {error && (
+        <Alert severity="warning" sx={{ mt: 1 }}>
+          {error}
+        </Alert>
+      )}
+    </Box>
+  );
+}
+
+/** For אחראי השיבוצים: the swaps between employees lately – the ones waiting for approval first (3.11.0). */
+export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
+  const { api, me } = useAuth();
   const [rows, setRows] = useState<SwapLogRow[] | null>(null);
-  useEffect(() => {
-    api!.swapLog().then(setRows, () => setRows([]));
-  }, [api]);
+  const load = () => {
+    api!.swapLog().then(
+      (r) => setRows(r.slice().sort((a, b) => Number(b.status === "pending_approval") - Number(a.status === "pending_approval"))),
+      () => setRows([]),
+    );
+  };
+  useEffect(load, [api]); // eslint-disable-line react-hooks/exhaustive-deps
+  const decides = !!me && isStaff(me);
   if (!rows) return null;
   if (!rows.length)
     return all ? (
@@ -285,7 +370,7 @@ export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
           החלפות בין עובדים
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          מתחלפים לבד עד 24 שעות לפני · אפשר לתקן בתפעול
+          עד 24 שעות לפני · שני העובדים מסכימים, ואחראי השיבוצים מאשר
         </Typography>
       </Stack>
       {/* two columns on a wide screen – a short line each (2.75) */}
@@ -293,7 +378,8 @@ export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
         {(all ? rows : rows.slice(0, 12)).map((r) => {
           const label = swapStatusLabel({ status: r.status, expired: false, mine: true });
           return (
-            <Stack key={r.id} direction="row" spacing={1} sx={{ py: 0.75, alignItems: "center", borderTop: 1, borderColor: "divider" }}>
+            <Box key={r.id} sx={{ py: 0.75, borderTop: 1, borderColor: "divider" }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {r.requester} {r.kind === "mutual" ? "⇄" : "←"} {r.target}
@@ -302,7 +388,7 @@ export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
                   {r.give_task} · {dayLabel(r.give_starts_at)}
                   {r.take_task && r.take_starts_at ? ` ⇄ ${r.take_task} · ${dayLabel(r.take_starts_at)}` : ""}
                 </Typography>
-                {r.status === "cancelled" && r.reason && (
+                {(r.status === "cancelled" || r.status === "rejected") && r.reason && (
                   <Typography variant="caption" color="warning.main" component="div">
                     {r.reason}
                   </Typography>
@@ -310,6 +396,8 @@ export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
               </Box>
               <Chip size="small" color={label.tone} variant={label.tone === "default" ? "outlined" : "filled"} label={r.status === "pending_peer" ? "ממתין" : label.text} />
             </Stack>
+            {r.status === "pending_approval" && decides && <SwapDecision id={r.id} onDone={load} />}
+            </Box>
           );
         })}
       </Box>

@@ -4,9 +4,12 @@ import type { MyDuty } from "./me";
 export interface SwapOptions {
   handover: { soldier_id: string; name: string }[];
   mutual: { soldier_id: string; name: string; assignment_id: string; task: string; starts_at: string; ends_at: string }[];
+  /** 3.11.0: after the other agrees, אחראי השיבוצים approves (the setting) */
+  needs_approval?: boolean;
 }
 
-export type SwapStatus = "pending_peer" | "approved" | "rejected" | "cancelled";
+/** pending_approval (3.11.0): both agreed, אחראי השיבוצים decides */
+export type SwapStatus = "pending_peer" | "pending_approval" | "approved" | "rejected" | "cancelled";
 
 export interface MySwap {
   id: string;
@@ -76,6 +79,7 @@ export function canAskSwap(d: Pick<MyDuty, "status" | "starts_at">, now: number)
 
 export function swapStatusLabel(s: Pick<MySwap, "status" | "expired" | "mine">): { text: string; tone: "warning" | "success" | "default" | "error" } {
   if (s.status === "pending_peer") return s.expired ? { text: "פג תוקף", tone: "default" } : { text: s.mine ? "ממתין לתשובה" : "מחכה לך", tone: "warning" };
+  if (s.status === "pending_approval") return { text: "ממתינה לאישור", tone: "warning" };
   if (s.status === "approved") return { text: "בוצעה", tone: "success" };
   if (s.status === "rejected") return { text: "נדחתה", tone: "error" };
   return { text: "בוטלה", tone: "default" };

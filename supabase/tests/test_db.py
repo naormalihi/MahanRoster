@@ -2503,6 +2503,8 @@ def test_soldier_phone_is_checked_scoped_and_masked_in_the_audit(conn):
 def test_swaps_handover_and_mutual_without_approval(conn):
     cycle = conn.cycle_id
     with conn.transaction():
+        # 3.11.0: approval by אחראי השיבוצים is a setting – off here, the swap goes through as before
+        conn.execute("update settings set value = 'false' where key = 'swap_requires_approval'")
         conn.execute("select public.snapshot_cycle(%s)", (cycle,))
         conn.execute("update cycles set status = 'published', published_at = now() - interval '2 days' where id = %s", (cycle,))
         conn.execute("delete from assignments where slot_id in (select id from slots where cycle_id = %s)", (cycle,))
@@ -2547,7 +2549,7 @@ def test_swaps_handover_and_mutual_without_approval(conn):
         with pytest.raises(psycopg.Error, match="לא נמצאה"):
             with conn.transaction():
                 conn.execute("select public.answer_swap(%s, true)", (req,))  # not his to answer
-        # the other soldier accepts: done at once
+        # the other soldier accepts: done at once (the setting is off)
         _claims(conn, users[b_sid], aal="aal1")
         (mine, other), = conn.execute("select mine, other_name from public.my_swaps() where id = %s", (req,)).fetchall()
         assert mine is False and other
@@ -2594,6 +2596,125 @@ def test_swaps_handover_and_mutual_without_approval(conn):
         _claims(conn, users[a_sid], aal="aal1")
         assert req in seen() and req3 not in seen()
         conn.execute("reset role")
+        raise psycopg.Rollback()
+
+
+def test_swaps_wait_for_staff_approval(conn):
+    """3.11.0: the two agree, then אחראי השיבוצים approves (checked again), turns down with a reason,
+    either of the two cancels, or it is closed when not decided 24 hours before the duty."""
+    cycle = conn.cycle_id
+    with conn.transaction():
+        conn.execute("select public.snapshot_cycle(%s)", (cycle,))
+        conn.execute("update cycles set status = 'published', published_at = now() - interval '2 days' where id = %s", (cycle,))
+        conn.execute("delete from assignments where slot_id in (select id from slots where cycle_id = %s)", (cycle,))
+        conn.execute("update settings set value = 'true' where key = 'swap_requires_approval'")
+        tid = conn.execute("select task_type_id from slots where cycle_id = %s group by 1 order by count(*) desc limit 1", (cycle,)).fetchone()[0]
+
+        def slot(hours):
+            return conn.execute("insert into slots (cycle_id, task_type_id, starts_at, ends_at) values "
+                                "(%s, %s, now() + make_interval(hours => %s), now() + make_interval(hours => %s + 4)) returning id",
+                                (cycle, tid, hours, hours)).fetchone()[0]
+        k1, k2, k3, k4 = slot(240), slot(480), slot(720), slot(960)
+        ok = lambda k: {r[0] for r in conn.execute(  # noqa: E731
+            "select soldier_id from app.slot_candidates_for(%s) where cardinality(reasons) = 0 and jsonb_array_length(conflicts) = 0", (k,)).fetchall()}
+        taken = {r[0] for r in conn.execute("select soldier_id from app_users where soldier_id is not null").fetchall()}
+        both = sorted((ok(k1) & ok(k2) & ok(k3) & ok(k4)) - taken)
+        a_sid, b_sid = both[:2]
+        users = {}
+        for name, sid in (("appr.a", a_sid), ("appr.b", b_sid)):
+            uid = conn.execute("select app.create_auth_user(%s, 'x-long-password')", (f"{name}@users.invalid",)).fetchone()[0]
+            conn.execute("insert into app_users (id, username, soldier_id) values (%s, %s, %s)", (uid, name, sid))
+            conn.execute("insert into user_roles (user_id, role) values (%s, 'soldier')", (uid,))
+            users[sid] = uid
+        put = lambda k: conn.execute(  # noqa: E731
+            "insert into assignments (slot_id, soldier_id, gaf_id, role, status, source, manual_reason, points, normalized_points) "
+            "select %s, id, gaf_id, 'performer', 'assigned', 'manual', 'בדיקה', 1, 1 from soldiers where id = %s returning id", (k, a_sid)).fetchone()[0]
+        a1, a2, a3, a4 = put(k1), put(k2), put(k3), put(k4)
+        holder = lambda a: conn.execute("select soldier_id from assignments where slot_id = (select slot_id from assignments where id = %s) "  # noqa: E731
+                                        "and status = 'assigned'", (a,)).fetchone()[0]
+
+        def agreed(a):
+            conn.execute("set local role authenticated")
+            _claims(conn, users[a_sid], aal="aal1")
+            req = conn.execute("select public.request_swap(%s, %s)", (a, b_sid)).fetchone()[0]
+            _claims(conn, users[b_sid], aal="aal1")
+            assert conn.execute("select public.answer_swap(%s, true)", (req,)).fetchone()[0]["status"] == "pending_approval"
+            conn.execute("reset role")
+            return req
+
+        def as_coord(sql, *args):
+            conn.execute("set local role authenticated")
+            _claims(conn, COORD)
+            try:
+                return conn.execute(sql, args).fetchone()[0]
+            finally:
+                conn.execute("reset role")
+
+        # agreed: nothing moves yet; the requester hears, staff gets a notice to decide (until decided)
+        r1 = agreed(a1)
+        assert holder(a1) == a_sid
+        assert conn.execute("select count(*) from notifications n join app_users u on u.id = n.recipient_user_id "
+                            "where u.soldier_id = %s and n.type = 'swap_agreed'", (a_sid,)).fetchone()[0] == 1
+        notice = conn.execute("select requires_ack, acked_at is null from notifications n join user_roles ur on ur.user_id = n.recipient_user_id "
+                              "where n.type = 'swap_approval' and ur.role = 'coordinator' and n.payload ->> 'swap_id' = %s", (str(r1),)).fetchone()
+        assert notice == (True, True)
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        assert str(r1) in {str(r[0]) for r in conn.execute("select swap_id from public.my_notifications() where type = 'swap_approval'").fetchall()}
+        conn.execute("reset role")
+        k = as_coord("select public.unit_kpis(false)")
+        assert k["swaps_waiting"] >= 1
+        # an employee cannot approve; a refusal needs a reason
+        conn.execute("set local role authenticated")
+        _claims(conn, users[b_sid], aal="aal1")
+        with pytest.raises(psycopg.Error):
+            with conn.transaction():
+                conn.execute("select public.decide_swap(%s, true)", (r1,))
+        conn.execute("reset role")
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        with pytest.raises(psycopg.Error, match="סיבה"):
+            with conn.transaction():
+                conn.execute("select public.decide_swap(%s, false, '  ')", (r1,))
+        conn.execute("reset role")
+        # approved: the duty moves, both hear, the staff notice is done with
+        assert as_coord("select public.decide_swap(%s, true)", r1)["status"] == "approved"
+        assert holder(a1) == b_sid
+        done = {r[0] for r in conn.execute("select u.soldier_id from notifications n join app_users u on u.id = n.recipient_user_id "
+                                           "where n.type = 'swap_done' and n.payload ->> 'swap_id' = %s", (str(r1),)).fetchall()}
+        assert done == {a_sid, b_sid}
+        assert conn.execute("select count(*) from notifications where type = 'swap_approval' and payload ->> 'swap_id' = %s "
+                            "and acked_at is null", (str(r1),)).fetchone()[0] == 0
+        conn.execute("set local role authenticated")
+        _claims(conn, COORD)
+        with pytest.raises(psycopg.Error, match="טופלה"):
+            with conn.transaction():
+                conn.execute("select public.decide_swap(%s, true)", (r1,))
+        conn.execute("reset role")
+
+        # turned down with a reason: nothing moves, both see the reason
+        r2 = agreed(a2)
+        assert as_coord("select public.decide_swap(%s, false, 'חסר בשמירה')", r2)["status"] == "rejected"
+        assert holder(a2) == a_sid
+        assert conn.execute("select status, decision_reason from swap_requests where id = %s", (r2,)).fetchone() == ("rejected", "חסר בשמירה")
+        assert conn.execute("select count(*) from notifications where type = 'swap_declined' and payload ->> 'swap_id' = %s "
+                            "and payload ->> 'body' = 'חסר בשמירה'", (str(r2),)).fetchone()[0] == 2
+
+        # the other employee cancels while it waits; the one who asked hears
+        r3 = agreed(a3)
+        conn.execute("set local role authenticated")
+        _claims(conn, users[b_sid], aal="aal1")
+        conn.execute("select public.cancel_swap(%s)", (r3,))
+        conn.execute("reset role")
+        assert conn.execute("select status from swap_requests where id = %s", (r3,)).fetchone()[0] == "cancelled"
+        assert holder(a3) == a_sid
+
+        # not decided in time: closed, the duties stay
+        r4 = agreed(a4)
+        conn.execute("update slots set starts_at = now() + interval '10 hours', ends_at = now() + interval '14 hours' where id = %s", (k4,))
+        assert conn.execute("select app.expire_swap_approvals()").fetchone()[0] >= 1
+        assert conn.execute("select status, decision_reason from swap_requests where id = %s", (r4,)).fetchone() == ("cancelled", "לא אושרה בזמן")
+        assert holder(a4) == a_sid
         raise psycopg.Rollback()
 
 

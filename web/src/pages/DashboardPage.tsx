@@ -419,7 +419,8 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
   const live = useLiveTick();
   const { api } = useAuth();
   const navigate = useNavigate();
-  const [swapsOpen, setSwapsOpen] = useState(false);
+  // "/dashboard?swaps=1" (the notice of a swap to approve) opens the swaps window
+  const [swapsOpen, setSwapsOpen] = useState(() => new URLSearchParams(window.location.search).has("swaps"));
   const [unackedOpen, setUnackedOpen] = useState(false);
   // a number opens exactly the people it counts (the server's list) in כוח אדם
   const show = (key: string, label: string) =>
@@ -660,12 +661,14 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
               title="החלפות במחזור"
               value={k.swaps ?? 0}
               note={
-                // 3.9.0: tries that did not end in a request come first – the rest is in the window
-                k.swap_tries
-                  ? `${k.swap_tries} לא הצליחו · ${k.swaps_open ?? 0} פתוחות`
-                  : `${k.swaps_open ?? 0} פתוחות · ${k.swaps_closed ?? 0} נדחו או בוטלו`
+                // 3.11.0: waiting for approval first; 3.9.0: then tries that did not end in a request
+                k.swaps_waiting
+                  ? `${k.swaps_waiting} ממתינות לאישור${k.swap_tries ? ` · ${k.swap_tries} לא הצליחו` : ""}`
+                  : k.swap_tries
+                    ? `${k.swap_tries} לא הצליחו · ${k.swaps_open ?? 0} פתוחות`
+                    : `${k.swaps_open ?? 0} פתוחות · ${k.swaps_closed ?? 0} נדחו או בוטלו`
               }
-              noteTone={k.swap_tries ? "warning" : undefined}
+              noteTone={k.swaps_waiting || k.swap_tries ? "warning" : undefined}
               icon={<SwapIcon />}
               tone="info"
               open={() => setSwapsOpen(true)}
@@ -720,7 +723,16 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
         </DialogTitle>
         <DialogContent sx={{ px: 2 }}>{unackedOpen && k?.cycle && <UnackedByPerson cycleId={k.cycle.id} />}</DialogContent>
       </Dialog>
-      <Dialog open={swapsOpen} onClose={() => setSwapsOpen(false)} fullWidth maxWidth="md">
+      <Dialog
+        open={swapsOpen}
+        onClose={() => {
+          setSwapsOpen(false);
+          if (window.location.search.includes("swaps")) navigate(window.location.pathname, { replace: true });
+          api!.unitKpis(mine).then(setK).catch(() => undefined); // a decision changes "ממתינות לאישור"
+        }}
+        fullWidth
+        maxWidth="md"
+      >
         <DialogTitle>החלפות ב-60 הימים האחרונים</DialogTitle>
         <DialogContent sx={{ px: 1 }}>
           {swapsOpen && k?.cycle && <SwapAttemptsCard cycleId={k.cycle.id} />}

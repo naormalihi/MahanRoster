@@ -190,9 +190,10 @@ export interface ScoringSettings {
   range_validity_months: number; // מטווח: valid this many months after the last range
   range_warning_days: number; // "עומד לפוג" this many days before the validity ends
   range_notice_days: number; // a planned range is for those whose validity ends before it + this many days
+  swap_requires_approval: boolean; // a swap both agreed on waits for אחראי השיבוצים (3.11.0)
 }
 
-export const SCORING_KEYS = ["night_window", "weekend_weekdays", "surprise_multiplier", "surprise_notice_hours", "exemption_deadline_days", "fairness_tolerance_pct", "grace_days", "min_gap_days", "solver_attempts", "solver_total_seconds", "load_cap_over", "load_cap_min", "briefing_reminder_hours", "ack_reminder_hours", "ack_escalation_hours", "range_validity_months", "range_warning_days", "range_notice_days"] as const;
+export const SCORING_KEYS = ["night_window", "weekend_weekdays", "surprise_multiplier", "surprise_notice_hours", "exemption_deadline_days", "fairness_tolerance_pct", "grace_days", "min_gap_days", "solver_attempts", "solver_total_seconds", "load_cap_over", "load_cap_min", "briefing_reminder_hours", "ack_reminder_hours", "ack_escalation_hours", "range_validity_months", "range_warning_days", "range_notice_days", "swap_requires_approval"] as const;
 
 export const ISO_DAY_LABEL: Record<number, string> = { 7: "ראשון", 1: "שני", 2: "שלישי", 3: "רביעי", 4: "חמישי", 5: "שישי", 6: "שבת" };
 export const ISO_WEEK = [7, 1, 2, 3, 4, 5, 6];

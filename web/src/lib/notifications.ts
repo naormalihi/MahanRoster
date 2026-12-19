@@ -10,6 +10,8 @@ export interface AppNotification {
   read_at: string | null;
   acked_at: string | null;
   created_at: string;
+  /** the swap a notice is about – "החלפה לאישור" is decided from the bell (3.11.0) */
+  swap_id?: string | null;
 }
 
 /** The VAPID public key (base64url) as the browser wants it. */

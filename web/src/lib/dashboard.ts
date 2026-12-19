@@ -71,6 +71,8 @@ export interface UnitKpis {
   swaps?: number;
   /** 3.5.3: swap requests of the cycle still waiting for the other employee, and turned down or cancelled */
   swaps_open?: number;
+  /** 3.11.0: agreed by both, waiting for אחראי השיבוצים */
+  swaps_waiting?: number;
   swaps_closed?: number;
   /** 3.9.0: duties employees tried to swap and did not manage */
   swap_tries?: number;

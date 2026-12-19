@@ -914,6 +914,7 @@ export class SupabaseApi implements Api {
         v.range_warning_days == null ? 14 : Number(v.range_warning_days),
       range_notice_days:
         v.range_notice_days == null ? 30 : Number(v.range_notice_days),
+      swap_requires_approval: v.swap_requires_approval !== false,
     };
   }
 
@@ -2119,6 +2120,12 @@ export class SupabaseApi implements Api {
 
   async cancelSwap(requestId: string) {
     maybe(await this.sb.rpc("cancel_swap", { p_request: requestId }));
+  }
+
+  async decideSwap(requestId: string, approve: boolean, reason: string | null = null) {
+    return check(
+      await this.sb.rpc("decide_swap", { p_request: requestId, p_approve: approve, p_reason: reason }),
+    ) as { status: string; reason?: string };
   }
 
   async mySwaps(): Promise<MySwap[]> {
