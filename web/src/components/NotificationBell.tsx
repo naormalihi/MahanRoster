@@ -18,6 +18,7 @@ import { isStaff } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, pushState, subscribePush, unsubscribePush, type AppNotification, type PushState } from "../lib/notifications";
 import { useLiveTick } from "../lib/live";
+import { SwapDecision } from "./SwapDialog";
 
 /** Turning push on for this device, or why it cannot be. */
 export function PushControl() {
@@ -147,7 +148,14 @@ export function NotificationBell() {
                 <Typography variant="body2" color="text.secondary">
                   {n.body}
                 </Typography>
-                {n.requires_ack && !n.acked_at && (
+                {/* 3.11.0: a swap both agreed on – decided here; done once anyone of the staff decided */}
+                {n.type === "swap_approval" && n.swap_id && !n.acked_at && <SwapDecision id={n.swap_id} onDone={load} />}
+                {n.type === "swap_approval" && n.acked_at && (
+                  <Typography variant="caption" color="text.secondary">
+                    טופלה
+                  </Typography>
+                )}
+                {n.requires_ack && !n.acked_at && n.type !== "swap_approval" && (
                   <Button
                     size="small"
                     variant="contained"
@@ -161,7 +169,7 @@ export function NotificationBell() {
                     קיבלתי
                   </Button>
                 )}
-                {n.requires_ack && n.acked_at && (
+                {n.requires_ack && n.acked_at && n.type !== "swap_approval" && (
                   <Typography variant="caption" color="success.main">
                     אישרת קבלה
                   </Typography>

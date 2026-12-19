@@ -655,6 +655,8 @@ export interface Api {
     accept: boolean,
   ): Promise<{ status: string; reason?: string }>;
   cancelSwap(requestId: string): Promise<void>;
+  /** 3.11.0: אחראי השיבוצים / מ"מ approves an agreed swap, or turns it down with a reason */
+  decideSwap(requestId: string, approve: boolean, reason?: string | null): Promise<{ status: string; reason?: string }>;
   /** 3.9.0: keep a try to swap that did not end in a request – never throws */
   logSwapAttempt(
     assignmentId: string,

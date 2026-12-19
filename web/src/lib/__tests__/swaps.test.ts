@@ -12,6 +12,9 @@ describe("swaps", () => {
   it("labels a request from each side", () => {
     expect(swapStatusLabel({ status: "pending_peer", expired: false, mine: true }).text).toBe("ממתין לתשובה");
     expect(swapStatusLabel({ status: "pending_peer", expired: false, mine: false }).text).toBe("מחכה לך");
+    // 3.11.0: both agreed – waiting for אחראי השיבוצים, for both of them
+    expect(swapStatusLabel({ status: "pending_approval", expired: false, mine: true })).toEqual({ text: "ממתינה לאישור", tone: "warning" });
+    expect(swapStatusLabel({ status: "pending_approval", expired: false, mine: false }).text).toBe("ממתינה לאישור");
     expect(swapStatusLabel({ status: "pending_peer", expired: true, mine: false }).text).toBe("פג תוקף");
     expect(swapStatusLabel({ status: "approved", expired: false, mine: true }).tone).toBe("success");
   });

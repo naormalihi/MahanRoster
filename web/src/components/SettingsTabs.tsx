@@ -5,7 +5,8 @@ import NewIcon from "@mui/icons-material/PersonAddAltOutlined";
 import EngineIcon from "@mui/icons-material/MemoryOutlined";
 import LockIcon from "@mui/icons-material/LockOutlined";
 import BellIcon from "@mui/icons-material/NotificationsNoneOutlined";
-import { Alert, Box, Button, Chip, Collapse, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
+import SwapIcon from "@mui/icons-material/SwapHoriz";
+import { Alert, Box, Button, Chip, Collapse, IconButton, Paper, Stack, Switch, TextField, Typography } from "@mui/material";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
 import { ISO_DAY_LABEL, ISO_WEEK, scoringProblems, type ScoringSettings } from "../lib/catalog";
@@ -237,6 +238,15 @@ export function RemindersTab() {
           last
         >
           <Num value={s.exemption_deadline_days} set={(v) => set("exemption_deadline_days")(Math.round(v))} min={1} max={180} />
+        </SettingRow>
+      </Card>
+      <Card title="החלפות בין עובדים" icon={<SwapIcon color="primary" fontSize="small" />}>
+        <SettingRow
+          label="החלפה דורשת אישור אחראי השיבוצים"
+          info="כששני העובדים הסכימו, ההחלפה מחכה לאישור של אחראי השיבוצים או מ״מ (בהתראה או בנתוני היחידה). מה שלא אושר עד 24 שעות לפני המשימה – לא מתבצע. כבוי – ההחלפה מתבצעת ברגע שהעובד השני מסכים."
+          last
+        >
+          <Switch checked={s.swap_requires_approval} onChange={(_, v) => set("swap_requires_approval")(v)} />
         </SettingRow>
       </Card>
       {footer}

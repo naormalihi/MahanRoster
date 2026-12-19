@@ -173,7 +173,7 @@ export class DemoApi implements Api {
   private boardPeople = new Map<string, SlotPerson[]>();
   private extra = new Map<string, Extra>();
   private tasks: TaskType[] = DEMO_TASKS.map((t) => ({ ...t }));
-  private scoring: ScoringSettings = { night_window: "22:00-06:00", weekend_weekdays: [5, 6], surprise_multiplier: 1.3, surprise_notice_hours: 72, exemption_deadline_days: 40, fairness_tolerance_pct: 20, grace_days: 90, min_gap_days: 7, solver_attempts: 3, solver_total_seconds: 600, load_cap_over: 3, load_cap_min: 2, briefing_reminder_hours: 24, ack_reminder_hours: 48, ack_escalation_hours: 24, range_validity_months: 6, range_warning_days: 14, range_notice_days: 30 };
+  private scoring: ScoringSettings = { night_window: "22:00-06:00", weekend_weekdays: [5, 6], surprise_multiplier: 1.3, surprise_notice_hours: 72, exemption_deadline_days: 40, fairness_tolerance_pct: 20, grace_days: 90, min_gap_days: 7, solver_attempts: 3, solver_total_seconds: 600, load_cap_over: 3, load_cap_min: 2, briefing_reminder_hours: 24, ack_reminder_hours: 48, ack_escalation_hours: 24, range_validity_months: 6, range_warning_days: 14, range_notice_days: 30, swap_requires_approval: true };
   // the unit's additions: weekend +3; eves of the big holidays +6, the other holiday days +3
   private multipliers: ScoreMultiplier[] = [
     { id: "m_we", name: "סוף שבוע", value: 3, day_types: [], holidays: [], holiday_kinds: [], weekdays: [5, 6], time_window: null, date_from: null, date_to: null, skip_shabbat_types: true, is_active: true },
@@ -1885,6 +1885,7 @@ export class DemoApi implements Api {
     if (!d) throw new Error("זו לא משימה שלך");
     const others = this.soldierList.filter((x) => x.id !== this.mySoldier()).slice(10, 22);
     return {
+      needs_approval: this.scoring.swap_requires_approval,
       handover: others.slice(0, 8).map((x) => ({ soldier_id: x.id, name: x.full_name })).sort((a, b) => a.name.localeCompare(b.name, "he")),
       mutual: others.slice(8).map((x, i) => {
         const t = new Date(Date.parse(d.starts_at) + (i + 1) * 2 * 86400_000);
@@ -1916,15 +1917,26 @@ export class DemoApi implements Api {
     await delay();
     const w = this.swaps.find((x) => x.id === requestId);
     if (!w || w.mine || w.status !== "pending_peer") throw new Error("הבקשה לא נמצאה");
-    w.status = accept ? "approved" : "rejected";
+    w.status = accept ? (this.scoring.swap_requires_approval ? "pending_approval" : "approved") : "rejected";
     return { status: w.status };
   }
 
   async cancelSwap(requestId: string) {
     await delay();
     const w = this.swaps.find((x) => x.id === requestId);
-    if (!w || !w.mine || w.status !== "pending_peer") throw new Error("הבקשה לא נמצאה");
+    if (!w || !(w.status === "pending_approval" || (w.mine && w.status === "pending_peer"))) throw new Error("הבקשה לא נמצאה");
     w.status = "cancelled";
+  }
+
+  /** the demo's swap waiting for approval, decided once */
+  private demoDecided: { status: "approved" | "rejected"; reason: string | null } | null = null;
+
+  async decideSwap(requestId: string, approve: boolean, reason: string | null = null) {
+    await delay();
+    if (requestId !== "demo-l4" || this.demoDecided) throw new Error("הבקשה כבר טופלה");
+    if (!approve && !reason?.trim()) throw new Error("כתוב סיבה לדחייה");
+    this.demoDecided = { status: approve ? "approved" : "rejected", reason: approve ? null : reason!.trim() };
+    return { status: this.demoDecided.status };
   }
 
   async mySwaps() {
@@ -1956,6 +1968,9 @@ export class DemoApi implements Api {
     const at = (days: number) => new Date(Date.now() + days * 86400_000).toISOString();
     const n = (i: number) => this.soldierList[i]?.full_name ?? "עובד";
     return [
+      { id: "demo-l4", kind: "mutual", status: this.demoDecided?.status ?? "pending_approval", requester: n(5), target: n(14),
+        give_task: "מטבח", give_starts_at: at(6), take_task: "שמירות חובה", take_starts_at: at(11),
+        reason: this.demoDecided?.reason ?? null, created_at: at(-0.2), decided_at: this.demoDecided ? at(0) : null },
       { id: "demo-l1", kind: "handover", status: "approved", requester: n(3), target: n(7), give_task: "מטבח", give_starts_at: at(5),
         take_task: null, take_starts_at: null, reason: null, created_at: at(-1), decided_at: at(-0.9) },
       { id: "demo-l2", kind: "mutual", status: "approved", requester: n(12), target: n(20), give_task: "שמירות חובה", give_starts_at: at(3),
@@ -2065,7 +2080,7 @@ export class DemoApi implements Api {
       absences_pending: this.absenceList.filter((a) => a.status === "pending").length,
       exemptions_urgent: inK.filter((e) => e.status === "pending" && e.is_urgent).length,
       exemptions_by_soldiers: inK.filter((e) => e.status === "pending" && e.source === "soldier").length,
-      callups_reserve: 0, callups_special: 0, manual_changes: 0, swaps: 0, swaps_open: 0, swaps_closed: 0, swap_tries: 3, added: 0, added_surprise: 0, added_special: 0, unacked: 0, unacked_soldiers: 0, unacked_72h: 0, unacked_reserves: 0,
+      callups_reserve: 0, callups_special: 0, manual_changes: 0, swaps: 0, swaps_open: 0, swaps_waiting: this.demoDecided ? 0 : 1, swaps_closed: 0, swap_tries: 3, added: 0, added_surprise: 0, added_special: 0, unacked: 0, unacked_soldiers: 0, unacked_72h: 0, unacked_reserves: 0,
     };
   }
 
@@ -2264,7 +2279,13 @@ export class DemoApi implements Api {
 
   async myNotifications() {
     await delay();
-    return this.user?.roles.includes("soldier") ? this.notes.map((n) => ({ ...n })) : [];
+    if (this.user?.roles.includes("soldier")) return this.notes.map((n) => ({ ...n }));
+    // 3.11.0: staff – a swap both agreed on, to approve from the bell
+    const n = (i: number) => this.soldierList[i]?.full_name ?? "עובד";
+    const done = this.demoDecided ? new Date().toISOString() : null;
+    return [{ id: "demo-n-swap", type: "swap_approval", title: `החלפה לאישור: ${n(5)} ⇄ ${n(14)}`,
+              body: "מטבח ⇄ שמירות חובה", url: "/dashboard?swaps=1", requires_ack: true, read_at: done, acked_at: done,
+              created_at: new Date(Date.now() - 5 * 3600_000).toISOString(), swap_id: "demo-l4" }];
   }
 
   async markNotificationsRead(ids: string[] | null) {
