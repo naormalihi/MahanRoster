@@ -5291,3 +5291,22 @@ def test_swap_attempts_kept_and_counted(conn):
             with pytest.raises(psycopg.Error):
                 c.execute("select * from public.swap_attempts_log(%s)", (cyc[0],))
         raise psycopg.Rollback()
+
+
+def test_clock_counts_the_tick_that_is_running_now(conn):
+    """3.11.2: the health check runs inside the tick – the run going on now (no end time yet) is not "never ran"."""
+    with conn.transaction():
+        conn.execute("create schema if not exists cron")
+        conn.execute("create table if not exists cron.job (jobid bigint primary key, jobname text)")
+        conn.execute("create table if not exists cron.job_run_details (jobid bigint, start_time timestamptz, end_time timestamptz, status text)")
+        conn.execute("insert into cron.job values (1, 'mahan-notify-tick')")
+        clock = lambda: conn.execute("select state, value from app.health_rows(null) where key = 'clock'").fetchone()  # noqa: E731
+        conn.execute("insert into cron.job_run_details values (1, now(), null, 'running')")  # this very run
+        assert clock()[0] == "ok"
+        conn.execute("insert into cron.job_run_details values (1, now() - interval '15 minutes', now() - interval '14 minutes', 'succeeded')")
+        assert clock()[0] == "ok"
+        conn.execute("delete from cron.job_run_details")
+        assert clock() == ("bad", "לא רץ")  # really never ran
+        conn.execute("insert into cron.job_run_details values (1, now() - interval '3 hours', now() - interval '3 hours', 'succeeded')")
+        assert clock()[0] == "bad"  # stopped
+        raise psycopg.Rollback()
