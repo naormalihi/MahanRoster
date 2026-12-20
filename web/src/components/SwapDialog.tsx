@@ -1,7 +1,13 @@
 import ArrowLeftIcon from "@mui/icons-material/ArrowBack";
 import CheckIcon from "@mui/icons-material/CheckCircleOutlined";
 import ExpandIcon from "@mui/icons-material/ExpandMore";
+import BlockIcon from "@mui/icons-material/Block";
+import DoneIcon from "@mui/icons-material/Done";
+import HourglassIcon from "@mui/icons-material/HourglassEmpty";
+import ScheduleIcon from "@mui/icons-material/Schedule";
 import SwapIcon from "@mui/icons-material/SwapHoriz";
+import type { ReactNode } from "react";
+import { IconBadge } from "./IconBadge";
 import { alpha } from "@mui/material/styles";
 import { Initials } from "./Initials";
 import {
@@ -356,11 +362,12 @@ const shortDay = (iso: string) => shortDayLabel(iso).replace(/^יום /, "");
 
 /** The four states of a swap in the window – color, title, and which statuses (3.11.6) */
 type SwapState = "approval" | "peer" | "done" | "closed";
-const STATES: { key: SwapState; label: string; color: "warning" | "info" | "success" | "error"; statuses: SwapLogRow["status"][] }[] = [
-  { key: "approval", label: "לאישור", color: "warning", statuses: ["pending_approval"] },
-  { key: "peer", label: "ממתינות לעובד", color: "info", statuses: ["pending_peer"] },
-  { key: "done", label: "בוצעו", color: "success", statuses: ["approved"] },
-  { key: "closed", label: "נדחו או בוטלו", color: "error", statuses: ["rejected", "cancelled"] },
+// the app's own tones (IconBadge): ממתין warning · info · success · error
+const STATES: { key: SwapState; label: string; color: "warning" | "info" | "success" | "error"; icon: ReactNode; statuses: SwapLogRow["status"][] }[] = [
+  { key: "approval", label: "לאישור", color: "warning", icon: <HourglassIcon />, statuses: ["pending_approval"] },
+  { key: "peer", label: "ממתינות לעובד", color: "info", icon: <ScheduleIcon />, statuses: ["pending_peer"] },
+  { key: "done", label: "בוצעו", color: "success", icon: <DoneIcon />, statuses: ["approved"] },
+  { key: "closed", label: "נדחו או בוטלו", color: "error", icon: <BlockIcon />, statuses: ["rejected", "cancelled"] },
 ];
 const stateOf = (st: SwapLogRow["status"]) => STATES.find((x) => x.statuses.includes(st))!;
 
@@ -394,31 +401,11 @@ function SwapPair({ r, decides, onDone }: { r: SwapLogRow; decides: boolean; onD
   const Icon = r.kind === "mutual" ? SwapIcon : ArrowLeftIcon;
   const when = r.decided_at ?? r.created_at;
   return (
-    <Paper
-      variant="outlined"
-      sx={(t) => ({
-        p: 1.5,
-        borderRadius: 3,
-        borderColor: alpha(t.palette[st.color].main, waiting ? 0.9 : 0.35),
-        bgcolor: alpha(t.palette[st.color].main, waiting ? 0.08 : 0.04),
-      })}
-    >
+    <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 3, ...(waiting ? { borderColor: "warning.main" } : {}) }}>
       <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 36px minmax(0, 1fr)", alignItems: "center", gap: 0.75 }}>
         <SwapSide name={r.requester} task={r.give_task} at={r.give_starts_at} size={waiting ? 40 : 32} />
-        <Box
-          sx={(t) => ({
-            width: 32,
-            height: 32,
-            borderRadius: "50%",
-            mx: "auto",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: t.palette[st.color].main,
-            bgcolor: alpha(t.palette[st.color].main, 0.16),
-          })}
-        >
-          <Icon fontSize="small" />
+        <Box sx={{ display: "flex", justifyContent: "center" }}>
+          <IconBadge icon={<Icon />} tone={st.color} size={30} />
         </Box>
         <SwapSide name={r.target} task={r.take_task} at={r.take_starts_at} size={waiting ? 40 : 32} />
       </Box>
@@ -479,20 +466,18 @@ export function SwapLogCard({ cycleId }: { cycleId?: string | null }) {
               aria-pressed={on}
               sx={(t) => ({
                 justifyContent: "flex-start",
-                textAlign: "start",
+                gap: 1.25,
                 p: 1.25,
-                borderRadius: 2.5,
-                border: 1.5,
-                borderColor: on ? t.palette[x.color].main : "transparent",
-                bgcolor: alpha(t.palette[x.color].main, n ? 0.16 : 0.06),
-                opacity: only && !on ? 0.55 : 1,
+                borderRadius: 3,
+                border: 1,
+                borderColor: on ? t.palette[x.color].main : t.palette.divider,
+                bgcolor: on ? alpha(t.palette[x.color].main, 0.08) : "transparent",
               })}
             >
-              <Box>
-                <Typography sx={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, color: n ? `${x.color}.main` : "text.secondary" }}>
-                  {n}
-                </Typography>
-                <Typography variant="caption" sx={{ color: n ? `${x.color}.main` : "text.secondary" }}>
+              <IconBadge icon={x.icon} tone={x.color} size={32} />
+              <Box sx={{ textAlign: "start" }}>
+                <Typography sx={{ fontSize: 20, fontWeight: 700, lineHeight: 1.2 }}>{n}</Typography>
+                <Typography variant="caption" color="text.secondary">
                   {x.label}
                 </Typography>
               </Box>
