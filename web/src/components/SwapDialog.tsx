@@ -1,5 +1,9 @@
+import ArrowLeftIcon from "@mui/icons-material/ArrowBack";
+import CheckIcon from "@mui/icons-material/CheckCircleOutlined";
+import ExpandIcon from "@mui/icons-material/ExpandMore";
 import SwapIcon from "@mui/icons-material/SwapHoriz";
-import { IconBadge } from "./IconBadge";
+import { alpha } from "@mui/material/styles";
+import { Initials } from "./Initials";
 import {
   Alert,
   Autocomplete,
@@ -7,6 +11,7 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
@@ -26,7 +31,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { isStaff } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { dayLabel, spanLabel } from "../lib/dates";
+import { dayLabel, shortDayLabel, spanLabel, timeLabel } from "../lib/dates";
 import type { MyDuty } from "../lib/me";
 import {
   swapAttemptText,
@@ -343,65 +348,171 @@ export function SwapDecision({ id, onDone }: { id: string; onDone: (status: stri
   );
 }
 
-/** For אחראי השיבוצים: the swaps between employees lately – the ones waiting for approval first (3.11.0). */
-export function SwapLogCard({ all = false }: { all?: boolean } = {}) {
+/** "שער קבע צפון | 7-10, 13-16" → "שער קבע צפון": the hours are in the day line (3.11.4) */
+const taskName = (t: string) => t.split("|")[0].trim();
+/** "ה׳, 20.5" */
+const shortDay = (iso: string) => shortDayLabel(iso).replace(/^יום /, "");
+
+/** One side of a swap: the employee, and the duty he gives (or "לוקח") */
+function SwapSide({ name, task, at, big }: { name: string; task: string | null; at: string | null; big: boolean }) {
+  return (
+    <Box sx={{ textAlign: "center", minWidth: 0 }}>
+      {big && (
+        <Box sx={{ display: "flex", justifyContent: "center", mb: 0.5 }}>
+          <Initials name={name} gafId={name} size={38} />
+        </Box>
+      )}
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        {name}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" component="div">
+        {task ? taskName(task) : "לוקח"}
+      </Typography>
+      {task && at && (
+        <Typography variant="caption" color="text.secondary" component="div">
+          {shortDay(at)} · {timeLabel(at)}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+/** A swap as a pair: the two employees face to face, the swap (⇄) or handover (←) between them (3.11.4) */
+function SwapPair({ r, decides, onDone }: { r: SwapLogRow; decides: boolean; onDone: () => void }) {
+  const waiting = r.status === "pending_approval";
+  const done = r.status === "approved";
+  const closed = r.status === "rejected" || r.status === "cancelled";
+  const Icon = r.kind === "mutual" ? SwapIcon : ArrowLeftIcon;
+  const when = r.decided_at ?? r.created_at;
+  return (
+    <Paper
+      variant="outlined"
+      sx={{ p: 1.5, borderRadius: 3, ...(waiting ? { borderColor: "warning.main" } : {}), ...(closed ? { opacity: 0.75 } : {}) }}
+    >
+      <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 32px minmax(0, 1fr)", alignItems: "center", gap: 0.75 }}>
+        <SwapSide name={r.requester} task={r.give_task} at={r.give_starts_at} big={waiting} />
+        <Box sx={{ textAlign: "center" }}>
+          <Icon fontSize="small" sx={{ color: done ? "success.main" : waiting ? "warning.main" : "text.secondary" }} />
+        </Box>
+        <SwapSide name={r.target} task={r.take_task} at={r.take_starts_at} big={waiting} />
+      </Box>
+      {closed && r.reason && (
+        <Typography variant="caption" color="warning.main" component="div" sx={{ textAlign: "center", mt: 0.75 }}>
+          {r.reason}
+        </Typography>
+      )}
+      {waiting ? (
+        <>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+            הוסכם {shortDay(when)}, {timeLabel(when)}
+          </Typography>
+          {decides && <SwapDecision id={r.id} onDone={onDone} />}
+        </>
+      ) : (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ textAlign: "center", mt: 0.75 }}>
+          {r.status === "pending_peer"
+            ? `ממתין לתשובת ${r.target} · נשלח ${shortDay(r.created_at)}`
+            : `${swapStatusLabel({ status: r.status, expired: false, mine: true }).text} ${shortDay(when)}`}
+        </Typography>
+      )}
+    </Paper>
+  );
+}
+
+function Count({ n, label, tone }: { n: number; label: string; tone: "warning.main" | "success.main" | "text.secondary" }) {
+  return (
+    <Box>
+      <Typography sx={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, color: n ? tone : "text.secondary" }}>{n}</Typography>
+      <Typography variant="caption" color="text.secondary">
+        {label}
+      </Typography>
+    </Box>
+  );
+}
+
+function Group({ title, tone, children }: { title: string; tone?: string; children: React.ReactNode }) {
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ mb: 0.75, color: tone ?? "text.secondary" }}>
+        {title}
+      </Typography>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1 }}>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
+/**
+ * "החלפות" in נתוני היחידה (3.11.4): counts on top; the swaps as pairs, grouped – waiting for approval
+ * (with אישור / דחייה), waiting for the other employee, done, and the turned down or cancelled ones
+ * folded. The cycle's tries that came to nothing are one line, or a fold.
+ */
+export function SwapLogCard({ cycleId }: { cycleId?: string | null }) {
   const { api, me } = useAuth();
   const [rows, setRows] = useState<SwapLogRow[] | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
   const load = () => {
-    api!.swapLog().then(
-      (r) => setRows(r.slice().sort((a, b) => Number(b.status === "pending_approval") - Number(a.status === "pending_approval"))),
-      () => setRows([]),
-    );
+    api!.swapLog().then(setRows, () => setRows([]));
   };
   useEffect(load, [api]); // eslint-disable-line react-hooks/exhaustive-deps
   const decides = !!me && isStaff(me);
   if (!rows) return null;
-  if (!rows.length)
-    return all ? (
-      <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
-        אין החלפות ב-60 הימים האחרונים.
-      </Typography>
-    ) : null;
+  const by = (...st: SwapLogRow["status"][]) => rows.filter((r) => st.includes(r.status));
+  const waiting = by("pending_approval");
+  const peer = by("pending_peer");
+  const done = by("approved");
+  const closed = by("rejected", "cancelled");
+  const pair = (r: SwapLogRow) => <SwapPair key={r.id} r={r} decides={decides} onDone={load} />;
   return (
-    <Paper variant="outlined" sx={{ p: 2, pb: 1, borderRadius: 3, ...(all ? { border: 0 } : {}) }}>
-      <Stack direction="row" sx={{ alignItems: "center", gap: 1.25, mb: 0.75, flexWrap: "wrap", rowGap: 0.5 }}>
-        <IconBadge icon={<SwapIcon />} tone="info" size={30} />
-        <Typography variant="h3" sx={{ flex: 1, whiteSpace: "nowrap" }}>
-          החלפות בין עובדים
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          עד 24 שעות לפני · שני העובדים מסכימים, ואחראי השיבוצים מאשר
-        </Typography>
-      </Stack>
-      {/* two columns on a wide screen – a short line each (2.75) */}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, columnGap: 3 }}>
-        {(all ? rows : rows.slice(0, 12)).map((r) => {
-          const label = swapStatusLabel({ status: r.status, expired: false, mine: true });
-          return (
-            <Box key={r.id} sx={{ py: 0.75, borderTop: 1, borderColor: "divider" }}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {r.requester} {r.kind === "mutual" ? "⇄" : "←"} {r.target}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap component="div">
-                  {r.give_task} · {dayLabel(r.give_starts_at)}
-                  {r.take_task && r.take_starts_at ? ` ⇄ ${r.take_task} · ${dayLabel(r.take_starts_at)}` : ""}
-                </Typography>
-                {(r.status === "cancelled" || r.status === "rejected") && r.reason && (
-                  <Typography variant="caption" color="warning.main" component="div">
-                    {r.reason}
-                  </Typography>
-                )}
-              </Box>
-              <Chip size="small" color={label.tone} variant={label.tone === "default" ? "outlined" : "filled"} label={r.status === "pending_peer" ? "ממתין" : label.text} />
-            </Stack>
-            {r.status === "pending_approval" && decides && <SwapDecision id={r.id} onDone={load} />}
-            </Box>
-          );
-        })}
+    <Stack spacing={2} sx={{ p: 1 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1 }}>
+        <Paper
+          variant="outlined"
+          sx={{ p: 1.25, borderRadius: 2, ...(waiting.length ? { bgcolor: (t) => alpha(t.palette.warning.main, 0.12), borderColor: "transparent" } : {}) }}
+        >
+          <Count n={waiting.length} label="לאישור" tone="warning.main" />
+        </Paper>
+        <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2, display: "flex", gap: 2.5 }}>
+          <Count n={done.length} label="בוצעו" tone="success.main" />
+          <Count n={closed.length} label="נדחו או בוטלו" tone="text.secondary" />
+        </Paper>
       </Box>
-    </Paper>
+      <Typography variant="caption" color="text.secondary">
+        עד 24 שעות לפני המשימה · שני העובדים מסכימים, ואחראי השיבוצים מאשר
+      </Typography>
+      {!rows.length && (
+        <Typography variant="body2" color="text.secondary">
+          אין החלפות ב-60 הימים האחרונים.
+        </Typography>
+      )}
+      {waiting.length > 0 && (
+        <Group title="לאישור" tone="warning.main">
+          {waiting.map(pair)}
+        </Group>
+      )}
+      {peer.length > 0 && <Group title="ממתינות לעובד השני">{peer.map(pair)}</Group>}
+      {done.length > 0 && <Group title="בוצעו">{done.map(pair)}</Group>}
+      {closed.length > 0 && (
+        <Box>
+          <Button
+            fullWidth
+            color="inherit"
+            onClick={() => setShowClosed((v) => !v)}
+            endIcon={<ExpandIcon sx={{ transform: showClosed ? "rotate(180deg)" : "none", transition: "transform .2s" }} />}
+            sx={{ justifyContent: "space-between", color: "text.secondary", borderTop: 1, borderColor: "divider", borderRadius: 0 }}
+          >
+            נדחו ובוטלו ({closed.length})
+          </Button>
+          <Collapse in={showClosed}>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1, pt: 1 }}>
+              {closed.map(pair)}
+            </Box>
+          </Collapse>
+        </Box>
+      )}
+      {cycleId && <SwapAttemptsCard cycleId={cycleId} />}
+    </Stack>
   );
 }
 
@@ -416,36 +527,42 @@ export function SwapAttemptsCard({ cycleId }: { cycleId: string }) {
   useEffect(() => {
     api!.swapAttempts(cycleId).then(setRows, () => setRows([]));
   }, [api, cycleId]);
+  const [open, setOpen] = useState<boolean | null>(null);
   if (!rows) return null;
   const list = [...rows.filter((r) => !r.managed), ...rows.filter((r) => r.managed)];
-  const open = rows.filter((r) => !r.managed).length;
-  return (
-    <Paper variant="outlined" sx={{ p: 2, pb: 1, borderRadius: 3, border: 0 }}>
-      <Stack direction="row" sx={{ alignItems: "center", gap: 1.25, mb: 0.75, flexWrap: "wrap", rowGap: 0.5 }}>
-        <IconBadge icon={<SwapIcon />} tone="warning" size={30} />
-        <Typography variant="h3" sx={{ flex: 1, whiteSpace: "nowrap" }}>
-          ניסיונות שלא הצליחו
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          במחזור · {open ? `${open} עדיין בלי בקשה` : "כולם ביקשו בסוף"}
-        </Typography>
+  const fresh = rows.filter((r) => !r.managed).length;
+  // 3.11.4: nothing – one quiet line; otherwise a fold, open while some never ended in a request
+  if (!list.length)
+    return (
+      <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", color: "text.secondary" }}>
+        <CheckIcon fontSize="small" color="success" />
+        <Typography variant="caption">אין ניסיונות החלפה שלא הצליחו במחזור</Typography>
       </Stack>
-      {!list.length ? (
-        <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
-          אין ניסיונות שלא הצליחו במחזור.
-        </Typography>
-      ) : (
+    );
+  const shown = open ?? fresh > 0;
+  return (
+    <Box>
+      <Button
+        fullWidth
+        color="inherit"
+        onClick={() => setOpen(!shown)}
+        endIcon={<ExpandIcon sx={{ transform: shown ? "rotate(180deg)" : "none", transition: "transform .2s" }} />}
+        sx={{ justifyContent: "space-between", color: fresh ? "warning.main" : "text.secondary", borderTop: 1, borderColor: "divider", borderRadius: 0 }}
+      >
+        ניסיונות שלא הצליחו ({list.length}{fresh ? ` · ${fresh} בלי בקשה` : ""})
+      </Button>
+      <Collapse in={shown}>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, columnGap: 3 }}>
           {list.map((r, i) => (
-            <Stack key={i} direction="row" spacing={1} sx={{ py: 0.75, alignItems: "center", borderTop: 1, borderColor: "divider", opacity: r.managed ? 0.55 : 1 }}>
+            <Stack key={i} direction="row" spacing={1} sx={{ py: 0.75, alignItems: "center", borderTop: i ? 1 : 0, borderColor: "divider", opacity: r.managed ? 0.55 : 1 }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {r.name}
                   {r.task && (
                     <Typography component="span" variant="caption" color="text.secondary">
                       {" "}
-                      · {r.task}
-                      {r.starts_at ? ` · ${dayLabel(r.starts_at)}` : ""}
+                      · {taskName(r.task)}
+                      {r.starts_at ? ` · ${shortDay(r.starts_at)}` : ""}
                     </Typography>
                   )}
                 </Typography>
@@ -453,11 +570,13 @@ export function SwapAttemptsCard({ cycleId }: { cycleId: string }) {
                   {swapAttemptText(r)}
                 </Typography>
               </Box>
-              <Chip size="small" variant="outlined" label={r.managed ? "ביקש אחר כך" : dayLabel(r.at)} />
+              <Typography variant="caption" color="text.secondary">
+                {r.managed ? "ביקש אחר כך" : shortDay(r.at)}
+              </Typography>
             </Stack>
           ))}
         </Box>
-      )}
-    </Paper>
+      </Collapse>
+    </Box>
   );
 }

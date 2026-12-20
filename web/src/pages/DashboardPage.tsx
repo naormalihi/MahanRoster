@@ -9,7 +9,7 @@ import SwapIcon from "@mui/icons-material/SwapHoriz";
 import AddedIcon from "@mui/icons-material/PlaylistAddOutlined";
 import UnackedIcon from "@mui/icons-material/VisibilityOffOutlined";
 import { UnackedByPerson } from "../components/UnackedByPerson";
-import { SwapAttemptsCard, SwapLogCard } from "../components/SwapDialog";
+import { SwapLogCard } from "../components/SwapDialog";
 import { alpha, useTheme } from "@mui/material/styles";
 import {
   Alert,
@@ -733,10 +733,14 @@ export function DashboardPage({ mine = false }: { mine?: boolean } = {}) {
         fullWidth
         maxWidth="md"
       >
-        <DialogTitle>החלפות ב-60 הימים האחרונים</DialogTitle>
+        <DialogTitle>
+          החלפות{" "}
+          <Typography component="span" variant="caption" color="text.secondary">
+            60 הימים האחרונים
+          </Typography>
+        </DialogTitle>
         <DialogContent sx={{ px: 1 }}>
-          {swapsOpen && k?.cycle && <SwapAttemptsCard cycleId={k.cycle.id} />}
-          {swapsOpen && <SwapLogCard all />}
+          {swapsOpen && <SwapLogCard cycleId={k?.cycle?.id} />}
         </DialogContent>
       </Dialog>
 
