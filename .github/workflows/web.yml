@@ -5,7 +5,7 @@ name: web
 # 2,000 Actions minutes a month. A newer push to the same pull request cancels the older run.
 on:
   pull_request:
-    paths: ["web/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "supabase/migrations/**", "docs/spec.md", ".github/workflows/web.yml"]
   workflow_dispatch:
 
 concurrency:
