@@ -9,6 +9,7 @@ import {
   Autocomplete,
   Box,
   Button,
+  ButtonBase,
   Chip,
   CircularProgress,
   Collapse,
@@ -353,15 +354,23 @@ const taskName = (t: string) => t.split("|")[0].trim();
 /** "ה׳, 20.5" */
 const shortDay = (iso: string) => shortDayLabel(iso).replace(/^יום /, "");
 
-/** One side of a swap: the employee, and the duty he gives (or "לוקח") */
-function SwapSide({ name, task, at, big }: { name: string; task: string | null; at: string | null; big: boolean }) {
+/** The four states of a swap in the window – color, title, and which statuses (3.11.6) */
+type SwapState = "approval" | "peer" | "done" | "closed";
+const STATES: { key: SwapState; label: string; color: "warning" | "info" | "success" | "error"; statuses: SwapLogRow["status"][] }[] = [
+  { key: "approval", label: "לאישור", color: "warning", statuses: ["pending_approval"] },
+  { key: "peer", label: "ממתינות לעובד", color: "info", statuses: ["pending_peer"] },
+  { key: "done", label: "בוצעו", color: "success", statuses: ["approved"] },
+  { key: "closed", label: "נדחו או בוטלו", color: "error", statuses: ["rejected", "cancelled"] },
+];
+const stateOf = (st: SwapLogRow["status"]) => STATES.find((x) => x.statuses.includes(st))!;
+
+/** One side of a swap: the employee (initials in his own color), and the duty he gives (or "לוקח") */
+function SwapSide({ name, task, at, size }: { name: string; task: string | null; at: string | null; size: number }) {
   return (
     <Box sx={{ textAlign: "center", minWidth: 0 }}>
-      {big && (
-        <Box sx={{ display: "flex", justifyContent: "center", mb: 0.5 }}>
-          <Initials name={name} gafId={name} size={38} />
-        </Box>
-      )}
+      <Box sx={{ display: "flex", justifyContent: "center", mb: 0.5 }}>
+        <Initials name={name} gafId={name} size={size} />
+      </Box>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         {name}
       </Typography>
@@ -377,27 +386,44 @@ function SwapSide({ name, task, at, big }: { name: string; task: string | null; 
   );
 }
 
-/** A swap as a pair: the two employees face to face, the swap (⇄) or handover (←) between them (3.11.5) */
+/** A swap as a pair: the two employees face to face, the swap (⇄) or handover (←) between them,
+ *  tinted by its state (3.11.6) */
 function SwapPair({ r, decides, onDone }: { r: SwapLogRow; decides: boolean; onDone: () => void }) {
-  const waiting = r.status === "pending_approval";
-  const done = r.status === "approved";
-  const closed = r.status === "rejected" || r.status === "cancelled";
+  const st = stateOf(r.status);
+  const waiting = st.key === "approval";
   const Icon = r.kind === "mutual" ? SwapIcon : ArrowLeftIcon;
   const when = r.decided_at ?? r.created_at;
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 1.5, borderRadius: 3, ...(waiting ? { borderColor: "warning.main" } : {}), ...(closed ? { opacity: 0.75 } : {}) }}
+      sx={(t) => ({
+        p: 1.5,
+        borderRadius: 3,
+        borderColor: alpha(t.palette[st.color].main, waiting ? 0.9 : 0.35),
+        bgcolor: alpha(t.palette[st.color].main, waiting ? 0.08 : 0.04),
+      })}
     >
-      <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 32px minmax(0, 1fr)", alignItems: "center", gap: 0.75 }}>
-        <SwapSide name={r.requester} task={r.give_task} at={r.give_starts_at} big={waiting} />
-        <Box sx={{ textAlign: "center" }}>
-          <Icon fontSize="small" sx={{ color: done ? "success.main" : waiting ? "warning.main" : "text.secondary" }} />
+      <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 36px minmax(0, 1fr)", alignItems: "center", gap: 0.75 }}>
+        <SwapSide name={r.requester} task={r.give_task} at={r.give_starts_at} size={waiting ? 40 : 32} />
+        <Box
+          sx={(t) => ({
+            width: 32,
+            height: 32,
+            borderRadius: "50%",
+            mx: "auto",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: t.palette[st.color].main,
+            bgcolor: alpha(t.palette[st.color].main, 0.16),
+          })}
+        >
+          <Icon fontSize="small" />
         </Box>
-        <SwapSide name={r.target} task={r.take_task} at={r.take_starts_at} big={waiting} />
+        <SwapSide name={r.target} task={r.take_task} at={r.take_starts_at} size={waiting ? 40 : 32} />
       </Box>
-      {closed && r.reason && (
-        <Typography variant="caption" color="warning.main" component="div" sx={{ textAlign: "center", mt: 0.75 }}>
+      {st.key === "closed" && r.reason && (
+        <Typography variant="caption" color="error.main" component="div" sx={{ textAlign: "center", mt: 0.75 }}>
           {r.reason}
         </Typography>
       )}
@@ -409,8 +435,8 @@ function SwapPair({ r, decides, onDone }: { r: SwapLogRow; decides: boolean; onD
           {decides && <SwapDecision id={r.id} onDone={onDone} />}
         </>
       ) : (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ textAlign: "center", mt: 0.75 }}>
-          {r.status === "pending_peer"
+        <Typography variant="caption" component="div" sx={{ textAlign: "center", mt: 0.75, color: `${st.color}.main` }}>
+          {st.key === "peer"
             ? `ממתין לתשובת ${r.target} · נשלח ${shortDay(r.created_at)}`
             : `${swapStatusLabel({ status: r.status, expired: false, mine: true }).text} ${shortDay(when)}`}
         </Typography>
@@ -419,99 +445,76 @@ function SwapPair({ r, decides, onDone }: { r: SwapLogRow; decides: boolean; onD
   );
 }
 
-function Count({ n, label, tone }: { n: number; label: string; tone: "warning.main" | "success.main" | "text.secondary" }) {
-  return (
-    <Box>
-      <Typography sx={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, color: n ? tone : "text.secondary" }}>{n}</Typography>
-      <Typography variant="caption" color="text.secondary">
-        {label}
-      </Typography>
-    </Box>
-  );
-}
-
-function Group({ title, tone, children }: { title: string; tone?: string; children: React.ReactNode }) {
-  return (
-    <Box>
-      <Typography variant="subtitle2" sx={{ mb: 0.75, color: tone ?? "text.secondary" }}>
-        {title}
-      </Typography>
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1 }}>
-        {children}
-      </Box>
-    </Box>
-  );
-}
-
 /**
- * "החלפות" in נתוני היחידה (3.11.5): counts on top; the swaps as pairs, grouped – waiting for approval
- * (with אישור / דחייה), waiting for the other employee, done, and the turned down or cancelled ones
- * folded. The cycle's tries that came to nothing are one line, or a fold.
+ * "החלפות" in נתוני היחידה (3.11.5, 3.11.6): four colored tiles – לאישור, ממתינות לעובד, בוצעו, נדחו או בוטלו –
+ * that are also the filter (a tap shows that state only; again – all). The swaps as pair cards, tinted by state;
+ * the cycle's tries that came to nothing at the end.
  */
 export function SwapLogCard({ cycleId }: { cycleId?: string | null }) {
   const { api, me } = useAuth();
   const [rows, setRows] = useState<SwapLogRow[] | null>(null);
-  const [showClosed, setShowClosed] = useState(false);
+  const [only, setOnly] = useState<SwapState | null>(null);
   const load = () => {
     api!.swapLog().then(setRows, () => setRows([]));
   };
   useEffect(load, [api]); // eslint-disable-line react-hooks/exhaustive-deps
   const decides = !!me && isStaff(me);
   if (!rows) return null;
-  const by = (...st: SwapLogRow["status"][]) => rows.filter((r) => st.includes(r.status));
-  const waiting = by("pending_approval");
-  const peer = by("pending_peer");
-  const done = by("approved");
-  const closed = by("rejected", "cancelled");
-  const pair = (r: SwapLogRow) => <SwapPair key={r.id} r={r} decides={decides} onDone={load} />;
+  const count = (k: SwapState) => rows.filter((r) => stateOf(r.status).key === k).length;
+  // waiting for approval first, then the other employee, then done, then closed
+  const order = (r: SwapLogRow) => STATES.findIndex((x) => x.statuses.includes(r.status));
+  const shown = rows
+    .filter((r) => !only || stateOf(r.status).key === only)
+    .sort((a, b) => order(a) - order(b) || b.created_at.localeCompare(a.created_at));
   return (
     <Stack spacing={2} sx={{ p: 1 }}>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1 }}>
-        <Paper
-          variant="outlined"
-          sx={{ p: 1.25, borderRadius: 2, ...(waiting.length ? { bgcolor: (t) => alpha(t.palette.warning.main, 0.12), borderColor: "transparent" } : {}) }}
-        >
-          <Count n={waiting.length} label="לאישור" tone="warning.main" />
-        </Paper>
-        <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 2, display: "flex", gap: 2.5 }}>
-          <Count n={done.length} label="בוצעו" tone="success.main" />
-          <Count n={closed.length} label="נדחו או בוטלו" tone="text.secondary" />
-        </Paper>
+        {STATES.map((x) => {
+          const n = count(x.key);
+          const on = only === x.key;
+          return (
+            <ButtonBase
+              key={x.key}
+              onClick={() => setOnly(on ? null : x.key)}
+              aria-pressed={on}
+              sx={(t) => ({
+                justifyContent: "flex-start",
+                textAlign: "start",
+                p: 1.25,
+                borderRadius: 2.5,
+                border: 1.5,
+                borderColor: on ? t.palette[x.color].main : "transparent",
+                bgcolor: alpha(t.palette[x.color].main, n ? 0.16 : 0.06),
+                opacity: only && !on ? 0.55 : 1,
+              })}
+            >
+              <Box>
+                <Typography sx={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, color: n ? `${x.color}.main` : "text.secondary" }}>
+                  {n}
+                </Typography>
+                <Typography variant="caption" sx={{ color: n ? `${x.color}.main` : "text.secondary" }}>
+                  {x.label}
+                </Typography>
+              </Box>
+            </ButtonBase>
+          );
+        })}
       </Box>
       <Typography variant="caption" color="text.secondary">
-        עד 24 שעות לפני המשימה · שני העובדים מסכימים, ואחראי השיבוצים מאשר
+        {only ? "מסונן – לחיצה נוספת מציגה הכל · " : ""}עד 24 שעות לפני המשימה · שני העובדים מסכימים, ואחראי השיבוצים מאשר
       </Typography>
-      {!rows.length && (
+      {!shown.length ? (
         <Typography variant="body2" color="text.secondary">
-          אין החלפות ב-60 הימים האחרונים.
+          {only ? "אין החלפות במצב הזה." : "אין החלפות ב-60 הימים האחרונים."}
         </Typography>
-      )}
-      {waiting.length > 0 && (
-        <Group title="לאישור" tone="warning.main">
-          {waiting.map(pair)}
-        </Group>
-      )}
-      {peer.length > 0 && <Group title="ממתינות לעובד השני">{peer.map(pair)}</Group>}
-      {done.length > 0 && <Group title="בוצעו">{done.map(pair)}</Group>}
-      {closed.length > 0 && (
-        <Box>
-          <Button
-            fullWidth
-            color="inherit"
-            onClick={() => setShowClosed((v) => !v)}
-            endIcon={<ExpandIcon sx={{ transform: showClosed ? "rotate(180deg)" : "none", transition: "transform .2s" }} />}
-            sx={{ justifyContent: "space-between", color: "text.secondary", borderTop: 1, borderColor: "divider", borderRadius: 0 }}
-          >
-            נדחו ובוטלו ({closed.length})
-          </Button>
-          <Collapse in={showClosed}>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1, pt: 1 }}>
-              {closed.map(pair)}
-            </Box>
-          </Collapse>
+      ) : (
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1 }}>
+          {shown.map((r) => (
+            <SwapPair key={r.id} r={r} decides={decides} onDone={load} />
+          ))}
         </Box>
       )}
-      {cycleId && <SwapAttemptsCard cycleId={cycleId} />}
+      {cycleId && !only && <SwapAttemptsCard cycleId={cycleId} />}
     </Stack>
   );
 }
