@@ -119,7 +119,7 @@ export function RangeCard() {
 
 /**
  * "משימות": an expired range doesn't keep him off armed duties (2.88) – so he is told to complete one
- * soon, with the next range on the board.
+ * soon, with the next range on the board. Otherwise every employee sees the next planned range in one line (3.11.3).
  */
 export function RangeDueAlert() {
   const live = useLiveTick();
@@ -131,7 +131,29 @@ export function RangeDueAlert() {
       .then(setR)
       .catch(() => setR(null));
   }, [api, live]);
-  if (!r?.valid_until || daysTo(r.valid_until) >= 0) return null;
+  if (!r) return null;
+  if (!r.valid_until || daysTo(r.valid_until) >= 0) {
+    // 3.11.3: the next planned range, for every employee – one line above the duties, with his own validity
+    if (!r.next) return null;
+    const left = r.valid_until ? daysTo(r.valid_until) : null;
+    const mine =
+      left === null ? null : left <= r.warning_days ? `התוקף שלך פג בעוד ${left} ימים` : `התוקף שלך עד ${isoToDmy(r.valid_until)}`;
+    return (
+      <Paper variant="outlined" sx={{ px: 1.5, py: 1, borderRadius: 3, display: "flex", alignItems: "center", gap: 1 }}>
+        <RangeIcon fontSize="small" sx={{ color: left !== null && left <= r.warning_days ? "warning.main" : "text.secondary" }} />
+        <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
+          <b>מטווח קרוב:</b> {rangeWhen(r.next)}
+          {r.next.note ? ` · ${r.next.note}` : ""}
+          {mine && (
+            <Typography component="span" variant="body2" color={left! <= r.warning_days ? "warning.main" : "text.secondary"}>
+              {" · "}
+              {mine}
+            </Typography>
+          )}
+        </Typography>
+      </Paper>
+    );
+  }
   return (
     <Alert severity="warning" icon={<RangeIcon />} sx={{ borderRadius: 3 }}>
       <b>המטווח שלך לא בתוקף מ-{isoToDmy(r.valid_until)}</b> – נדרש להשלים מטווח בהקדם.

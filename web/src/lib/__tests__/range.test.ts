@@ -12,5 +12,5 @@ test("planned range", () => {
     "שעת הסיום לפני ההתחלה",
   ]);
   expect(plannedRangeProblems({ day: "2026-11-01", starts: null, ends: null, place: null, note: null }, "2026-11-26")).toEqual(["התאריך כבר עבר"]);
-  expect(rangeWhen({ day: "2026-12-01", starts: "08:00", ends: "12:00", place: "צפון" })).toBe("01/12/2026 08:00–12:00, צפון");
+  expect(rangeWhen({ day: "2026-12-01", starts: "08:00", ends: "12:00", place: "צפון" })).toBe("01/12/2026 \u206608:00–12:00\u2069, צפון");
 });
