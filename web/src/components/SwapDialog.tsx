@@ -348,7 +348,7 @@ export function SwapDecision({ id, onDone }: { id: string; onDone: (status: stri
   );
 }
 
-/** "שער קבע צפון | 7-10, 13-16" → "שער קבע צפון": the hours are in the day line (3.11.4) */
+/** "שער קבע צפון | 7-10, 13-16" → "שער קבע צפון": the hours are in the day line (3.11.5) */
 const taskName = (t: string) => t.split("|")[0].trim();
 /** "ה׳, 20.5" */
 const shortDay = (iso: string) => shortDayLabel(iso).replace(/^יום /, "");
@@ -377,7 +377,7 @@ function SwapSide({ name, task, at, big }: { name: string; task: string | null; 
   );
 }
 
-/** A swap as a pair: the two employees face to face, the swap (⇄) or handover (←) between them (3.11.4) */
+/** A swap as a pair: the two employees face to face, the swap (⇄) or handover (←) between them (3.11.5) */
 function SwapPair({ r, decides, onDone }: { r: SwapLogRow; decides: boolean; onDone: () => void }) {
   const waiting = r.status === "pending_approval";
   const done = r.status === "approved";
@@ -444,7 +444,7 @@ function Group({ title, tone, children }: { title: string; tone?: string; childr
 }
 
 /**
- * "החלפות" in נתוני היחידה (3.11.4): counts on top; the swaps as pairs, grouped – waiting for approval
+ * "החלפות" in נתוני היחידה (3.11.5): counts on top; the swaps as pairs, grouped – waiting for approval
  * (with אישור / דחייה), waiting for the other employee, done, and the turned down or cancelled ones
  * folded. The cycle's tries that came to nothing are one line, or a fold.
  */
