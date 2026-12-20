@@ -439,7 +439,9 @@ function useFilter(ctx: Ctx) {
   return { match, search, gafSelect, gafim };
 }
 
-/** The lists' toolbar: search; gaf | the tab's own filter; "new" (| pending count). */
+/** The lists' toolbar: search; gaf | the tab's own filter; "new". The active filters (pending
+ * count, "רק דחופות"…) on a line of their own below, as chips of their own size – in the bar's
+ * even columns they were stretched to the button's size and ran off the screen (3.11.4). */
 function FilterBar(p: {
   narrow: boolean;
   add: ReactNode;
@@ -448,22 +450,15 @@ function FilterBar(p: {
   third: ReactNode;
   extra?: ReactNode;
 }) {
-  return p.narrow ? (
-    <EvenBar
-      narrow
-      items={[
-        { node: p.search, wide: true },
-        p.gaf,
-        p.third,
-        p.extra ? p.add : { node: p.add, wide: true },
-        p.extra,
-      ]}
-    />
-  ) : (
-    <EvenBar
-      narrow={false}
-      items={[p.add, p.search, p.gaf, p.third, p.extra]}
-    />
+  return (
+    <Stack spacing={1.5}>
+      {p.narrow ? (
+        <EvenBar narrow items={[{ node: p.search, wide: true }, p.gaf, p.third, { node: p.add, wide: true }]} />
+      ) : (
+        <EvenBar narrow={false} items={[p.add, p.search, p.gaf, p.third]} />
+      )}
+      {p.extra}
+    </Stack>
   );
 }
 
@@ -1051,9 +1046,9 @@ function ExemptionsTab({ ctx }: { ctx: Ctx }) {
           </TextField>
         }
         extra={
-          pending > 0 || urgentOnly || bySoldier || peopleSet ? (
-            <Stack direction="row" spacing={1}>
-              {pending > 0 && (
+          (pending > 0 && status !== "pending") || urgentOnly || bySoldier || peopleSet ? (
+            <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
+              {pending > 0 && status !== "pending" && (
                 <Chip
                   color="warning"
                   label={`${pending} ממתינים לאישור`}
