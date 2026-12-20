@@ -2031,7 +2031,11 @@ export class DemoApi implements Api {
     };
   }
 
-  private ranges: PlannedRange[] = [];
+  // a range planned a week ahead – employees see it above their duties (3.11.3)
+  private ranges: PlannedRange[] = [
+    { id: "demo-range-1", day: new Date(Date.now() + 8 * 86_400_000).toISOString().slice(0, 10), starts: "08:00", ends: "12:00",
+      place: "מטווח צפוני", note: null },
+  ];
   private fixes: StaffFixRequest[] = [];
 
   /** the demo's dashboard lists – the numbers are their lengths, as on the server */

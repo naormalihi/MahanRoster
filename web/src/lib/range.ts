@@ -41,5 +41,7 @@ export function plannedRangeProblems(r: PlannedRangeInput, today: string): strin
 
 export function rangeWhen(r: Pick<PlannedRange, "day" | "starts" | "ends" | "place">): string {
   const [y, m, d] = r.day.split("-");
-  return `${d}/${m}/${y}${r.starts ? ` ${r.starts}${r.ends ? `–${r.ends}` : ""}` : ""}${r.place ? `, ${r.place}` : ""}`;
+  // the hours stay in reading order inside Hebrew text (an LTR isolate – otherwise "12:00–08:00")
+  const hours = r.starts ? ` \u2066${r.starts}${r.ends ? `–${r.ends}` : ""}\u2069` : "";
+  return `${d}/${m}/${y}${hours}${r.place ? `, ${r.place}` : ""}`;
 }

@@ -11,6 +11,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.11.3",
+    date: "2026-12-20",
+    items: ["משימות: המטווח הקרוב מופיע לכל העובדים בשורה מעל המשימות – מתי, איפה, ועד מתי התוקף שלך"],
+  },
+  {
     version: "3.11.2",
     date: "2026-12-19",
     items: [
